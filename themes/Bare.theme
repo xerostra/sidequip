@@ -1,0 +1,15 @@
+// Almost just the words. The faint plate keeps them readable over bright skies; set it to none to remove it.
+author=Game chat
+font=Segoe UI
+text=#FFFFFF
+notice=#E3E8EA
+own=#FFE08A
+people=#A8E0FF, #FFC0B0, #BDF2B3, #E4CCFF, #FFCCE6, #A4F0E4
+plate=#73000000
+panel=#A6000000
+field=#CC000000
+accent=#FFFFFF
+corner=0
+motion=fade
+shadow=true
+boldText=true

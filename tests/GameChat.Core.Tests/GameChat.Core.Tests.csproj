@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/GameChat.Core/GameChat.Core.csproj" />
+    <Content Include="../../themes/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

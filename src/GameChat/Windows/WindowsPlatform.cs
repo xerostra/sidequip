@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Avalonia;
+using Avalonia.Controls;
+
+namespace GameChat.Windows
+{
+    [SupportedOSPlatform("windows")]
+    public class WindowsPlatform : IPlatform
+    {
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+        [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr w, l; public uint time; public int x, y; public uint extra; }
+        [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int size; public RECT monitor, work; public uint flags; }
+        delegate IntPtr WndProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct WNDCLASS { public uint style; public WndProc proc; public int c1, c2; public IntPtr instance, icon, cursor, back; public string menu, name; }
+
+        [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint min, uint max);
+        [DllImport("user32.dll")] static extern bool PeekMessage(out MSG m, IntPtr h, uint min, uint max, uint remove);
+        [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+        [DllImport("user32.dll")] static extern bool PostThreadMessage(uint thread, uint m, IntPtr w, IntPtr l);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h, int id);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+        [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClass(ref WNDCLASS c);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr DefWindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+        [DllImport("user32.dll")] static extern IntPtr SetCursor(IntPtr c);
+        [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr i, IntPtr name);
+        [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, out int v, uint f);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string n);
+        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+
+        const int Layered = 0x80000, ClickThrough = 0x20, ToolWindow = 0x80, NoActivate = 0x08000000, TopMost = 8;
+        static readonly Dictionary<string, int> keys = MakeKeys();
+
+        readonly ConcurrentQueue<Action> work = new ConcurrentQueue<Action>();
+        readonly KeyCatcher catcher;
+        readonly WndProc shieldProc;   // kept so it is not collected
+        uint thread; IntPtr shield; bool hideCursor;
+        IntPtr lastWindow; string lastName;
+
+        public event Action KeyPressed;
+        public event Action<string> Typed { add { catcher.Typed += value; } remove { catcher.Typed -= value; } }
+        public event Action<EditKey, bool, bool> Edited { add { catcher.Edited += value; } remove { catcher.Edited -= value; } }
+        public event Action<bool> Finishing { add { catcher.Finishing += value; } remove { catcher.Finishing -= value; } }
+        public event Action Finished { add { catcher.Finished += value; } remove { catcher.Finished -= value; } }
+
+        static Dictionary<string, int> MakeKeys()
+        {
+            var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "Oem3", 0xC0 }, { "Oem5", 0xDC }, { "Oem8", 0xDF }, { "Oem102", 0xE2 }, { "Insert", 0x2D }, { "Pause", 0x13 }, { "Scroll", 0x91 } };
+            for (int i = 1; i <= 24; i++) d["F" + i] = 0x6F + i;
+            return d;
+        }
+
+        // One thread owns the hotkey, the key catching and the shield, so a busy interface can't delay the game's keys.
+        public WindowsPlatform()
+        {
+            catcher = new KeyCatcher(Post);
+            shieldProc = OnShield;
+            var ready = new ManualResetEventSlim();
+            var t = new Thread(() =>
+            {
+                MSG m; PeekMessage(out m, IntPtr.Zero, 0, 0, 0);
+                thread = GetCurrentThreadId();
+                var c = new WNDCLASS { proc = shieldProc, instance = GetModuleHandle(null), name = "GameChatShield" };
+                RegisterClass(ref c);
+                // Nearly invisible, but solid to the mouse.
+                shield = CreateWindowEx(Layered | ToolWindow | NoActivate | TopMost, c.name, "", 0x80000000, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, c.instance, IntPtr.Zero);
+                SetLayeredWindowAttributes(shield, 0, 1, 2);
+                ready.Set();
+                while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
+                {
+                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = KeyPressed; if (h != null) h(); }
+                    else if (m.hwnd == IntPtr.Zero && m.message == 0x8000) { }
+                    else DispatchMessage(ref m);
+                    Action a; while (work.TryDequeue(out a)) a();
+                }
+            });
+            t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.SetApartmentState(ApartmentState.STA); t.Start(); ready.Wait();
+        }
+
+        void Post(Action a) { work.Enqueue(a); PostThreadMessage(thread, 0x8000, IntPtr.Zero, IntPtr.Zero); }
+
+        T Ask<T>(Func<T> f)
+        {
+            T r = default(T); using (var done = new ManualResetEventSlim()) { Post(() => { try { r = f(); } finally { done.Set(); } }); done.Wait(); }
+            return r;
+        }
+
+        IntPtr OnShield(IntPtr h, uint m, IntPtr w, IntPtr l)
+        {
+            if (m == 0x21) return new IntPtr(4);   // clicked: don't activate, and eat the click
+            if (m == 0x20) { SetCursor(hideCursor ? IntPtr.Zero : LoadCursor(IntPtr.Zero, new IntPtr(32512))); return new IntPtr(1); }
+            return DefWindowProc(h, m, w, l);
+        }
+
+        public bool ReducedMotion { get { int on; return SystemParametersInfo(0x1042, 0, out on, 0) && on == 0; } }
+        public ISecretStore Secrets(string folder) { return new ProtectedFile(Path.Combine(folder, "login.dat")); }
+
+        public GameWindow Front()
+        {
+            var h = GetForegroundWindow(); var g = new GameWindow { Handle = h, Name = "" };
+            var info = new MONITORINFO { size = Marshal.SizeOf<MONITORINFO>() }; GetMonitorInfo(MonitorFromWindow(h, 1), ref info);
+            var m = info.monitor; g.Screen = new PixelRect(m.L, m.T, m.R - m.L, m.B - m.T);
+            if (h == IntPtr.Zero || h == GetShellWindow()) return g;
+            if (h != lastWindow)
+            {
+                uint pid; GetWindowThreadProcessId(h, out pid); lastWindow = h; lastName = "";
+                try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) lastName = p.ProcessName; } catch (ArgumentException) { } catch (InvalidOperationException) { }
+            }
+            g.Name = lastName;
+            var c = new StringBuilder(64); GetClassName(h, c, 64); RECT r;
+            if (c.ToString() == "WorkerW" || c.ToString() == "Progman" || !GetWindowRect(h, out r)) return g;
+            g.Fullscreen = r.L <= m.L && r.T <= m.T && r.R >= m.R && r.B >= m.B;
+            int state; g.Exclusive = g.Fullscreen && SHQueryUserNotificationState(out state) == 0 && state == 3;
+            return g;
+        }
+
+        public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk)); }
+        public void ReleaseKey() { Ask(() => UnregisterHotKey(IntPtr.Zero, 1)); }
+
+        public string KeyLabel(string key)
+        {
+            int vk; if (!keys.TryGetValue(key, out vk)) return key;
+            if (key.StartsWith("Oem", StringComparison.OrdinalIgnoreCase)) { uint c = MapVirtualKey((uint)vk, 2) & 0xFFFF; if (c == '`') return "` (above Tab)"; if (c > 32) return ((char)c).ToString(); }
+            return key == "Scroll" ? "Scroll Lock" : key;
+        }
+
+        public bool StartCatching(string key, GameWindow game)
+        {
+            int vk; if (!keys.TryGetValue(key, out vk)) return false;
+            uint pid; var layout = GetKeyboardLayout(GetWindowThreadProcessId(game.Handle, out pid));
+            return Ask(() => catcher.Start(vk, layout));
+        }
+        public void StopCatching() { Post(catcher.Drain); }
+
+        public void ShowShield(PixelRect s, bool hide) { Ask(() => { hideCursor = hide; return SetWindowPos(shield, new IntPtr(-1), s.X, s.Y, s.Width, s.Height, 0x50 /* show, don't activate */); }); }
+        public void HideShield() { Post(() => ShowWindow(shield, 0)); }
+
+        static IntPtr Handle(Window w) { var h = w.TryGetPlatformHandle(); return h == null ? IntPtr.Zero : h.Handle; }
+
+        public void Dress(Window overlay, bool interactive)
+        {
+            var h = Handle(overlay); int s = GetWindowLong(h, -20) | Layered | ToolWindow;
+            SetWindowLong(h, -20, interactive ? s & ~(ClickThrough | NoActivate) : s | ClickThrough | NoActivate);
+            SetLayeredWindowAttributes(h, 0, 255, 2);
+        }
+        public void Raise(Window overlay) { SetWindowPos(Handle(overlay), new IntPtr(-1), 0, 0, 0, 0, 0x13); }
+        [StructLayout(LayoutKind.Sequential)] struct INPUT { public int type; public int dx, dy, data, flags, time; public IntPtr extra; }
+        [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+
+        // Windows only lets the program that got the last input change the active window, so send an empty mouse move first.
+        public void Focus(IntPtr window) { SendInput(1, new INPUT[1], Marshal.SizeOf<INPUT>()); SetForegroundWindow(window); }
+
+        public bool Bring(string game)
+        {
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(game)) using (p)
+            {
+                var h = p.MainWindowHandle; if (h == IntPtr.Zero) continue;
+                if (IsIconic(h)) ShowWindow(h, 9);
+                Focus(h); return true;
+            }
+            return false;
+        }
+
+        // Encrypted by Windows for this user account only.
+        class ProtectedFile : ISecretStore
+        {
+            readonly string path; public ProtectedFile(string path) { this.path = path; }
+            public string Load() { return File.Exists(path) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser)) : null; }
+            public void Save(string s)
+            {
+                if (s == null) { File.Delete(path); return; }
+                Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser));
+            }
+        }
+    }
+}

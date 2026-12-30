@@ -1,0 +1,6 @@
+bin/
+obj/
+*.exe
+chat.ini.new
+dist/
+game-chat/chat.ini

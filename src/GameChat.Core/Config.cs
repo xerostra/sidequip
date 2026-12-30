@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace GameChat
+{
+    public class Config
+    {
+        public string Key = "Oem3";   // the ` key; names follow Windows and are mapped on other systems
+        public bool Local;
+        public bool OnlyFullscreen = true;
+        public int FadeSeconds = 8;
+        public Spot Everywhere = new Spot();
+        public readonly Dictionary<string, Spot> GameSpot = new Dictionary<string, Spot>(StringComparer.OrdinalIgnoreCase);
+        public Spot SpotFor(string game) { Spot s; return GameSpot.TryGetValue(game, out s) ? s : Everywhere; }
+        public string Theme = "Captions";
+        public readonly Dictionary<string, string> GameTheme = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public string ThemeFor(string game) { string t; return GameTheme.TryGetValue(game, out t) ? t : Theme; }
+        public bool Block;   // false = keep game active, true = full block
+        public readonly Dictionary<string, bool> PerGame = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        public bool FullBlock(string game) { bool b; return PerGame.TryGetValue(game, out b) ? b : Block; }
+
+        public static Config Load(string path)
+        {
+            var c = new Config();
+            if (!File.Exists(path)) return c;
+            string section = "";
+            foreach (var raw in File.ReadAllLines(path))
+            {
+                var line = raw.Trim();
+                if (line.StartsWith("[") && line.EndsWith("]"))
+                {
+                    section = line.Substring(1, line.Length - 2).Trim();
+                    if (section.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) section = section.Substring(0, section.Length - 4);
+                    continue;
+                }
+                int eq = line.IndexOf('=');
+                if (line.StartsWith("#") || eq < 1) continue;
+                var k = line.Substring(0, eq).Trim().ToLowerInvariant();
+                var v = line.Substring(eq + 1).Trim();
+                bool b; int n; double d;
+                if (k == "mode")
+                {
+                    var m = v.ToLowerInvariant();
+                    if (m != "active" && m != "block") throw new Exception("mode in chat.ini must be active or block, not: " + v);
+                    if (section == "") c.Block = m == "block"; else c.PerGame[section] = m == "block";
+                }
+                else if (k == "theme") { if (section == "") c.Theme = v; else c.GameTheme[section] = v; }
+                else if (k == "x" || k == "y" || k == "width" || k == "height" || k == "textsize")
+                {
+                    Spot s; if (section == "") s = c.Everywhere; else if (!c.GameSpot.TryGetValue(section, out s)) c.GameSpot[section] = s = c.Everywhere.Copy();
+                    if (k == "textsize") { if (int.TryParse(v, out n)) s.TextSize = Math.Max(12, Math.Min(28, n)); }
+                    else if (Part(v, out d)) { if (k == "x") s.X = d; else if (k == "y") s.Y = d; else if (k == "width") s.Width = d; else s.Height = d; }
+                }
+                else if (section != "") throw new Exception("Only mode, theme, position and size can be set per game in chat.ini, not: " + k);
+                else if (k == "key") { c.Key = v == "`" ? "Oem3" : v; }
+                else if (k == "service") c.Local = v.ToLowerInvariant() == "local";
+                else if (k == "onlyfullscreen" && bool.TryParse(v, out b)) c.OnlyFullscreen = b;
+                else if (k == "fadeseconds" && int.TryParse(v, out n) && n > 0) c.FadeSeconds = Math.Min(n, 30);
+            }
+            return c;
+        }
+
+        static bool Part(string v, out double d) { return double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) && d >= 0 && d <= 1; }
+
+        public void Save(string path)
+        {
+            Func<double, string> num = d => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+            Func<Spot, string[]> spot = s => new[] { "x=" + num(s.X), "y=" + num(s.Y), "# 0 = follows the text size", "width=" + num(s.Width), "height=" + num(s.Height), "textSize=" + s.TextSize };
+            var o = new List<string> { "# Written by Game chat. Change these in the app, or here while it is closed.",
+                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "onlyFullscreen=" + (OnlyFullscreen ? "true" : "false"),
+                "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
+            o.AddRange(spot(Everywhere));
+            if (Local) o.Add("service=local");
+            var games = new SortedSet<string>(PerGame.Keys, StringComparer.OrdinalIgnoreCase); games.UnionWith(GameTheme.Keys); games.UnionWith(GameSpot.Keys);
+            foreach (var g in games)
+            {
+                o.Add(""); o.Add("[" + g + ".exe]");
+                bool b; if (PerGame.TryGetValue(g, out b)) o.Add("mode=" + (b ? "block" : "active"));
+                string t; if (GameTheme.TryGetValue(g, out t)) o.Add("theme=" + t);
+                Spot s; if (GameSpot.TryGetValue(g, out s)) o.AddRange(spot(s));
+            }
+            File.WriteAllLines(path + ".new", o);
+            if (File.Exists(path)) File.Replace(path + ".new", path, null); else File.Move(path + ".new", path);
+        }
+    }
+}

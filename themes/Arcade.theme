@@ -1,0 +1,17 @@
+// Loud and chunky, for racers and party games.
+author=Game chat
+font=Bahnschrift, Segoe UI
+text=#FFFFFF
+notice=#D9C9FF
+own=#FFE600
+people=#00E5FF, #FF7AC6, #7CFF6B, #FFB45C, #C9A2FF
+plate=#E62A0F5C
+edge=#FF3DA5
+panel=#EB1D0A45
+panelEdge=#00E5FF
+field=#FF12052E
+accent=#FF3DA5
+corner=12
+separator="  "
+motion=slide
+boldText=true

@@ -1,0 +1,16 @@
+// A green field terminal, for shooters and sims.
+author=Game chat
+font=Consolas
+text=#B6F5B0
+notice=#7FB27C
+own=#E9FFE6
+people=#6BE675, #A6E05A, #5FD9A4, #C9E86A
+plate=#CC04140A
+edge=#2E6B3A
+panel=#E604140A
+panelEdge=#3F8F4F
+field=#FF020A05
+accent=#6BE675
+corner=0
+separator="> "
+motion=none

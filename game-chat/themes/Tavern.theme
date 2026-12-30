@@ -1,0 +1,15 @@
+// Ink on worn paper, for fantasy games.
+author=Game chat
+font=Palatino Linotype, Georgia
+text=#2B1D12
+notice=#5E4630
+own=#8A2B12
+people=#1F4E6B, #5B2A6E, #2F5A24, #7A3E00, #7C1F45, #1D5A55
+plate=#F2E4CFA3
+edge=#8C6A3E
+panel=#F5DCC493
+panelEdge=#6E4E28
+field=#FFF1E2BE
+accent=#8A2B12
+corner=2
+motion=fade

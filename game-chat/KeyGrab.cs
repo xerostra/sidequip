@@ -1,0 +1,169 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Threading;
+
+// Catches typing while the game stays the active window. The keyboard hook exists only
+// while the chat is open. All state lives on one dedicated thread, so a busy UI can't delay keys.
+public class KeyGrab
+{
+    delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int id, HookProc p, IntPtr mod, uint thread);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] static extern short GetKeyState(int vk);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, StringBuilder buf, int size, uint flags, IntPtr layout);
+
+    const int Back = 0x08, Tab = 0x09, Enter = 0x0D, Caps = 0x14, Esc = 0x1B, End = 0x23, Home = 0x24, Left = 0x25, Right = 0x27,
+        PrintScreen = 0x2C, Delete = 0x2E, LWin = 0x5B, RWin = 0x5C, LShift = 0xA0, RShift = 0xA1, LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5, Packet = 0xE7;
+
+    public event Action<string> Text;                 // typed characters
+    public event Action<int, bool, bool> Command;     // editing key, shift, ctrl
+    public event Action<bool> Finish;                 // Enter (true) or Esc/chat key (false) pressed
+    public event Action Released;                     // that key was let go: chat can close
+
+    readonly HookProc proc;
+    readonly DispatcherTimer drainLimit;
+    Dispatcher thread;
+    IntPtr hook, layout;
+    int chatKey, ending;
+    bool draining, caps;
+    readonly HashSet<int> held = new HashSet<int>();        // down before chat opened: the game must see their release
+    readonly HashSet<int> swallowed = new HashSet<int>();   // pressed in chat: the game must see neither press nor release
+    readonly HashSet<int> mods = new HashSet<int>();
+    uint deadVk, deadScan; byte[] deadState;
+
+    public KeyGrab()
+    {
+        proc = OnHook;
+        DispatcherTimer timer = null;
+        var ready = new ManualResetEvent(false);
+        var t = new Thread(() =>
+        {
+            thread = Dispatcher.CurrentDispatcher;
+            timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromSeconds(2) };
+            timer.Tick += delegate { Unhook(); };
+            ready.Set();
+            Dispatcher.Run();
+        });
+        t.IsBackground = true; t.Priority = ThreadPriority.AboveNormal; t.SetApartmentState(ApartmentState.STA);
+        t.Start(); ready.WaitOne();
+        drainLimit = timer;
+    }
+
+    public bool Start(int chatKey, IntPtr layout)
+    {
+        return (bool)thread.Invoke(new Func<bool>(() =>
+        {
+            drainLimit.Stop();
+            this.chatKey = chatKey; this.layout = layout;
+            draining = false; ending = 0; deadState = null;
+            held.Clear(); mods.Clear();
+            if (hook == IntPtr.Zero) { swallowed.Clear(); hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); }
+            if (hook == IntPtr.Zero) return false;
+            for (int vk = 8; vk < 255; vk++)
+                if ((vk < 0x10 || vk > 0x12) && (GetAsyncKeyState(vk) & 0x8000) != 0) { held.Add(vk); if (IsMod(vk)) mods.Add(vk); }
+            held.Add(chatKey);   // still physically down, but Windows hides hotkeys from the key state
+            caps = (GetKeyState(Caps) & 1) != 0;
+            return true;
+        }));
+    }
+
+    public void Stop() { thread.BeginInvoke(DispatcherPriority.Send, new Action(Drain)); }
+
+    // Stop catching new keys, but keep hiding the ones typed in chat until they are let go.
+    void Drain()
+    {
+        if (hook == IntPtr.Zero || draining) return;
+        draining = true;
+        if (swallowed.Count == 0) Unhook(); else drainLimit.Start();
+    }
+
+    void Unhook()
+    {
+        drainLimit.Stop();
+        if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
+        hook = IntPtr.Zero; draining = false; swallowed.Clear();
+    }
+
+    static bool IsMod(int vk) { return vk >= LShift && vk <= RAlt || vk == LWin || vk == RWin; }
+
+    IntPtr OnHook(int code, IntPtr w, IntPtr l)
+    {
+        if (code >= 0)
+        {
+            int msg = w.ToInt32();
+            if (OnKey(Marshal.ReadInt32(l), (uint)Marshal.ReadInt32(l, 4), msg == 0x100 || msg == 0x104)) return new IntPtr(1);
+        }
+        return CallNextHookEx(IntPtr.Zero, code, w, l);
+    }
+
+    // Returns true to hide the key from the game.
+    bool OnKey(int vk, uint scan, bool down)
+    {
+        if (draining)
+        {
+            if (down) return swallowed.Contains(vk);
+            bool mine = swallowed.Remove(vk);
+            if (swallowed.Count == 0) thread.BeginInvoke(new Action(() => { if (draining) Unhook(); }));
+            return mine;
+        }
+        if (!down)
+        {
+            mods.Remove(vk);
+            if (held.Remove(vk)) return false;
+            bool ours = swallowed.Remove(vk);
+            if (ours && ending == vk) { Drain(); if (Released != null) Released(); }
+            return ours;
+        }
+        if (held.Contains(vk)) return true;   // auto-repeat of a key held since before the chat opened
+        if (IsMod(vk)) mods.Add(vk);
+        bool win = mods.Contains(LWin) || mods.Contains(RWin), alt = mods.Contains(LAlt);
+        // Leave Windows shortcuts, Alt+Tab, screenshots and media keys alone. Alt+F4 is not passed on.
+        if (win || vk == LAlt || alt && (vk == Tab || vk == Esc) || vk == PrintScreen || vk >= 0xA6 && vk <= 0xB7) return false;
+
+        swallowed.Add(vk);
+        if (ending != 0 || IsMod(vk) || alt) return true;
+        if (vk == Caps) { caps = !caps; return true; }
+        if (vk == Enter || vk == Esc || vk == chatKey) { ending = vk; if (Finish != null) Finish(vk == Enter); return true; }
+
+        bool shift = mods.Contains(LShift) || mods.Contains(RShift);
+        bool altGr = mods.Contains(RAlt);
+        bool ctrl = (mods.Contains(LCtrl) || mods.Contains(RCtrl)) && !altGr;
+        if (vk == Back || vk == Delete || vk == Left || vk == Right || vk == Home || vk == End || vk == 0x21 || vk == 0x22 || vk == 0x26 || vk == 0x28 || ctrl)
+        { if (Command != null) Command(vk, shift, ctrl); return true; }
+
+        string s = vk == Packet ? ((char)scan).ToString() : Translate((uint)vk, scan, shift, altGr);
+        if (s != "" && Text != null) Text(s);
+        return true;
+    }
+
+    string Translate(uint vk, uint scan, bool shift, bool altGr)
+    {
+        var state = new byte[256];
+        if (shift) state[0x10] = state[LShift] = 0x80;
+        if (altGr) state[0x11] = state[0x12] = state[LCtrl] = state[RAlt] = 0x80;
+        if (caps) state[Caps] = 1;
+        var buf = new StringBuilder(16);
+        int n;
+        if (deadState != null)   // second half of an accent such as ´ + e
+        {
+            ToUnicodeEx(deadVk, deadScan, deadState, buf, 16, 0, layout);
+            deadState = null; buf = new StringBuilder(16);
+            n = ToUnicodeEx(vk, scan, state, buf, 16, 0, layout);
+        }
+        else
+        {
+            n = ToUnicodeEx(vk, scan, state, buf, 16, 4 /* leave system state alone */, layout);
+            if (n < 0) { deadVk = vk; deadScan = scan; deadState = state; return ""; }
+        }
+        if (n <= 0) return "";
+        var s = new StringBuilder();
+        foreach (char c in buf.ToString(0, Math.Min(n, buf.Length))) if (!char.IsControl(c)) s.Append(c);
+        return s.ToString();
+    }
+}

@@ -1,0 +1,33 @@
+// To make your own look, copy this file, rename it and edit it.
+// The file name is the theme's name. Changes show up right away while Game chat's window is open.
+// Colors are #RRGGBB, or #AARRGGBB where AA is how solid it is (00 clear, FF solid). "none" removes a part.
+
+author=Game chat
+// Any font installed on the PC. List several to have fallbacks.
+font=Segoe UI
+
+// Message text, notices from the app, and your own name
+text=#F4F7F5
+notice=#C4D0D6
+own=#FFC857
+// Colors for other people's names. Each person keeps the same one.
+people=#7FD1FF, #FF9E8A, #9BE28F, #D6B0FF, #FFB3D9, #6FE3D2
+
+// The plate behind each message while you play, and its outline
+plate=#BF101B23
+edge=none
+// The background while the chat is open, and its outline
+panel=#D9172430
+panelEdge=none
+// The box you type in, and its underline and cursor
+field=#F20D161D
+accent=#FFC857
+
+// Roundness (0 to 30), what goes between name and text, and how messages come and go (none, fade, slide)
+corner=3
+separator=": "
+motion=fade
+// Shadow behind the text: useful without a plate
+shadow=false
+boldNames=true
+boldText=false
