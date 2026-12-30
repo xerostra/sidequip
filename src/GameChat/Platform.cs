@@ -4,7 +4,7 @@ using Avalonia.Controls;
 
 namespace GameChat
 {
-    public class GameWindow { public IntPtr Handle; public string Name; public PixelRect Screen; public bool Fullscreen, Exclusive; }
+    public class GameWindow { public IntPtr Handle; public string Name, Title; public PixelRect Screen; public bool Fullscreen, Exclusive; }
 
     // Everything that differs between Windows, Linux and macOS. Events may come from any thread.
     public interface IPlatform
@@ -13,7 +13,7 @@ namespace GameChat
         bool ReducedMotion { get; }
         GameWindow Front();
 
-        event Action KeyPressed;
+        event Action KeyPressed, SnipPressed;   // the chat key, and Ctrl with it
         bool ClaimKey(string key);
         void ReleaseKey();
         string KeyLabel(string key);
@@ -26,6 +26,14 @@ namespace GameChat
         bool StartCatching(string key, GameWindow game);
         void StopCatching();
 
+        // The mouse, while the real pointer stays put. Distances in pixels.
+        event Action<int, int> MouseMoved;
+        event Action<int, bool> MouseButton;   // 0 left, 1 right; down
+        event Action<int> MouseWheel;
+        bool StartMouse(IntPtr front);
+        void StopMouse();
+
+        Shot Capture(PixelRect area, IntPtr[] without);        // blocking; leaves our own windows out
         void ShowShield(PixelRect screen, bool hideCursor);   // keeps clicks away from the game
         void HideShield();
         void Dress(Window overlay, bool interactive);         // click-through unless interactive

@@ -20,23 +20,20 @@ namespace GameChat
         public MatrixError(int status, string code, string message, int retryMs) : base(message) { Status = status; Code = code; RetryMs = retryMs; }
     }
 
-    // Minimal Matrix client: one account, one unencrypted room; text, pictures and pins.
+    // Minimal Matrix client: one account, one unencrypted room; text and pictures.
     public class Matrix : ITransport
     {
         class Session { public string Server, User, Token, Room; }
         class Outgoing { public string Room, Txn; public Message Message; public int Epoch; }
 
         public event Action<Message> Received;
-        public event Action<Message[]> Pinned;
         readonly HttpClient http, discovery;
         readonly ISecretStore store;
         readonly Action<string> openBrowser;
         readonly BlockingCollection<Outgoing> outbox = new BlockingCollection<Outgoing>();
         readonly HashSet<string> sent = new HashSet<string>();
         readonly Dictionary<string, string> names = new Dictionary<string, string>();
-        readonly Dictionary<string, Message> known = new Dictionary<string, Message>();
         readonly object gate = new object();
-        string[] pinnedIds = new string[0];
         Session session;
         CancellationTokenSource syncing;
         int epoch;
@@ -44,7 +41,6 @@ namespace GameChat
         public string Status { get; private set; }
         public string RoomName { get; private set; }
         public bool RoomOpen { get; private set; }
-        public bool AllCanPin { get; private set; }
         public bool SignedIn { get { return session != null; } }
         public bool InRoom { get { var s = session; return s != null && s.Room != null; } }
         public string User { get { var s = session; return s == null ? null : s.User; } }
@@ -182,8 +178,7 @@ namespace GameChat
         public void CreateRoom(string name)
         {
             // Unlisted, joinable by link, and never encrypted (so bridges and this app can read it).
-            var r = Api("POST", "/createRoom", new Json { { "name", name }, { "preset", "public_chat" }, { "visibility", "private" },
-                { "power_level_content_override", new Json { { "events", new Json { { PinEvent, 0 }, { "m.room.name", 50 }, { "m.room.avatar", 50 }, { "m.room.canonical_alias", 50 }, { "m.room.power_levels", 100 }, { "m.room.history_visibility", 100 }, { "m.room.server_acl", 100 }, { "m.room.encryption", 100 }, { "m.room.tombstone", 100 } } } } } });
+            var r = Api("POST", "/createRoom", new Json { { "name", name }, { "preset", "public_chat" }, { "visibility", "private" } });
             Enter(Str(r, "room_id"));
         }
 
@@ -230,53 +225,19 @@ namespace GameChat
             RoomOpen = open;
         }
 
-        const string PinEvent = "m.room.pinned_events";
-
-        // Rooms made elsewhere normally let only their moderators pin.
-        public void SetAllCanPin(bool on)
-        {
-            var path = RoomPath(session.Room) + "/state/m.room.power_levels"; var levels = Api("GET", path, null);
-            var events = Obj(levels, "events"); events[PinEvent] = on ? 0 : 50; levels["events"] = events;
-            Api("PUT", path, levels); AllCanPin = on;
-        }
-
-        public void TogglePin(Message m)
-        {
-            if (m.Id == null) throw new Exception("That message hasn't been sent yet. Try again in a moment.");
-            if (!InRoom) throw new Exception("Open Game chat to join a room.");
-            var path = RoomPath(session.Room) + "/state/" + PinEvent; var ids = new List<string>();
-            try { ids.AddRange(List(Api("GET", path, null), "pinned").OfType<string>()); } catch (MatrixError e) { if (e.Status != 404) throw; }
-            if (!ids.Remove(m.Id)) { ids.Add(m.Id); lock (gate) known[m.Id] = m; }
-            try { Api("PUT", path, new Json { { "pinned", ids } }); }
-            catch (MatrixError e) { if (e.Status == 403) throw new Exception("Only the room's owner can pin. They can turn on \"Let everyone pin\" in Game chat."); throw; }
-        }
-
-        void Pins(string[] ids, string by, Session s, string room, bool old)
-        {
-            var added = ids.Except(pinnedIds).ToArray(); pinnedIds = ids; var pins = new List<Message>();
-            foreach (var id in ids.Reverse().Take(3).Reverse())   // only the newest few are ever shown
-            {
-                Message m; lock (gate) known.TryGetValue(id, out m);
-                if (m == null)
-                    try { m = Read(Call(s.Server, s.Token, "GET", RoomPath(room) + "/event/" + Uri.EscapeDataString(id), null, CancellationToken.None), true); if (m != null) lock (gate) known[id] = m; }
-                    catch (Exception) { }   // deleted, or not visible to us
-                if (m != null) pins.Add(m);
-            }
-            var h = Pinned; if (h != null) h(pins.ToArray());
-            if (!old && added.Length > 0) Note(NameOf(by) + " pinned a message");
-        }
-
         // ---- Pictures: a reduced copy from our own server, so senders never see who looked.
 
         const int MaxPicture = 10 * 1024 * 1024;
 
-        public byte[] Fetch(Picture p)
+        public byte[] Fetch(Picture p, bool full)
         {
+            if (p.Data != null) return p.Data;
             var m = Regex.Match(p.Url ?? "", @"^mxc://([A-Za-z0-9.:\-\[\]]+)/([A-Za-z0-9_\-]+)$"); var s = session;
             if (!m.Success || s == null) throw new Exception("not a picture this app can load");
             var id = Uri.EscapeDataString(m.Groups[1].Value) + "/" + m.Groups[2].Value; const string size = "?width=800&height=600&method=scale";
             // Newer servers want a login for pictures, older ones only know the second address. Some can't shrink every format.
-            var urls = new[] { "/_matrix/client/v1/media/thumbnail/" + id + size, "/_matrix/media/v3/thumbnail/" + id + size, "/_matrix/client/v1/media/download/" + id };
+            var urls = new[] { "/_matrix/client/v1/media/thumbnail/" + id + size, "/_matrix/media/v3/thumbnail/" + id + size, "/_matrix/client/v1/media/download/" + id };   // reversed when the full picture is wanted, so the others are the fallback
+            if (full) Array.Reverse(urls);
             Exception last = null;
             for (int attempt = 0; attempt < 3; attempt++)
             {
@@ -285,6 +246,7 @@ namespace GameChat
                 foreach (var url in urls)
                 {
                     try { return Download(s, url); }
+                    catch (TooBig e) { last = e; }
                     catch (MatrixError e) { last = e; if (e.Status == 429 || e.Status >= 500) again = true; }
                     catch (HttpRequestException e) { last = e; again = true; break; }
                     catch (TaskCanceledException e) { last = e; again = true; break; }
@@ -293,6 +255,8 @@ namespace GameChat
             }
             throw last;
         }
+
+        class TooBig : Exception { public TooBig() : base("the picture is too big") { } }
 
         byte[] Download(Session s, string url)
         {
@@ -310,7 +274,7 @@ namespace GameChat
                 using (var from = r.Content.ReadAsStream()) using (var to = new MemoryStream())
                 {
                     var part = new byte[65536]; int n;
-                    while ((n = from.Read(part, 0, part.Length)) > 0) { to.Write(part, 0, n); if (to.Length > MaxPicture) throw new Exception("the picture is too big"); }
+                    while ((n = from.Read(part, 0, part.Length)) > 0) { to.Write(part, 0, n); if (to.Length > MaxPicture) throw new TooBig(); }
                     return to.ToArray();
                 }
             }
@@ -330,12 +294,14 @@ namespace GameChat
 
         // ---- Sending: in order, retried through short outages.
 
-        public void Send(string text)
+        public string Room { get { var s = session; return s == null ? null : s.Room; } }
+
+        public void Send(string text, Picture picture = null)
         {
             var s = session;
             if (s == null || s.Room == null) { Note("Not sent. Open Game chat to " + (s == null ? "sign in." : "join a room.")); return; }
             text = Emoji.Expand(text);
-            var o = new Outgoing { Room = s.Room, Txn = Guid.NewGuid().ToString("N"), Message = new Message { Name = NameOf(s.User), Text = text }, Epoch = epoch };
+            var o = new Outgoing { Room = s.Room, Txn = Guid.NewGuid().ToString("N"), Message = new Message { Name = NameOf(s.User), Text = text, Picture = picture }, Epoch = epoch };
             lock (gate) sent.Add(o.Txn);
             Raise(o.Message);
             outbox.Add(o);
@@ -354,18 +320,23 @@ namespace GameChat
                     string why;
                     try
                     {
-                        var r = Call(s.Server, s.Token, "PUT", RoomPath(o.Room) + "/send/m.room.message/" + o.Txn, new Json { { "msgtype", "m.text" }, { "body", o.Message.Text } }, CancellationToken.None);
-                        o.Message.Id = Str(r, "event_id"); Remember(o.Message);
+                        var p = o.Message.Picture; var content = new Json { { "msgtype", "m.text" }, { "body", o.Message.Text } };
+                        if (p != null)
+                        {
+                            if (p.Url == null) p.Url = Upload(s, p);   // kept, so a retry doesn't upload it twice
+                            content = new Json { { "msgtype", "m.image" }, { "body", o.Message.Text == "" ? p.Name : o.Message.Text }, { "filename", p.Name }, { "url", p.Url }, { "info", new Json { { "mimetype", p.Mime }, { "size", p.Data.Length }, { "w", (int)p.W }, { "h", (int)p.H } } } };
+                        }
+                        o.Message.Id = Str(Call(s.Server, s.Token, "PUT", RoomPath(o.Room) + "/send/m.room.message/" + o.Txn, content, CancellationToken.None), "event_id");
                         break;
                     }
                     catch (MatrixError e)
                     {
                         why = e.Message;
-                        if (e.Status != 429 && e.Status < 500) { Note("Not sent (" + why + "): " + o.Message.Text); break; }
+                        if (e.Status != 429 && e.Status < 500) { Note("Not sent (" + why + "): " + (o.Message.Text == "" ? "your picture" : o.Message.Text)); break; }
                         if (e.RetryMs > 0) wait = e.RetryMs;
                     }
                     catch (Exception e) { why = Friendly(e); }
-                    if (DateTime.UtcNow.AddMilliseconds(wait) > giveUp) { Note("Not sent (" + why + "): " + o.Message.Text); break; }
+                    if (DateTime.UtcNow.AddMilliseconds(wait) > giveUp) { Note("Not sent (" + why + "): " + (o.Message.Text == "" ? "your picture" : o.Message.Text)); break; }
                     Thread.Sleep(wait); wait = Math.Min(wait * 2, 15000);
                 }
             }
@@ -373,14 +344,14 @@ namespace GameChat
 
         // ---- Receiving
 
-        void StopSync() { lock (gate) { epoch++; if (syncing != null) syncing.Cancel(); syncing = null; names.Clear(); known.Clear(); pinnedIds = new string[0]; } var h = Pinned; if (h != null) h(new Message[0]); }
+        void StopSync() { lock (gate) { epoch++; if (syncing != null) syncing.Cancel(); syncing = null; names.Clear(); } }
 
         void StartSync()
         {
             StopSync();
             var s = session;
             if (s == null || s.Room == null) { if (s != null) Status = "Signed in. Create or join a room."; return; }
-            var c = new CancellationTokenSource(); syncing = c; RoomName = null; RoomOpen = AllCanPin = false; Status = "Connecting...";
+            var c = new CancellationTokenSource(); syncing = c; RoomName = null; RoomOpen = false; Status = "Connecting...";
             new Thread(() => SyncLoop(s, s.Room, c.Token)) { IsBackground = true }.Start();
         }
 
@@ -403,7 +374,7 @@ namespace GameChat
                         session.Room = null; Save(); StopSync(); RoomName = null; Status = "Signed in. Create or join a room.";
                         Note("You are no longer in this room."); return;
                     }
-                    Handle(Obj(Obj(rooms, "join"), room), s, room, since == null);
+                    Handle(Obj(Obj(rooms, "join"), room), s, since == null);
                     since = Str(r, "next_batch"); wait = 1000;
                     Status = "Connected" + (RoomName == null ? "" : " to " + RoomName);
                 }
@@ -421,23 +392,18 @@ namespace GameChat
             }
         }
 
-        void Handle(Json room, Session s, string id, bool old)
+        void Handle(Json room, Session s, bool old)
         {
-            Json pins = null;
-            foreach (var e in List(Obj(room, "state"), "events").OfType<Json>()) { State(e); if (Str(e, "type") == PinEvent) pins = e; }
+            foreach (var e in List(Obj(room, "state"), "events").OfType<Json>()) State(e);
             foreach (var e in List(Obj(room, "timeline"), "events").OfType<Json>())
             {
-                if (e.ContainsKey("state_key")) { State(e); if (Str(e, "type") == PinEvent) pins = e; continue; }
+                if (e.ContainsKey("state_key")) { State(e); continue; }
                 var txn = Str(Obj(e, "unsigned"), "transaction_id");
                 lock (gate) if (txn != null && sent.Remove(txn)) continue;   // already shown when it was typed
                 var m = Read(e, old); if (m == null) continue;
-                Remember(m); Raise(m);
+                Raise(m);
             }
-            // After the messages, so what was just pinned is already known.
-            if (pins != null) Pins(List(Obj(pins, "content"), "pinned").OfType<string>().Distinct().ToArray(), Str(pins, "sender") ?? "?", s, id, old);
         }
-
-        void Remember(Message m) { if (m.Id != null) lock (gate) { if (known.Count > 1000) known.Clear(); known[m.Id] = m; } }
 
         // Null when there is nothing to show.
         Message Read(Json e, bool old)
@@ -465,7 +431,6 @@ namespace GameChat
                 case "m.room.member": var n = Clean(Str(c, "displayname") ?? "", 32); lock (gate) { if (n == "") names.Remove(Str(e, "state_key") ?? ""); else names[Str(e, "state_key") ?? ""] = n; } break;
                 case "m.room.name": RoomName = Clean(Str(c, "name") ?? "", 60); if (RoomName == "") RoomName = null; break;
                 case "m.room.join_rules": RoomOpen = Str(c, "join_rule") == "public"; break;
-                case "m.room.power_levels": object level; AllCanPin = Obj(c, "events").TryGetValue(PinEvent, out level) && Num(Obj(c, "events"), PinEvent) <= Num(c, "users_default"); break;
                 case "m.room.encryption": Note("Someone turned on encryption in this room. New messages can't be shown here."); break;
             }
         }
@@ -512,11 +477,23 @@ namespace GameChat
             return Call(s.Server, s.Token, method, path, body, CancellationToken.None);
         }
 
+        string Upload(Session s, Picture p)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, s.Server + "/_matrix/media/v3/upload?filename=" + Uri.EscapeDataString(p.Name)); req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + s.Token);
+            req.Content = new ByteArrayContent(p.Data); req.Content.Headers.TryAddWithoutValidation("Content-Type", p.Mime);
+            return Str(Answer(req, CancellationToken.None), "content_uri") ?? throw new Exception("the server didn't keep the picture");
+        }
+
         Json Call(string server, string token, string method, string path, Json body, CancellationToken cancel)
         {
             var req = new HttpRequestMessage(new HttpMethod(method), server + "/_matrix/client/v3" + path);
             if (token != null) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
             if (body != null) req.Content = new StringContent(MiniJson.Write(body), Encoding.UTF8, "application/json");
+            return Answer(req, cancel);
+        }
+
+        Json Answer(HttpRequestMessage req, CancellationToken cancel)
+        {
             using (var r = http.SendAsync(req, cancel).GetAwaiter().GetResult())
             {
                 var j = Parse(r.Content.ReadAsStringAsync().GetAwaiter().GetResult());

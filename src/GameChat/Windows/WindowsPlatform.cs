@@ -62,7 +62,13 @@ namespace GameChat.Windows
         uint thread; IntPtr shield; bool hideCursor;
         IntPtr lastWindow; string lastName;
 
-        public event Action KeyPressed;
+        public event Action KeyPressed, SnipPressed;
+        readonly MouseCatcher mouse;
+        public event Action<int, int> MouseMoved { add { mouse.Moved += value; } remove { mouse.Moved -= value; } }
+        public event Action<int, bool> MouseButton { add { mouse.Button += value; } remove { mouse.Button -= value; } }
+        public event Action<int> MouseWheel { add { mouse.Wheel += value; } remove { mouse.Wheel -= value; } }
+        public bool StartMouse(IntPtr front) { return Ask(() => mouse.Start(front)); }
+        public void StopMouse() { Post(mouse.Stop); }
         public event Action<string> Typed { add { catcher.Typed += value; } remove { catcher.Typed -= value; } }
         public event Action<EditKey, bool, bool> Edited { add { catcher.Edited += value; } remove { catcher.Edited -= value; } }
         public event Action<bool> Finishing { add { catcher.Finishing += value; } remove { catcher.Finishing -= value; } }
@@ -78,7 +84,7 @@ namespace GameChat.Windows
         // One thread owns the hotkey, the key catching and the shield, so a busy interface can't delay the game's keys.
         public WindowsPlatform()
         {
-            catcher = new KeyCatcher(Post);
+            catcher = new KeyCatcher(Post); mouse = new MouseCatcher(Post);
             shieldProc = OnShield;
             var ready = new ManualResetEventSlim();
             var t = new Thread(() =>
@@ -93,7 +99,7 @@ namespace GameChat.Windows
                 ready.Set();
                 while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
                 {
-                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = KeyPressed; if (h != null) h(); }
+                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : KeyPressed; if (h != null) h(); }
                     else if (m.hwnd == IntPtr.Zero && m.message == 0x8000) { }
                     else DispatchMessage(ref m);
                     Action a; while (work.TryDequeue(out a)) a();
@@ -131,7 +137,7 @@ namespace GameChat.Windows
                 uint pid; GetWindowThreadProcessId(h, out pid); lastWindow = h; lastName = "";
                 try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) lastName = p.ProcessName; } catch (ArgumentException) { } catch (InvalidOperationException) { }
             }
-            g.Name = lastName;
+            g.Name = lastName; var title = new StringBuilder(200); GetWindowText(h, title, 200); g.Title = title.ToString();
             var c = new StringBuilder(64); GetClassName(h, c, 64); RECT r;
             if (c.ToString() == "WorkerW" || c.ToString() == "Progman" || !GetWindowRect(h, out r)) return g;
             g.Fullscreen = r.L <= m.L && r.T <= m.T && r.R >= m.R && r.B >= m.B;
@@ -139,8 +145,40 @@ namespace GameChat.Windows
             return g;
         }
 
-        public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk)); }
-        public void ReleaseKey() { Ask(() => UnregisterHotKey(IntPtr.Zero, 1)); }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr d);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr d);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr d);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr d, IntPtr o);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr d, int[] info, uint use, out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, uint how);
+
+        // An ordinary screenshot, the same one any screenshot tool takes.
+        public Shot Capture(PixelRect a, IntPtr[] without)
+        {
+            foreach (var w in without) SetWindowDisplayAffinity(w, 0x11);
+            IntPtr screen = IntPtr.Zero, memory = IntPtr.Zero, bitmap = IntPtr.Zero, bits, before = IntPtr.Zero;
+            try
+            {
+                if (without.Length > 0) Thread.Sleep(80);   // until the screen has been drawn without them
+                screen = GetDC(IntPtr.Zero); memory = CreateCompatibleDC(screen);
+                bitmap = CreateDIBSection(screen, new[] { 40, a.Width, -a.Height, 1 | 32 << 16, 0, 0, 0, 0, 0, 0, 0 }, 0, out bits, IntPtr.Zero, 0);
+                if (bitmap == IntPtr.Zero) throw new Win32Exception();
+                before = SelectObject(memory, bitmap); BitBlt(memory, 0, 0, a.Width, a.Height, screen, a.X, a.Y, 0x00CC0020);
+                var s = new Shot { W = a.Width, H = a.Height, Pixels = new byte[a.Width * a.Height * 4] }; Marshal.Copy(bits, s.Pixels, 0, s.Pixels.Length); return s;
+            }
+            finally
+            {
+                if (before != IntPtr.Zero) SelectObject(memory, before); if (bitmap != IntPtr.Zero) DeleteObject(bitmap); if (memory != IntPtr.Zero) DeleteDC(memory); if (screen != IntPtr.Zero) ReleaseDC(IntPtr.Zero, screen);
+                foreach (var w in without) SetWindowDisplayAffinity(w, 0);
+            }
+        }
+
+        public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => { bool ok = RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk); if (ok) RegisterHotKey(IntPtr.Zero, 2, 0x4002 /* with Ctrl */, (uint)vk); return ok; }); }
+        public void ReleaseKey() { Ask(() => { UnregisterHotKey(IntPtr.Zero, 2); return UnregisterHotKey(IntPtr.Zero, 1); }); }
 
         public string KeyLabel(string key)
         {

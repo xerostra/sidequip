@@ -10,13 +10,13 @@ class FakeServer {
   public void Add(string sender, string type, object content, string state, string txn) { var e = new Json { { "type", type }, { "sender", sender }, { "content", content }, { "unsigned", txn == null ? new Json() : new Json { { "transaction_id", txn } } } }; if (state != null) e["state_key"] = state; lock (events) { e["event_id"] = txn == null ? "$e" + events.Count : "$" + txn.Split('|')[1]; events.Add(e); } }
   static void Reply(HttpListenerContext c, int s, object o) { var b = Encoding.UTF8.GetBytes(MiniJson.Write(o)); c.Response.StatusCode = s; c.Response.ContentType = "application/json"; c.Response.OutputStream.Write(b, 0, b.Length); c.Response.Close(); }
   static void Bytes(HttpListenerContext c, string s) { var b = Encoding.UTF8.GetBytes(s); c.Response.OutputStream.Write(b, 0, b.Length); c.Response.Close(); }
-  Json pinned, levels = new Json { { "users_default", 0 }, { "users", new Json { { "@host:localhost", 100 } } }, { "events", new Json { { "m.room.name", 50 } } } };
-  public Json Levels { get { return levels; } }
+  public int Uploads; public string Uploaded; public volatile bool Full;
   static object Err(string code) { return new Json { { "errcode", code }, { "error", code } }; }
   void Serve(HttpListenerContext c) {
-    var raw = c.Request.RawUrl; var path = raw.Split('?')[0]; var q = c.Request.QueryString; var m = c.Request.HttpMethod; var body = MiniJson.Read(new StreamReader(c.Request.InputStream, Encoding.UTF8).ReadToEnd());
+    var raw = c.Request.RawUrl; var path = raw.Split('?')[0]; var q = c.Request.QueryString; var m = c.Request.HttpMethod; var text = new StreamReader(c.Request.InputStream, Encoding.UTF8).ReadToEnd(); var body = MiniJson.Read(text);
     if (Down) { Reply(c, 502, "down"); return; }
     if (path == "/.well-known/matrix/client") { Reply(c, 200, new Json { { "m.homeserver", new Json { { "base_url", Url + "/" } } } }); return; }
+    if (path == "/_matrix/media/v3/upload") { if (Full) { Reply(c, 413, Err("M_TOO_LARGE")); return; } Uploads++; Uploaded = c.Request.ContentType + " " + text; Reply(c, 200, new Json { { "content_uri", "mxc://localhost/up" + Uploads } }); return; }
     if (path.Contains("/media/")) { if (path.EndsWith("/moved")) { c.Response.Redirect(Url + "/media/elsewhere"); c.Response.Close(); return; }
       if (path == "/media/elsewhere") { Bytes(c, c.Request.Headers["Authorization"] == null ? "moved" : "LEAKED"); return; }
       bool login = (c.Request.Headers["Authorization"] ?? "").StartsWith("Bearer SECRET-"), v1 = path.StartsWith("/_matrix/client/v1/media/thumbnail/localhost/"), v3 = path.StartsWith("/_matrix/media/v3/thumbnail/localhost/"), full = path.StartsWith("/_matrix/client/v1/media/download/localhost/");
@@ -32,9 +32,6 @@ class FakeServer {
     if (path.EndsWith("/state/m.room.encryption")) { bool enc = Encrypted.Contains(Uri.UnescapeDataString(path.Split('/')[2])); Reply(c, enc ? 200 : 404, enc ? new Json() : Err("M_NOT_FOUND")); return; }
     if (path.EndsWith("/leave")) { lock (Left) Left.Add(me + " " + Uri.UnescapeDataString(path.Split('/')[2])); Members.Remove(me); Reply(c, 200, new Json()); return; }
     if (path == rp + "/state/m.room.join_rules") { rule = (string)body["join_rule"]; Add(me, "m.room.join_rules", body, "", null); Reply(c, 200, new Json()); return; }
-    if (path == rp + "/state/m.room.power_levels") { if (m == "PUT") { levels = body; Add(me, "m.room.power_levels", body, "", null); } Reply(c, 200, levels); return; }
-    if (path == rp + "/state/m.room.pinned_events") { if (m == "GET") { Reply(c, pinned == null ? 404 : 200, pinned ?? Err("M_NOT_FOUND")); return; } var ev = (Json)levels["events"]; if (me != "@host:localhost" && !(ev.ContainsKey("m.room.pinned_events") && (int)ev["m.room.pinned_events"] == 0)) { Reply(c, 403, Err("M_FORBIDDEN")); return; } pinned = body; Add(me, "m.room.pinned_events", body, "", null); Reply(c, 200, new Json()); return; }
-    if (path.StartsWith(rp + "/event/")) { var id = Uri.UnescapeDataString(path.Split('/').Last()); Json found; lock (events) found = events.FirstOrDefault(x => (string)x["event_id"] == id); Reply(c, found == null ? 404 : 200, found ?? Err("M_NOT_FOUND")); return; }
     if (path.StartsWith(rp + "/send/m.room.message/")) { if (Limit > 0) { Limit--; Limited++; Reply(c, 429, new Json { { "errcode", "M_LIMIT_EXCEEDED" }, { "error", "slow" }, { "retry_after_ms", 200 } }); return; } var txn = path.Split('/').Last(); bool fresh; lock (txns) fresh = txns.Add(txn); if (fresh) { Interlocked.Increment(ref Sends); Add(me, "m.room.message", body, null, me + "|" + txn); } Reply(c, 200, new Json { { "event_id", "$" + txn } }); return; }
     if (path == "/logout") { LoggedOut = me; lock (Tokens) Tokens.Remove(token); Reply(c, 200, new Json()); return; }
     if (path == "/sync") { int since = q["since"] == null ? 0 : int.Parse(q["since"]); var end = DateTime.UtcNow.AddMilliseconds(Math.Min(1500, int.Parse(q["timeout"])));
@@ -50,10 +47,8 @@ class Memory : ISecretStore { public string Value; public string Load() { return
 static class Program {
   static int fails; static void Check(string n, bool ok, string got) { Console.WriteLine((ok ? "PASS  " : "FAIL  ") + n + (ok ? "" : "   got: " + got)); if (!ok) fails++; }
   static bool Until(Func<bool> f) { var end = DateTime.UtcNow.AddSeconds(8); while (DateTime.UtcNow < end) { if (f()) return true; Thread.Sleep(20); } return f(); }
-  static List<string> Listen(Matrix m) { var l = new List<string>(); m.Received += x => { lock (l) l.Add((x.Old ? "old " : "") + (x.Name ?? "(notice)") + ": " + x.Text + (x.Picture == null ? "" : "<" + x.Picture.Name + " " + x.Picture.W + "x" + x.Picture.H + ">")); lock (seen) seen.Add(x); }; return l; }
-  static readonly List<Message> seen = new List<Message>(); static Message Find(Func<Message, bool> f) { lock (seen) return seen.LastOrDefault(f); }
+  static List<string> Listen(Matrix m) { var l = new List<string>(); m.Received += x => { lock (l) l.Add((x.Old ? "old " : "") + (x.Name ?? "(notice)") + ": " + x.Text + (x.Picture == null ? "" : "<" + x.Picture.Name + " " + x.Picture.W + "x" + x.Picture.H + ">")); }; return l; }
   static bool Has(List<string> l, string s) { lock (l) return l.Any(x => x.Contains(s)); } static string All(List<string> l) { lock (l) return string.Join(" | ", l); } static int Count(List<string> l, string s) { lock (l) return l.Count(x => x.Contains(s)); }
-  static Json levels(FakeServer s) { return s.Levels; }
   static string Throws(Action a) { try { a(); return null; } catch (Exception e) { return Matrix.Friendly(e); } }
   static void Data() {
     var dir = Path.Combine(Path.GetTempPath(), "gamechat-test-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir); try {
@@ -69,6 +64,10 @@ static class Program {
       var tf = Path.Combine(dir, "Mine.theme"); File.WriteAllText(tf, "own=#112233\nfuture=thing"); var st = new ThemeStore(dir); Check("own theme loads, unknown settings ignored", st.Get("mine").Own == "#112233" && st.Problem == "", st.Problem);
       File.WriteAllText(tf, "own=oops!"); Check("broken edit explained, last good version kept", st.Refresh() && st.Problem.Contains("own must be a color") && st.Get("Mine").Own == "#112233" && !st.Refresh(), st.Problem);
       Check("themes can't load fonts from files or the internet", new[] { "file:///c:/x/#E", "http://e.com/#E", "avares://a/b#E", "./#E", "fonts:x#E" }.All(f => { File.WriteAllText(tf, "font=" + f); return Throws(() => Theme.Load(tf)) != null; }), "");
+      var pf = Path.Combine(dir, "pins"); var ps = new PinStore(pf); var p1 = new Pin { Room = "!a", Game = "Heat", X = .25, Y = .5, Scale = 2, Message = new Message { Name = "Rin", Text = "garage \U0001F525" } }; var p2 = new Pin { Room = "!a", Game = "Heat", Message = new Message { Name = "Me", Picture = new Picture { Name = "snip.png", W = 3, H = 2 } } }; ps.Add(p1); ps.Add(p2); ps.Add(new Pin { Room = "!b", Game = "Heat", Message = new Message { Text = "x" } }); ps.Keep(p2, new byte[] { 7, 8 });
+      ps = new PinStore(pf); var got = ps.For("!a", "heat"); Check("pins and their pictures survive a restart, per room and game", got.Length == 2 && got[0].X == .25 && got[0].Scale == 2 && got[0].Message.Text == "garage \U0001F525" && got[1].Message.Picture.W == 3 && ps.Picture(got[1]).SequenceEqual(new byte[] { 7, 8 }) && ps.For("!a", "Other").Length == 0 && ps.For("!b", "Heat").Length == 1, got.Length.ToString());
+      ps.Remove(got[1]); Check("removing a pin deletes its picture", Directory.GetFiles(pf, "*.img").Length == 0 && new PinStore(pf).For("!a", "Heat").Length == 1, "");
+      File.WriteAllText(Path.Combine(pf, "pins.json"), "{\"pins\":[5,{\"file\":\"../../x.img\",\"x\":9}]}"); ps = new PinStore(pf); Check("a damaged pin file can't reach other folders", ps.For("", "").Length == 1 && ps.For("", "")[0].File == "x.img" && ps.For("", "")[0].X == 1, "");
       Check("emoji search finds and ranks", Emoji.Search("fi", 5).First().Key.StartsWith("fi") && Emoji.Search("zzzz", 5).Count() == 0, "");
     } finally { Directory.Delete(dir, true); }
   }
@@ -99,17 +98,15 @@ static class Program {
       Check("replies, edits, images and malformed messages", Until(() => Has(lb, "[image] car.png")) && Has(lb, "Hosty: reply text") && !Has(lb, "edited") && !Has(lb, "quoted"), All(lb));
       s.Add("@host:localhost", "m.room.message", new Json { { "msgtype", "m.image" }, { "body", "look at this" }, { "filename", "map.png" }, { "url", "mxc://localhost/new" }, { "info", new Json { { "w", 1920 }, { "h", 1080 } } } }, null, null);
       Check("pictures arrive with name, size and caption", Until(() => Has(lb, "Hosty: look at this<map.png 1920x1080>")), All(lb));
-      Func<string, string> load = u => { try { return Encoding.UTF8.GetString(b.Fetch(new Picture { Url = u })); } catch (Exception e) { return "ERR " + e.Message; } };
+      Func<string, string> load = u => { try { return Encoding.UTF8.GetString(b.Fetch(new Picture { Url = u }, false)); } catch (Exception e) { return "ERR " + e.Message; } };
       Check("pictures load from new and old servers, and unshrinkable ones", load("mxc://localhost/new") == "new" && load("mxc://localhost/old") == "old" && load("mxc://localhost/vector") == "vector", load("mxc://localhost/new") + load("mxc://localhost/old") + load("mxc://localhost/vector"));
+      Check("the full picture falls back to the smaller copy", Encoding.UTF8.GetString(b.Fetch(new Picture { Url = "mxc://localhost/vector" }, true)) == "vector" && Encoding.UTF8.GetString(b.Fetch(new Picture { Url = "mxc://localhost/new" }, true)) == "new", "");
       Check("a moved picture is followed without sending the login", load("mxc://localhost/moved") == "moved", load("mxc://localhost/moved"));
       Check("missing, huge and odd picture addresses are refused", new[] { "mxc://localhost/none", "mxc://localhost/huge", "https://evil.example/x.png", "mxc://localhost/../x", null }.All(u => load(u).StartsWith("ERR")), load("mxc://localhost/huge"));
-      Message[] pa = null, pb = null; a.Pinned += x => pa = x; b.Pinned += x => pb = x;
-      a.Send("meet at the garage"); Until(() => Has(lb, "meet at the garage")); Message mine = null; Until(() => (mine = Find(x => x.Text == "meet at the garage" && x.Id != null)) != null); a.TogglePin(mine);
-      Check("a pin reaches everyone", Until(() => pb != null && pb.Length == 1 && pb[0].Text == "meet at the garage" && pa != null && pa.Length == 1) && Until(() => Has(lb, "Hosty pinned a message")), All(lb));
-      var other = Find(x => x.Text == "reply text"); var no = Throws(() => b.TogglePin(other)); Check("pinning without permission is explained", no != null && no.Contains("Let everyone pin"), no);
-      a.SetAllCanPin(true); Check("the owner can let everyone pin", Until(() => b.AllCanPin) && Throws(() => b.TogglePin(other)) == null && Until(() => pa.Length == 2) && ((Json)levels(s)["users"]).ContainsKey("@host:localhost"), "");
-      Message[] pl = null; var late = new Matrix(fb, browser); late.Pinned += x => pl = x; var ll = Listen(late); late.Resume(); Check("pins are there after a restart, quietly", Until(() => pl != null && pl.Length == 2) && !Has(ll, "pinned a message"), All(ll)); late = null;
-      a.TogglePin(mine); Check("unpinning works", Until(() => pb.Length == 1 && pb[0].Text == "reply text"), "");
+      s.Limit = 1; var snip = new Picture { Name = "snip.png", Mime = "image/png", W = 320, H = 200, Data = Encoding.UTF8.GetBytes("PIXELS") }; a.Send("look what I found", snip);
+      Check("a snip is uploaded once, even when sending is retried", Until(() => Has(lb, "Hosty: look what I found<snip.png 320x200>")) && s.Uploads == 1 && s.Uploaded == "image/png PIXELS" && Count(la, "look what I found") == 1, All(lb) + s.Uploads);
+      a.Send("", new Picture { Name = "plain.png", Mime = "image/png", W = 10, H = 10, Data = new byte[] { 1 } }); Check("a snip without words has no caption", Until(() => Has(lb, "Hosty: <plain.png 10x10>")), All(lb));
+      s.Full = true; a.Send("huge one", new Picture { Name = "x.png", Mime = "image/png", Data = new byte[] { 1 } }); Check("a refused picture is explained", Until(() => Has(la, "Not sent (M_TOO_LARGE): huge one")), All(la)); s.Full = false;
       a.SetOpen(false); var c = new Matrix(new Memory(), browser); c.SignIn(s.Url, CancellationToken.None); Check("locked room refuses new people", Throws(() => c.JoinRoom(a.InviteLink())) != null && !c.InRoom, "");
       a.SetOpen(true); s.Encrypted.Add("!enc:localhost"); var why = Throws(() => c.JoinRoom("!enc:localhost")); Check("encrypted room refused and left again", why != null && why.Contains("encrypted") && !c.InRoom && s.Left.Any(x => x.Contains("!enc")), why);
       Check("bad link explained", Throws(() => c.JoinRoom("https://discord.gg/abc")) == "That is not a room invite link.", "");

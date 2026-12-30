@@ -38,7 +38,7 @@ namespace GameChat
                 var themes = new ThemeStore(Path.Combine(AppContext.BaseDirectory, "themes"), Path.Combine(Data, "themes"));
                 var matrix = cfg.Local ? null : new Matrix(platform.Secrets(Data), url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }));
                 main = new MainWindow(cfg, matrix, ini, themes, platform);
-                overlay = new Overlay(cfg, matrix == null ? (ITransport)new LocalEcho() : matrix, themes, platform);
+                overlay = new Overlay(cfg, matrix == null ? (ITransport)new LocalEcho() : matrix, themes, platform, new PinStore(Path.Combine(Data, "pins")));
                 overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame;
                 main.Changed += overlay.Apply; main.QuitAsked += () => { if (tray != null) tray.IsVisible = false; life.Shutdown(); };
                 main.PlaceAsked += PlaceFor; overlay.PlaceAsked += g => PlaceOn(g.Name, g.Screen, true, () => platform.Focus(g.Handle));

@@ -112,6 +112,7 @@ namespace GameChat.Windows
             swallowed.Add(vk);
             if (ending != 0 || IsMod(vk) || alt) return true;
             if (vk == Caps) { caps = !caps; return true; }
+            if (vk == chatKey && (mods.Contains(LCtrl) || mods.Contains(RCtrl))) { if (Edited != null) Edited(EditKey.Snip, false, true); return true; }
             if (vk == Enter || vk == Esc || vk == chatKey) { ending = vk; if (Finishing != null) Finishing(vk == Enter); return true; }
 
             bool shift = mods.Contains(LShift) || mods.Contains(RShift);

@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace GameChat
 {
-    public enum EditKey { None, Back, Delete, Left, Right, Home, End, Up, Down, PageUp, PageDown, Tab, SelectAll, Copy, Cut, Paste, Undo, Place, Pin }
+    public enum EditKey { None, Back, Delete, Left, Right, Home, End, Up, Down, PageUp, PageDown, Tab, SelectAll, Copy, Cut, Paste, Undo, Place, Pin, Snip }
 
     // A one-line text editor without a window: used while the game keeps the real keyboard focus.
     public class TextEdit
@@ -55,6 +55,10 @@ namespace GameChat
                 case EditKey.Undo: if (undo.Count > 0) { var u = undo.Pop(); Text = u.Key; Caret = Anchor = u.Value; } break;
             }
         }
+
+        // From the mouse.
+        public void Point(int at, bool select) { at = Math.Max(0, Math.Min(Text.Length, at)); if (at > 0 && at < Text.Length) at = Next(Prev(at)); Move(at, select); }
+        public void SelectAll() { Anchor = 0; Caret = Text.Length; }
 
         void Move(int to, bool select) { Caret = to; if (!select) Anchor = to; }
 

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace GameChat
 {
     // A picture, or the still of a video. Url belongs to the chat service; only Fetch can turn it into bytes.
-    public class Picture { public string Url, Name; public bool Video; public double W, H; }
+    public class Picture { public string Url, Name; public bool Video; public double W, H; public byte[] Data; public string Mime; }   // Data: known already, such as a snip
 
     public class Message
     {
@@ -19,10 +19,9 @@ namespace GameChat
     public interface ITransport
     {
         event Action<Message> Received;
-        event Action<Message[]> Pinned;   // everything pinned now, newest last
-        void Send(string text);
-        void TogglePin(Message m);        // blocking; throws with a readable reason
-        byte[] Fetch(Picture p);          // blocking; throws when it can't be loaded
+        void Send(string text, Picture picture = null);
+        byte[] Fetch(Picture p, bool full);   // blocking; throws when it can't be loaded. Otherwise a smaller copy
+        string Room { get; }              // null when not in one
         string Self { get; }              // your own display name
         string Hint { get; }              // shown in the empty text box
     }
@@ -37,12 +36,10 @@ namespace GameChat
     // For tests: shows your own messages only, nothing leaves the PC.
     public class LocalEcho : ITransport
     {
-        readonly List<Message> pins = new List<Message>();
         public event Action<Message> Received;
-        public event Action<Message[]> Pinned;
-        public void Send(string text) { if (Received != null) Received(new Message { Id = Guid.NewGuid().ToString(), Name = "Me", Text = Emoji.Expand(text) }); }
-        public void TogglePin(Message m) { if (!pins.Remove(m)) pins.Add(m); if (Pinned != null) Pinned(pins.ToArray()); }
-        public byte[] Fetch(Picture p) { throw new Exception("no pictures here"); }
+        public void Send(string text, Picture picture = null) { if (Received != null) Received(new Message { Id = Guid.NewGuid().ToString(), Name = "Me", Text = Emoji.Expand(text), Picture = picture }); }
+        public string Room { get { return "local"; } }
+        public byte[] Fetch(Picture p, bool full) { if (p.Data != null) return p.Data; throw new Exception("no pictures here"); }
         public string Self { get { return "Me"; } }
         public string Hint { get { return "Type a message"; } }
     }

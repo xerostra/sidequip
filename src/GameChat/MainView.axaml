@@ -18,7 +18,7 @@
       </Border>
       <DockPanel Margin="0,12,0,20">
         <Button x:Name="Place" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Content="Place chat on your screen"/>
-        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="To place it over a running game, open chat there and press F2."/>
+        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="To place it over a running game, open chat there and press F2. To show an item to friends, press Ctrl and the chat key."/>
       </DockPanel>
       <TextBlock Classes="label" Text="Look"/>
       <WrapPanel x:Name="Themes" Margin="0,0,-8,0"/>
@@ -30,7 +30,7 @@
       </Grid>
       <CheckBox x:Name="Fullscreen" Margin="0,14,0,0"><TextBlock TextWrapping="Wrap" Text="Only use the chat key in fullscreen and borderless games"/></CheckBox>
       <CheckBox x:Name="Pictures" Margin="0,10,0,0"><TextBlock TextWrapping="Wrap" Text="Show pictures in chat"/></CheckBox>
-      <CheckBox x:Name="KeepPins" Margin="0,10,0,0"><StackPanel><TextBlock TextWrapping="Wrap" Text="Keep the newest pin on screen while playing"/><TextBlock Classes="note" Text="To pin a message, press Ctrl+P while chatting."/></StackPanel></CheckBox>
+      <CheckBox x:Name="KeepPins" Margin="0,10,0,0"><StackPanel><TextBlock TextWrapping="Wrap" Text="Keep my pins on screen while playing"/><TextBlock Classes="note" Text="Only you see your pins. Point at a message in chat and click Pin."/></StackPanel></CheckBox>
       <TextBlock Classes="label" Margin="0,22,0,6" Text="While you type"/>
       <Grid ColumnDefinitions="*,12,*">
         <RadioButton x:Name="ModeActive" GroupName="mode"><StackPanel><TextBlock FontWeight="SemiBold" Text="Keep the game active"/><TextBlock Classes="note" Text="Game sound keeps playing. Some games may still see the mouse."/></StackPanel></RadioButton>
@@ -75,7 +75,6 @@
           <TextBlock x:Name="RoomStatus" Classes="note" Margin="0,4,0,20"/>
           <Button x:Name="Copy" Classes="main" Content="Copy invite link"/>
           <CheckBox x:Name="LetIn" Margin="0,18,0,0"><StackPanel><TextBlock Text="Let new people join"/><TextBlock Classes="note" Text="Anyone with the link can join while this is on."/></StackPanel></CheckBox>
-          <CheckBox x:Name="LetPin" Margin="0,12,0,0"><StackPanel><TextBlock Text="Let everyone pin"/><TextBlock Classes="note" Text="Otherwise only the room's owner can pin messages."/></StackPanel></CheckBox>
           <TextBlock Classes="note" Margin="0,18,0,0" Text="Messages aren't end-to-end encrypted, so keep private things out of this chat."/>
           <Button x:Name="Leave" Classes="quiet" HorizontalAlignment="Left" Margin="-8,18,0,0" Content="Leave room"/>
         </StackPanel>

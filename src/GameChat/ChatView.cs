@@ -22,7 +22,7 @@ namespace GameChat
     // What the chat looks like. Used both over the game and in the settings preview.
     public class ChatView : Border
     {
-        class Line { public Message Message; public Border Plate, Frame; public Image Image; public TextBlock Text, Wait; public Run Who, Gap; public bool Own, Pin, Asked, Failed; public DateTime Until, Fading = DateTime.MaxValue; }
+        class Line { public Message Message; public Border Plate, Frame; public Image Image; public TextBlock Text, Wait; public Run Who, Gap; public bool Own, Asked, Failed; public DateTime Until, Fading = DateTime.MaxValue; }
 
         const int MaxLines = 100, MaxWhilePlaying = 6, FadeMs = 450;
         public static bool Still;   // the system asks for less motion
@@ -32,6 +32,8 @@ namespace GameChat
         public Func<Picture, Task<Bitmap>> Loader;   // null = pictures are shown as text
         public event Action Idle;            // nothing left to show
         public event Action<string> Picked;  // an emoji suggestion was clicked
+        public event Action<Message> CopyAsked, PinAsked, ViewAsked;
+        public event Action PasteAsked, SnipAsked, DetachAsked, PinAttachedAsked;
 
         readonly TextBlock hint = new TextBlock { IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly Rectangle caret = new Rectangle { Width = 2, IsVisible = false };
@@ -39,9 +41,11 @@ namespace GameChat
         readonly StackPanel suggestions = new StackPanel { Orientation = Orientation.Horizontal, IsVisible = false };
         readonly StackPanel stack = new StackPanel();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalAlignment = VerticalAlignment.Bottom, Focusable = false };
-        readonly StackPanel pinBox = new StackPanel { IsVisible = false, Margin = new Thickness(0, 0, 0, 6) };
-        readonly List<Line> lines = new List<Line>(), pins = new List<Line>();
-        Line chosen; bool pinsUp;
+        readonly StackPanel side = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Spacing = 4, Margin = new Thickness(0, 0, 5, 2) };
+        readonly StackPanel tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, IsVisible = false }, attached = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false, Margin = new Thickness(0, 6, 0, 0) };
+        readonly Canvas over = new Canvas { IsHitTestVisible = false }; Line hovered; Border lit;
+        readonly List<Line> lines = new List<Line>();
+        Line chosen;
         readonly DispatcherTimer clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         Theme theme = new Theme(); double size = 18; bool open;
 
@@ -54,12 +58,14 @@ namespace GameChat
             Input.TextChanged += delegate { hint.IsVisible = string.IsNullOrEmpty(Input.Text); };
             // The real caret only shows with focus, so "keep game active" draws its own.
             var canvas = new Canvas { IsHitTestVisible = false, ClipToBounds = true }; canvas.Children.Add(caret);
-            box.Children.Add(Input); box.Children.Add(hint); box.Children.Add(canvas);
+            box.Children.Add(Input); box.Children.Add(hint); box.Children.Add(canvas); box.Children.Add(side);
+            side.Children.Add(Button("Paste", () => { if (PasteAsked != null) PasteAsked(); })); side.Children.Add(Button("Snip", () => { if (SnipAsked != null) SnipAsked(); }));
+            tools.Children.Add(Button("Copy", () => { if (hovered != null && CopyAsked != null) CopyAsked(hovered.Message); })); tools.Children.Add(Button("Pin", () => { if (hovered != null && PinAsked != null) PinAsked(hovered.Message); })); over.Children.Add(tools);
             scroll.Content = stack;
             var dock = new DockPanel();
-            DockPanel.SetDock(box, Dock.Bottom); DockPanel.SetDock(suggestions, Dock.Bottom); DockPanel.SetDock(pinBox, Dock.Top);
-            dock.Children.Add(box); dock.Children.Add(suggestions); dock.Children.Add(pinBox); dock.Children.Add(scroll);
-            Child = dock;
+            DockPanel.SetDock(box, Dock.Bottom); DockPanel.SetDock(suggestions, Dock.Bottom); DockPanel.SetDock(attached, Dock.Bottom);
+            dock.Children.Add(box); dock.Children.Add(attached); dock.Children.Add(suggestions); dock.Children.Add(scroll);
+            Child = new Panel { Children = { dock, over } };
             clock.Tick += delegate { Expire(DateTime.UtcNow); };
             SetOpen(false); TextSize = size; Look = theme;
         }
@@ -72,14 +78,14 @@ namespace GameChat
             set
             {
                 size = value; Width = size * 29; Height = size * 18;
-                Input.FontSize = hint.FontSize = size; Input.Padding = new Thickness(size * .5, size * .35); hint.Margin = new Thickness(size * .5 + 1, 0, 8, 2);
+                Input.FontSize = hint.FontSize = size; Input.Padding = new Thickness(size * .5, size * .35, size * 6.6, size * .35); hint.Margin = new Thickness(size * .5 + 1, 0, size * 6.6, 2);
                 FitAll();
             }
         }
 
         // Text size first, because it also sets a default size.
         public void Fill(int textSize, Box b) { if (size != textSize) TextSize = textSize; if (Width == b.W && Height == b.H) return; Width = b.W; Height = b.H; FitAll(); ToEnd(); }
-        void FitAll() { foreach (var l in lines.Concat(pins)) Fit(l); }
+        void FitAll() { foreach (var l in lines) Fit(l); Buttons(); }
 
         void Fit(Line l)
         {
@@ -90,7 +96,7 @@ namespace GameChat
             // Never bigger than sent, and at most a part of the chat. Making the chat bigger makes pictures bigger.
             double w = l.Message.Picture.W, h = l.Message.Picture.H; if (l.Image.Source != null) { w = l.Image.Source.Size.Width * Math.Max(1, l.Message.Picture.W / Math.Max(1, l.Image.Source.Size.Width)); h = w * l.Image.Source.Size.Height / l.Image.Source.Size.Width; }
             if (!(w >= 1 && h >= 1 && w < 1e5 && h < 1e5)) { w = 400; h = 300; }
-            double by = Math.Min(1, Math.Min((Width - 24 - size * 1.2) / w, Height * (l.Pin && open ? .15 : .42) / h));   // pins shrink while chatting, to leave room for messages
+            double by = Math.Min(1, Math.Min((Width - 24 - size * 1.2) / w, Height * .42 / h));
             l.Frame.Width = Math.Max(24, w * by); l.Frame.Height = Math.Max(24, h * by);
         }
 
@@ -105,7 +111,7 @@ namespace GameChat
                 Input.BorderBrush = Input.CaretBrush = caret.Fill = Paint(theme.Accent);
                 var c = Color.Parse(theme.Accent); Input.SelectionBrush = new SolidColorBrush(new Color(110, c.R, c.G, c.B)); Input.SelectionForegroundBrush = Input.Foreground;
                 CornerRadius = new CornerRadius(theme.Corner == 0 ? 0 : theme.Corner + 3);
-                Frame(); foreach (var l in lines.Concat(pins)) Dress(l);
+                Frame(); foreach (var l in lines) Dress(l); Buttons();
             }
         }
 
@@ -121,19 +127,18 @@ namespace GameChat
                 l.Who.Foreground = l.Gap.Foreground = Paint(l.Own ? theme.Own : ColorOf(l.Message.Name));
                 l.Who.FontWeight = theme.BoldNames ? FontWeight.Bold : l.Text.FontWeight; l.Gap.Text = theme.Separator;
             }
-            l.Plate.CornerRadius = new CornerRadius(theme.Corner); l.Plate.BorderThickness = l.Pin ? new Thickness(3, 0, 0, 0) : new Thickness(theme.Edge == null ? 0 : 1);
-            l.Plate.Background = open && !l.Pin ? null : Paint(l.Pin && open ? theme.Field : theme.Plate); l.Plate.BorderBrush = l.Pin ? Paint(theme.Accent) : open ? null : Paint(theme.Edge);
-            if (l == chosen) { l.Plate.BorderThickness = new Thickness(l.Pin ? 3 : 1, 1, 1, 1); l.Plate.BorderBrush = Paint(theme.Accent); l.Plate.Background = Paint(theme.Field); }
+            l.Plate.CornerRadius = new CornerRadius(theme.Corner); l.Plate.BorderThickness = new Thickness(theme.Edge == null ? 0 : 1);
+            l.Plate.Background = open ? null : Paint(theme.Plate); l.Plate.BorderBrush = open ? null : Paint(theme.Edge);
+            if (l == chosen) { l.Plate.BorderThickness = new Thickness(1); l.Plate.BorderBrush = Paint(theme.Accent); l.Plate.Background = Paint(theme.Field); }
             if (l.Frame != null) { l.Frame.Background = l.Image.Source == null ? Paint(theme.Field) : null; l.Wait.Foreground = Paint(theme.Notice); }
         }
 
         string ColorOf(string name) { int h = 0; foreach (char c in name) h = (h * 31 + c) & 0xFFFFFF; return theme.People[h % theme.People.Length]; }
 
-        Line Make(Message m, bool own, bool pin)
+        Line Make(Message m, bool own)
         {
             var t = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            var l = new Line { Message = m, Text = t, Own = own, Pin = pin, Plate = new Border { Child = t, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 1) } };
-            if (pin) { t.MaxLines = 3; t.TextTrimming = TextTrimming.CharacterEllipsis; }
+            var l = new Line { Message = m, Text = t, Own = own, Plate = new Border { Child = t, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 1) } };
             if (m.Name == null) t.FontStyle = FontStyle.Italic;
             else { l.Who = new Run(m.Name); l.Gap = new Run(); t.Inlines.Add(l.Who); t.Inlines.Add(l.Gap); }
             var p = m.Picture; bool show = p != null && Loader != null; string kind = p == null ? "" : (p.Video ? "[video] " : "[image] ") + p.Name;
@@ -160,36 +165,16 @@ namespace GameChat
             if (chosen == null) ToEnd();
         }
 
-        // ---- Pins: at the top while chat is open and, if wanted, while playing.
-
-        public void SetPins(IEnumerable<Message> messages, Func<Message, bool> own)
-        {
-            if (chosen != null && chosen.Pin) Choose(null);
-            pins.Clear(); pinBox.Children.Clear();
-            foreach (var m in messages) { var l = Make(m, own(m), true); pins.Add(l); pinBox.Children.Add(l.Plate); }
-            ShowPins();
-        }
-
-        public bool HasPins { get { return pins.Count > 0; } }
-        public bool PinsUp { get { return pinsUp; } set { if (pinsUp == value) return; pinsUp = value; ShowPins(); } }
-
-        void ShowPins()
-        {
-            pinBox.IsVisible = pins.Count > 0 && (open || pinsUp);
-            // Just the newest while playing, to cover as little of the game as possible.
-            foreach (var l in pins) { l.Plate.IsVisible = open || l == pins[pins.Count - 1]; l.Text.MaxLines = open ? 1 : 3; Fit(l); Dress(l); if (pinBox.IsVisible) Load(l); }
-        }
-
         // ---- Choosing a message with the keyboard
 
         public Message Chosen { get { return chosen == null ? null : chosen.Message; } }
 
         public void Choose(Message m) { SetChosen(lines.LastOrDefault(l => l.Message == m)); }
 
-        // From the newest message up through the history, then the pins.
+        // From the newest message up through the history.
         public void Step(int direction)
         {
-            var all = pins.Concat(lines).Where(l => l.Message.Name != null).ToList(); if (all.Count == 0) return;
+            var all = lines.Where(l => l.Message.Name != null).ToList(); if (all.Count == 0) return;
             int at = chosen == null ? all.Count - 1 : all.IndexOf(chosen) + direction; SetChosen(all[(at + all.Count) % all.Count]);
         }
 
@@ -197,14 +182,13 @@ namespace GameChat
         {
             var before = chosen; chosen = l; if (before != null) Dress(before);
             suggestions.Children.Clear(); suggestions.IsVisible = l != null; if (l == null) return;
-            Dress(l); if (!l.Pin) l.Plate.BringIntoView();
-            bool pinned = l.Pin || pins.Any(p => p.Message.Id == l.Message.Id && l.Message.Id != null);
-            suggestions.Children.Add(new TextBlock { Text = "Up and Down choose a message, Ctrl+P " + (pinned ? "unpins it" : "pins it"), FontSize = size * .8, Foreground = Paint(theme.Notice), Margin = new Thickness(size * .3, 6, 0, 0) });
+            Dress(l); l.Plate.BringIntoView();
+            suggestions.Children.Add(new TextBlock { Text = "Up and Down choose a message. Ctrl+P pins it, Ctrl+C copies it.", FontSize = size * .8, Foreground = Paint(theme.Notice), Margin = new Thickness(size * .3, 6, 0, 0) });
         }
 
         public void Add(Message m, bool own)
         {
-            bool old = m.Old; var l = Make(m, own, false); l.Until = old ? DateTime.MinValue : DateTime.UtcNow.AddSeconds(FadeSeconds);
+            bool old = m.Old; var l = Make(m, own); l.Until = old ? DateTime.MinValue : DateTime.UtcNow.AddSeconds(FadeSeconds);
             lines.Add(l); stack.Children.Add(l.Plate);
             if (lines.Count > MaxLines) { if (lines[0] == chosen) SetChosen(null); stack.Children.RemoveAt(0); lines.RemoveAt(0); }
             if (!open)
@@ -235,7 +219,7 @@ namespace GameChat
                 l.Plate.Transitions = null; l.Plate.Opacity = 1; l.Fading = DateTime.MaxValue; Dress(l);
                 l.Plate.IsVisible = open || l.Until > now; Load(l);
             }
-            ShowPins();
+            hovered = null; tools.IsVisible = false; if (!open) Attach(null, null);
             if (open) clock.Stop(); else { Trim(); clock.Start(); caret.IsVisible = false; }
             ToEnd();
         }
@@ -256,11 +240,11 @@ namespace GameChat
                 else if (l.Fading <= now) { l.Plate.IsVisible = false; continue; }
                 any = true;
             }
-            if (!any) { clock.Stop(); if (!pinBox.IsVisible && Idle != null) Idle(); }
+            if (!any) { clock.Stop(); if (Idle != null) Idle(); }
         }
 
         public int ShownLines { get { return lines.Count(l => l.Plate.IsVisible); } }
-        public int ShownPins { get { return pinBox.IsVisible ? pins.Count(l => l.Plate.IsVisible) : 0; } }
+        public Message Last { get { return lines.Count == 0 ? null : lines[lines.Count - 1].Message; } }
         public void Page(int direction) { scroll.Offset = new Vector(0, Math.Max(0, Math.Min(scroll.Extent.Height - scroll.Viewport.Height, scroll.Offset.Y + direction * scroll.Viewport.Height * .8))); }
 
         // The emoji that match a shortcode being typed. The first one is what Tab picks.
@@ -274,9 +258,72 @@ namespace GameChat
                 var emoji = found[i].Value;
                 var t = new TextBlock { FontSize = i == 0 ? size : size * 1.1, Foreground = Paint(theme.Text), VerticalAlignment = VerticalAlignment.Center, Text = i == 0 ? emoji + "  Tab" : emoji };
                 var b = new Border { Child = t, Padding = new Thickness(size * .4, size * .15), Margin = new Thickness(0, 6, 4, 0), CornerRadius = new CornerRadius(theme.Corner), Background = Paint(theme.Field), BorderThickness = new Thickness(1), BorderBrush = i == 0 ? Paint(theme.Accent) : null };
-                b.PointerPressed += (o, e) => { e.Handled = true; if (Picked != null) Picked(emoji); };
+                b.Tag = (Action)(() => { if (Picked != null) Picked(emoji); });
                 suggestions.Children.Add(b);
             }
+        }
+
+        // ---- Mouse. The overlay moves its own pointer and tells the chat where it is.
+
+        Border Button(string text, Action click) { return new Border { Child = new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center }, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Tag = click }; }
+
+        void Buttons()
+        {
+            foreach (var b in side.Children.Concat(tools.Children).Concat(attached.Children).OfType<Border>().Where(b => b.Tag != null)) { b.Background = Paint(theme.Panel); b.Padding = new Thickness(size * .4, size * .12); b.CornerRadius = new CornerRadius(Math.Min(theme.Corner, 6)); Light(b, b == lit); var t = (TextBlock)b.Child; t.FontSize = size * .75; t.Foreground = Paint(theme.Text); }
+        }
+        void Light(Border b, bool on) { b.BorderBrush = Paint(on ? theme.Accent : theme.PanelEdge ?? theme.Notice); }
+
+        bool Over(Control c, Point p) { if (!c.IsEffectivelyVisible) return false; var at = c.TranslatePoint(default(Point), this); return at != null && new Rect(at.Value, c.Bounds.Size).Contains(p); }
+        Border ButtonAt(Point p) { return tools.Children.Concat(side.Children).Concat(attached.Children).Concat(suggestions.Children).OfType<Border>().FirstOrDefault(b => b.Tag != null && Over(b, p)); }
+
+        public void Hover(Point? at)
+        {
+            if (!open) return;
+            var p = at ?? new Point(-1, -1); var b = ButtonAt(p);
+            if (b != lit) { if (lit != null) Light(lit, false); lit = b; if (b != null) Light(b, true); }
+            if (b != null && tools.Children.Contains(b)) return;
+            var l = Over(scroll, p) ? lines.FirstOrDefault(x => x.Plate.IsVisible && Row(x).Contains(p)) : null;
+            if (l == hovered && (l == null || tools.IsVisible)) return;
+            hovered = l; tools.IsVisible = l != null; if (l == null) return;
+            tools.Children[1].IsVisible = l.Message.Name != null; tools.Measure(Size.Infinity);
+            var row = Row(l); var top = scroll.TranslatePoint(default(Point), over).Value.Y; Canvas.SetLeft(tools, over.Bounds.Width - tools.DesiredSize.Width - 2); Canvas.SetTop(tools, Math.Max(top, row.Y - Padding.Top - 1));
+        }
+        Rect Row(Line l) { var at = l.Plate.TranslatePoint(default(Point), this) ?? default(Point); return new Rect(0, at.Y - 1, Width, l.Plate.Bounds.Height + 2); }
+
+        // True when something was clicked; a click in the text box is reported by TextAt instead.
+        public bool Click(Point p)
+        {
+            var b = ButtonAt(p); if (b != null) { ((Action)b.Tag)(); return true; }
+            var l = Over(scroll, p) ? lines.FirstOrDefault(x => x.Frame != null && x.Image.Source != null && Over(x.Frame, p)) : null;
+            if (l == null) return false;
+            if (ViewAsked != null) ViewAsked(l.Message); return true;
+        }
+
+        // The place in the typed text under the pointer.
+        public int? TextAt(Point p, bool anywhere)
+        {
+            if (!anywhere && !Over(Input, p)) return null;
+            var t = Input.GetVisualDescendants().OfType<TextPresenter>().FirstOrDefault(); var at = t == null ? null : this.TranslatePoint(p, t);
+            if (at == null) return null;
+            var h = t.TextLayout.HitTestPoint(new Point(at.Value.X, 1)); return h.TextPosition;
+        }
+
+        public void Wheel(int notches) { scroll.Offset = new Vector(0, Math.Max(0, Math.Min(scroll.Extent.Height - scroll.Viewport.Height, scroll.Offset.Y - notches * size * 3.5))); UpdateLayout(); hovered = null; tools.IsVisible = false; }
+
+        // A short answer to what was just done, such as "Copied".
+        public void Tell(string text)
+        {
+            if (chosen != null) SetChosen(null);
+            suggestions.Children.Clear(); suggestions.IsVisible = true; suggestions.Children.Add(new TextBlock { Text = text, FontSize = size * .8, Foreground = Paint(theme.Notice), Margin = new Thickness(size * .3, 6, 0, 0) });
+        }
+
+        // The picture that goes along with the next message.
+        public void Attach(Bitmap picture, string note)
+        {
+            attached.Children.Clear(); attached.IsVisible = picture != null; if (picture == null) return;
+            attached.Children.Add(new Image { Source = picture, MaxHeight = size * 4.5, MaxWidth = Width * .4, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly });
+            attached.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, MaxWidth = Math.Max(60, Width * .6 - size * 9), FontSize = size * .8, Foreground = Paint(theme.Notice), VerticalAlignment = VerticalAlignment.Center });
+            attached.Children.Add(Button("Pin", () => { if (PinAttachedAsked != null) PinAttachedAsked(); })); attached.Children.Add(Button("Remove", () => { if (DetachAsked != null) DetachAsked(); })); Buttons(); ToEnd();
         }
 
         // Mirrors text typed without focus, including selection and caret.

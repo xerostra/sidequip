@@ -69,7 +69,6 @@ public class MainWindow
         On("Create", () => { var n = Get<TextBox>("NewName"); if ((n.Text ?? "").Trim() == "") Tell("Give the room a name first."); else { var t = n.Text.Trim(); Run(() => matrix.CreateRoom(t), () => n.Clear()); } });
         On("Copy", CopyLink);
         var letIn = Get<CheckBox>("LetIn"); letIn.Click += delegate { bool on = letIn.IsChecked == true; Run(() => matrix.SetOpen(on)); };
-        var letPin = Get<CheckBox>("LetPin"); letPin.Click += delegate { bool on = letPin.IsChecked == true; Tell(""); Run(() => matrix.SetAllCanPin(on)); };
         On("Leave", () => { if (Sure("Leave", "Leave room? You'll need a link to return")) Run(matrix.LeaveRoom); });
         On("SignOut", () => { if (Sure("SignOut", "Really sign out?")) Run(matrix.SignOut); });
         On("Quit", Quit);
@@ -220,7 +219,6 @@ public class MainWindow
         Get<TextBlock>("RoomName").Text = matrix.RoomName ?? "Your room";
         Get<TextBlock>("RoomStatus").Text = matrix.Status.StartsWith("Connected") ? "Connected as " + matrix.User : matrix.Status;
         var letIn = Get<CheckBox>("LetIn"); letIn.IsEnabled = !busy; if (!busy) letIn.IsChecked = matrix.RoomOpen;
-        var letPin = Get<CheckBox>("LetPin"); letPin.IsEnabled = !busy; if (!busy) letPin.IsChecked = matrix.AllCanPin;
     }
 
     void Show(string name, bool on) { Get<Control>(name).IsVisible = on; }
