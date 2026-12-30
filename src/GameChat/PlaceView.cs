@@ -28,8 +28,8 @@ namespace GameChat
             this.cfg = cfg; this.game = game; w = width; h = height; Width = w; Height = h; spot = cfg.SpotFor(game).Copy();
 
             chat.FadeSeconds = 1000000; chat.Look = theme; chat.Hint = "Type a message"; chat.IsHitTestVisible = false; chat.Input.Focusable = false;
-            chat.Add("Rin", "anyone near the garage?", false, false); chat.Add("Mika", "two minutes away 👍", false, false); chat.Add("You", "save me a spot, I still have to finish this run and it is a long way back", false, true);
-            chat.Add("Rin", "no rush", false, false); chat.Add("Mika", "bring the good car this time 😄", false, false); chat.Add("You", "on my way", false, true);
+            chat.Add(new Message { Name = "Rin", Text = "anyone near the garage?", Old = false }, false); chat.Add(new Message { Name = "Mika", Text = "two minutes away 👍", Old = false }, false); chat.Add(new Message { Name = "You", Text = "save me a spot, I still have to finish this run and it is a long way back", Old = false }, true);
+            chat.Add(new Message { Name = "Rin", Text = "no rush", Old = false }, false); chat.Add(new Message { Name = "Mika", Text = "bring the good car this time 😄", Old = false }, false); chat.Add(new Message { Name = "You", Text = "on my way", Old = false }, true);
             chat.SetOpen(true); Get<Canvas>("Area").Children.Insert(0, chat);
 
             Get<TextBlock>("Heading").Text = game == "" ? "Place your chat" : "Place your chat in " + game;

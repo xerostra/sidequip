@@ -133,7 +133,7 @@ namespace GameChat.Windows
                 case Home: return EditKey.Home; case End: return EditKey.End; case 0x26: return EditKey.Up; case 0x28: return EditKey.Down;
                 case 0x21: return EditKey.PageUp; case 0x22: return EditKey.PageDown; case Tab: return EditKey.Tab; case 0x71: return EditKey.Place;   // F2
             }
-            if (ctrl) switch (vk) { case 'A': return EditKey.SelectAll; case 'C': return EditKey.Copy; case 'X': return EditKey.Cut; case 'V': return EditKey.Paste; case 'Z': return EditKey.Undo; }
+            if (ctrl) switch (vk) { case 'A': return EditKey.SelectAll; case 'C': return EditKey.Copy; case 'X': return EditKey.Cut; case 'V': return EditKey.Paste; case 'Z': return EditKey.Undo; case 'P': return EditKey.Pin; }
             return EditKey.None;
         }
 

@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace GameChat
 {
-    public enum EditKey { None, Back, Delete, Left, Right, Home, End, Up, Down, PageUp, PageDown, Tab, SelectAll, Copy, Cut, Paste, Undo, Place }
+    public enum EditKey { None, Back, Delete, Left, Right, Home, End, Up, Down, PageUp, PageDown, Tab, SelectAll, Copy, Cut, Paste, Undo, Place, Pin }
 
     // A one-line text editor without a window: used while the game keeps the real keyboard focus.
     public class TextEdit

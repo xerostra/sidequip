@@ -43,8 +43,8 @@ public class MainWindow
 
         var screen = Get<Canvas>("Screen");
         preview.FadeSeconds = 1000000;
-        preview.Add("Rin", "who's up for one more race?", false, false);
-        preview.Add("You", "give me two minutes", false, true);
+        preview.Add(new Message { Name = "Rin", Text = "who's up for one more race?", Old = false }, false);
+        preview.Add(new Message { Name = "You", Text = "give me two minutes", Old = false }, true);
         preview.IsHitTestVisible = false; preview.Hint = "Type here"; preview.Input.Focusable = false;
         preview.SetOpen(true); screen.Children.Add(preview);
         On("Place", () => { if (PlaceAsked != null) PlaceAsked(""); });
@@ -53,6 +53,8 @@ public class MainWindow
         size.ValueChanged += delegate { if (!loading) { cfg.Everywhere.TextSize = (int)size.Value; Edited(); ShowSettings(); } };
         fade.ValueChanged += delegate { if (!loading) { cfg.FadeSeconds = (int)fade.Value; Edited(); ShowSettings(); } };
         var full = Get<CheckBox>("Fullscreen"); full.Click += delegate { cfg.OnlyFullscreen = full.IsChecked == true; Edited(); };
+        var pics = Get<CheckBox>("Pictures"); pics.Click += delegate { cfg.Pictures = pics.IsChecked == true; Edited(); };
+        var keep = Get<CheckBox>("KeepPins"); keep.Click += delegate { cfg.PinsWhilePlaying = keep.IsChecked == true; Edited(); };
         Get<RadioButton>("ModeActive").IsCheckedChanged += (o, e) => { if (!loading && ((RadioButton)o).IsChecked == true) { cfg.Block = false; Edited(); ShowGames(); } };
         Get<RadioButton>("ModeBlock").IsCheckedChanged += (o, e) => { if (!loading && ((RadioButton)o).IsChecked == true) { cfg.Block = true; Edited(); ShowGames(); } };
 
@@ -67,6 +69,7 @@ public class MainWindow
         On("Create", () => { var n = Get<TextBox>("NewName"); if ((n.Text ?? "").Trim() == "") Tell("Give the room a name first."); else { var t = n.Text.Trim(); Run(() => matrix.CreateRoom(t), () => n.Clear()); } });
         On("Copy", CopyLink);
         var letIn = Get<CheckBox>("LetIn"); letIn.Click += delegate { bool on = letIn.IsChecked == true; Run(() => matrix.SetOpen(on)); };
+        var letPin = Get<CheckBox>("LetPin"); letPin.Click += delegate { bool on = letPin.IsChecked == true; Tell(""); Run(() => matrix.SetAllCanPin(on)); };
         On("Leave", () => { if (Sure("Leave", "Leave room? You'll need a link to return")) Run(matrix.LeaveRoom); });
         On("SignOut", () => { if (Sure("SignOut", "Really sign out?")) Run(matrix.SignOut); });
         On("Quit", Quit);
@@ -116,7 +119,7 @@ public class MainWindow
         Get<Button>("KeyButton").Content = platform.KeyLabel(cfg.Key);
         Get<Slider>("SizeSlider").Value = cfg.Everywhere.TextSize; Get<TextBlock>("SizeLabel").Text = "Text size: " + cfg.Everywhere.TextSize;
         Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = "Messages stay for " + cfg.FadeSeconds + " seconds";
-        Get<CheckBox>("Fullscreen").IsChecked = cfg.OnlyFullscreen;
+        Get<CheckBox>("Fullscreen").IsChecked = cfg.OnlyFullscreen; Get<CheckBox>("Pictures").IsChecked = cfg.Pictures; Get<CheckBox>("KeepPins").IsChecked = cfg.PinsWhilePlaying;
         Get<RadioButton>(cfg.Block ? "ModeBlock" : "ModeActive").IsChecked = true;
         PlacePreview();
         loading = false;
@@ -217,6 +220,7 @@ public class MainWindow
         Get<TextBlock>("RoomName").Text = matrix.RoomName ?? "Your room";
         Get<TextBlock>("RoomStatus").Text = matrix.Status.StartsWith("Connected") ? "Connected as " + matrix.User : matrix.Status;
         var letIn = Get<CheckBox>("LetIn"); letIn.IsEnabled = !busy; if (!busy) letIn.IsChecked = matrix.RoomOpen;
+        var letPin = Get<CheckBox>("LetPin"); letPin.IsEnabled = !busy; if (!busy) letPin.IsChecked = matrix.AllCanPin;
     }
 
     void Show(string name, bool on) { Get<Control>(name).IsVisible = on; }

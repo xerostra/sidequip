@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 namespace GameChat
@@ -22,7 +26,7 @@ namespace GameChat
         readonly List<string> typed = new List<string>();
         readonly HashSet<string> warned = new HashSet<string>();
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        GameWindow game; int recall; string claimed; bool paused, keyFailed, open, closing, fullBlock;
+        GameWindow game; int recall; string claimed, shownFor; bool paused, keyFailed, open, closing, fullBlock;
         public event Action<string> Problem, GameSeen;
         public event Action<GameWindow> PlaceAsked;   // F2 while chatting
 
@@ -36,13 +40,14 @@ namespace GameChat
             view.Input.AddHandler(InputElement.KeyUpEvent, OnKeyUp, RoutingStrategies.Tunnel);
             view.Input.TextChanged += delegate { if (open) Suggest(); };
             view.Picked += Complete;
-            view.Idle += delegate { if (!open) window.Hide(); };
+            view.Idle += delegate { if (!open) { window.Hide(); shownFor = null; } };
             platform.KeyPressed += () => Dispatcher.UIThread.Post(() => { if (open) Close(true); else if (!paused) Open(); });
             platform.Typed += s => Caught(() => { edit.Insert(s); view.Show(edit); });
             platform.Edited += (k, shift, ctrl) => Caught(() => Edit(k, shift, ctrl));
             platform.Finishing += send => Caught(() => { if (send) Send(edit.Text); edit.Set(""); });
             platform.Finished += () => Caught(() => Close(false));
-            transport.Received += (n, t, old) => Dispatcher.UIThread.Post(() => AddLine(n, t, old));
+            transport.Received += m => Dispatcher.UIThread.Post(() => AddLine(m));
+            transport.Pinned += p => Dispatcher.UIThread.Post(() => { view.SetPins(p, IsOwn); Watch(); });
             watch.Tick += delegate { Watch(); };
             Apply(); watch.Start();
         }
@@ -51,17 +56,24 @@ namespace GameChat
         void Caught(Action a) { Dispatcher.UIThread.Post(() => { if (open && !fullBlock) a(); }); }
 
         // Settings changed while running.
-        public void Apply() { view.FadeSeconds = cfg.FadeSeconds; keyFailed = false; if (claimed != null && claimed != cfg.Key) { platform.ReleaseKey(); claimed = null; } Watch(); }
+        public void Apply() { view.FadeSeconds = cfg.FadeSeconds; view.Loader = cfg.Pictures ? Load : (Func<Picture, Task<Bitmap>>)null; keyFailed = false; if (claimed != null && claimed != cfg.Key) { platform.ReleaseKey(); claimed = null; } Watch(); }
 
         // Out of the way while the position is being chosen.
-        public void Pause(bool on) { paused = on; if (on) { if (open) Close(false); window.Hide(); } Watch(); }
+        public void Pause(bool on) { paused = on; if (on) { if (open) Close(false); view.PinsUp = false; window.Hide(); shownFor = null; } Watch(); }
 
         void Watch()
         {
             if (paused) { if (claimed != null) { platform.ReleaseKey(); claimed = null; } return; }
             var front = platform.Front();
             if (open && !fullBlock && front.Handle != game.Handle) Close(false);
-            if (!open) Wear(front.Name);
+            if (!open)
+            {
+                Wear(front.Name);
+                // Pins stay up only over a game, not on the desktop.
+                view.PinsUp = cfg.PinsWhilePlaying && front.Fullscreen;
+                if (view.ShownPins > 0) { if (shownFor != front.Name || !window.IsVisible) Place(front, false); }
+                else if (view.ShownLines == 0 && window.IsVisible) { window.Hide(); shownFor = null; }
+            }
             // The key is only claimed while a fullscreen window is in front, so it types normally elsewhere.
             bool want = open || !cfg.OnlyFullscreen || front.Fullscreen;
             if (!want && claimed != null) { platform.ReleaseKey(); claimed = null; }
@@ -109,15 +121,28 @@ namespace GameChat
             if (!window.IsVisible) window.Show();
             platform.Dress(window, interactive);
             window.Position = new PixelPoint(screen.X + (int)Math.Round(b.X * scale), screen.Y + (int)Math.Round(b.Y * scale));
-            platform.Raise(window);
+            platform.Raise(window); shownFor = on.Name;
         }
 
-        void AddLine(string name, string text, bool old)
+        // Each picture is loaded once, a few at a time, and forgotten when no message shows it any more.
+        readonly ConditionalWeakTable<Picture, Task<Bitmap>> pictures = new ConditionalWeakTable<Picture, Task<Bitmap>>(); readonly SemaphoreSlim few = new SemaphoreSlim(3);
+        Task<Bitmap> Load(Picture p) { return pictures.GetValue(p, _ => Task.Run(async () => { await few.WaitAsync(); try { return Pictures.Decode(transport.Fetch(p)); } finally { few.Release(); } })); }
+
+        bool IsOwn(Message m) { return m.Name != null && m.Name == transport.Self; }
+
+        // The first Ctrl+P picks the newest message, the second one pins it (or unpins it).
+        void Pin()
+        {
+            var m = view.Chosen; if (m == null) { view.Step(0); return; }
+            view.Choose(null); Task.Run(() => { try { transport.TogglePin(m); } catch (Exception e) { Dispatcher.UIThread.Post(() => AddLine(new Message { Text = "Couldn't change the pin. " + Matrix.Friendly(e) })); } });
+        }
+
+        void AddLine(Message m)
         {
             var front = open ? game : platform.Front();
             if (!open) Wear(front.Name);
-            view.Add(name, text, old, name != null && name == transport.Self);
-            if (!old && !open && !paused) Place(front, false);   // history waits until the chat is opened
+            view.Add(m, IsOwn(m));
+            if (!m.Old && !open && !paused) Place(front, false);   // history waits until the chat is opened
         }
 
         void AskPlace() { var g = game; Close(false); if (PlaceAsked != null) PlaceAsked(g); }
@@ -134,6 +159,7 @@ namespace GameChat
         async void Edit(EditKey k, bool shift, bool ctrl)
         {
             if (k == EditKey.Place) { AskPlace(); return; }
+            if (k == EditKey.Pin) { Pin(); return; }
             if (Navigate(k)) return;
             var clip = window.Clipboard;
             try
@@ -152,6 +178,7 @@ namespace GameChat
             if (k == EditKey.PageUp || k == EditKey.PageDown) { view.Page(k == EditKey.PageUp ? -1 : 1); return true; }
             if (k == EditKey.Tab) { var f = Found(); if (f.Count > 0) Complete(f[0].Value); return true; }
             if (k != EditKey.Up && k != EditKey.Down) return false;
+            if (view.Chosen != null) { view.Step(k == EditKey.Up ? -1 : 1); return true; }
             recall = Math.Max(0, Math.Min(typed.Count, recall + (k == EditKey.Up ? -1 : 1)));
             var t = recall < typed.Count ? typed[recall] : "";
             if (fullBlock) { view.Input.Text = t; view.Input.CaretIndex = t.Length; } else { edit.Set(t); view.Show(edit); }
@@ -177,6 +204,7 @@ namespace GameChat
         {
             if (closing) { e.Handled = true; return; }
             if (e.Key == Key.Enter) { Send(view.Input.Text); view.Input.Text = ""; closing = true; e.Handled = true; }
+            else if (e.Key == Key.P && e.KeyModifiers == KeyModifiers.Control) { e.Handled = true; Pin(); }
             else if (e.Key == Key.F2) { e.Handled = true; AskPlace(); }
             else if (e.Key == Key.Escape) { closing = true; e.Handled = true; }
             else

@@ -9,6 +9,7 @@ namespace GameChat
         public string Key = "Oem3";   // the ` key; names follow Windows and are mapped on other systems
         public bool Local;
         public bool OnlyFullscreen = true;
+        public bool Pictures = true, PinsWhilePlaying = true;
         public int FadeSeconds = 8;
         public Spot Everywhere = new Spot();
         public readonly Dictionary<string, Spot> GameSpot = new Dictionary<string, Spot>(StringComparer.OrdinalIgnoreCase);
@@ -57,6 +58,8 @@ namespace GameChat
                 else if (k == "key") { c.Key = v == "`" ? "Oem3" : v; }
                 else if (k == "service") c.Local = v.ToLowerInvariant() == "local";
                 else if (k == "onlyfullscreen" && bool.TryParse(v, out b)) c.OnlyFullscreen = b;
+                else if (k == "pictures" && bool.TryParse(v, out b)) c.Pictures = b;
+                else if (k == "pinswhileplaying" && bool.TryParse(v, out b)) c.PinsWhilePlaying = b;
                 else if (k == "fadeseconds" && int.TryParse(v, out n) && n > 0) c.FadeSeconds = Math.Min(n, 30);
             }
             return c;
@@ -69,7 +72,7 @@ namespace GameChat
             Func<double, string> num = d => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
             Func<Spot, string[]> spot = s => new[] { "x=" + num(s.X), "y=" + num(s.Y), "# 0 = follows the text size", "width=" + num(s.Width), "height=" + num(s.Height), "textSize=" + s.TextSize };
             var o = new List<string> { "# Written by Game chat. Change these in the app, or here while it is closed.",
-                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "onlyFullscreen=" + (OnlyFullscreen ? "true" : "false"),
+                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "onlyFullscreen=" + (OnlyFullscreen ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
                 "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
             o.AddRange(spot(Everywhere));
             if (Local) o.Add("service=local");
