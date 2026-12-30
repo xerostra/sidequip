@@ -62,15 +62,27 @@ namespace GameChat
 
     public static class Pictures
     {
-        // Checks the real size before unpacking, so a tiny file can't claim gigabytes of memory.
+        // The formats people really send. Anything else never reaches the decoders.
+        static bool Known(byte[] b)
+        {
+            Func<int, string, bool> at = (i, t) => { if (b.Length < i + t.Length) return false; for (int k = 0; k < t.Length; k++) if (b[i + k] != t[k]) return false; return true; };
+            return b.Length > 20 && (at(0, "\u0089PNG") || at(0, "\u00FF\u00D8\u00FF") || at(0, "GIF8") || at(0, "RIFF") && at(8, "WEBP"));
+        }
+
+        // From the gallery folder, where anything can be put.
+        public static byte[] Read(string path) { if (new FileInfo(path).Length > 60000000) throw new Exception("the picture is too big"); return File.ReadAllBytes(path); }
+
+        // Checks the real size before unpacking, so a tiny file can't claim gigabytes of memory. Max is the width; tall ones get at most twice that in height.
         public static Bitmap Decode(byte[] data, int max = 900)
         {
+            if (!Known(data)) throw new Exception("not a picture");
             using (var codec = SKCodec.Create(new SKMemoryStream(data)))
             {
                 if (codec == null) throw new Exception("not a picture");
                 long w = codec.Info.Width, h = codec.Info.Height;
                 if (w < 1 || h < 1 || w * h > 40000000) throw new Exception("the picture is too big");
-                using (var s = new MemoryStream(data)) return w > max ? Bitmap.DecodeToWidth(s, max) : new Bitmap(s);
+                long to = Math.Min(w, max); if (h * to / w > max * 2) to = Math.Max(1, max * 2 * w / h);
+                using (var s = new MemoryStream(data)) return to < w ? Bitmap.DecodeToWidth(s, (int)to) : new Bitmap(s);
             }
         }
 

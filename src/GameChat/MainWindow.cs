@@ -137,7 +137,7 @@ public class MainWindow
             sample.Inlines.Add(new Run("ready?"));
             if (t.Shadow) sample.Effect = new DropShadowEffect { BlurRadius = 4, OffsetX = 1, OffsetY = 1, Color = Colors.Black };
             var plate = new Border { Child = sample, Background = ChatView.Paint(t.Plate), BorderBrush = ChatView.Paint(t.Edge), BorderThickness = new Thickness(t.Edge == null ? 0 : 1), CornerRadius = new CornerRadius(t.Corner), Padding = new Thickness(7, 2, 7, 3), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var scene = new Border { Child = plate, Height = 46, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromRgb(0x5E, 0x7F, 0x86)) };
+            var scene = new Border { Child = plate, Height = 50, CornerRadius = new CornerRadius(9), Background = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative), GradientStops = { new GradientStop(Color.Parse("#9A84BC"), 0), new GradientStop(Color.Parse("#E79CB4"), 1) } } };
             var all = new StackPanel(); all.Children.Add(scene); all.Children.Add(new TextBlock { Text = t.Name, Margin = new Thickness(2, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
             var r = new RadioButton { Content = all, Width = 132, Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(6), GroupName = "theme", IsChecked = t == current };
             if (t.Author != "") ToolTip.SetTip(r, "By " + t.Author);
@@ -195,7 +195,7 @@ public class MainWindow
     // A chat key must be one you never need inside a message.
     public static string Usable(Key k)
     {
-        if (k >= Key.F1 && k <= Key.F24 && k != Key.F12) return "F" + (k - Key.F1 + 1);
+        if (k >= Key.F1 && k <= Key.F24 && k != Key.F12 && k != Key.F4) return "F" + (k - Key.F1 + 1);
         switch (k) { case Key.Insert: return "Insert"; case Key.Pause: return "Pause"; case Key.Scroll: return "Scroll"; case Key.Oem3: return "Oem3"; case Key.Oem5: return "Oem5"; case Key.Oem8: return "Oem8"; case Key.Oem102: return "Oem102"; }
         return null;
     }
@@ -242,17 +242,18 @@ public class MainWindow
 
     // ---- Window
 
-    // A caption plate: one yellow name, two lines of text.
-    public static WindowIcon DrawIcon()
+    // A speech bubble that is happy to see you.
+    public static WindowIcon DrawIcon() { var s = new MemoryStream(); DrawFace().Save(s, new PngBitmapEncoderOptions()); s.Position = 0; return new WindowIcon(s); }
+    public static RenderTargetBitmap DrawFace()
     {
         var b = new RenderTargetBitmap(new PixelSize(64, 64));
         using (var c = b.CreateDrawingContext())
         {
-            var yellow = new SolidColorBrush(Color.Parse("#FFC857")); var dark = new SolidColorBrush(Color.Parse("#172430"));
-            c.DrawRectangle(yellow, null, new Rect(2, 8, 60, 48), 8, 8); c.DrawRectangle(dark, null, new Rect(8, 14, 48, 36), 3, 3);
-            c.FillRectangle(yellow, new Rect(14, 22, 16, 8)); c.FillRectangle(Brushes.White, new Rect(34, 22, 16, 8)); c.FillRectangle(Brushes.White, new Rect(14, 36, 28, 8));
+            var melon = new SolidColorBrush(Color.Parse("#FF8FA0")); var ink = new SolidColorBrush(Color.Parse("#281C27"));
+            c.DrawGeometry(melon, new Pen(melon, 4, lineJoin: PenLineJoin.Round), Geometry.Parse("M14,44 L12,59 L30,48 Z")); c.DrawRectangle(melon, null, new Rect(2, 5, 60, 46), 19, 19);
+            c.DrawEllipse(ink, null, new Point(22, 25), 4.5, 5.5); c.DrawEllipse(ink, null, new Point(42, 25), 4.5, 5.5); c.DrawGeometry(null, new Pen(ink, 4, lineCap: PenLineCap.Round), Geometry.Parse("M25,36 Q32,43 39,36"));
         }
-        var s = new MemoryStream(); b.Save(s, new PngBitmapEncoderOptions()); s.Position = 0; return new WindowIcon(s);
+        return b;
     }
 
     public PixelRect? ScreenArea { get { var s = window == null ? null : window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary; return s == null ? (PixelRect?)null : s.Bounds; } }

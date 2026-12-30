@@ -4,29 +4,31 @@
 
 author=Game chat
 // Any font installed on the PC. List several to have fallbacks.
-font=Segoe UI
+font=Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans
 
 // Message text, notices from the app, and your own name
-text=#F4F7F5
-notice=#C4D0D6
-own=#FFC857
-// Colors for other people's names. Each person keeps the same one.
-people=#7FD1FF, #FF9E8A, #9BE28F, #D6B0FF, #FFB3D9, #6FE3D2
+text=#FFF4EE
+notice=#D9C3CF
+own=#FF9DAC
+// Colors for other people. Each person keeps the same one.
+people=#8ED6FF, #FFC38F, #9FE8B6, #D5B8FF, #FFE38A, #86E3DA
 
 // The plate behind each message while you play, and its outline
-plate=#BF101B23
+plate=#DB281C27
 edge=none
 // The background while the chat is open, and its outline
-panel=#D9172430
+panel=#F0281C27
 panelEdge=none
-// The box you type in, and its underline and cursor
-field=#F20D161D
-accent=#FFC857
+// The box you type in, and the accent used for the cursor and highlights
+field=#FF1B121A
+accent=#FF8FA0
 
 // Roundness (0 to 30), what goes between name and text, and how messages come and go (none, fade, slide)
-corner=3
-separator=": "
-motion=fade
+corner=13
+separator="  "
+motion=slide
+// A small face with the first letter of each name
+faces=true
 // Shadow behind the text: useful without a plate
 shadow=false
 boldNames=true

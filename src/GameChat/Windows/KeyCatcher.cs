@@ -15,6 +15,8 @@ namespace GameChat.Windows
         [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
         [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
         [DllImport("user32.dll")] static extern short GetKeyState(int vk);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ToUnicodeEx(uint vk, uint scan, byte[] state, StringBuilder buf, int size, uint flags, IntPtr layout);
@@ -29,7 +31,7 @@ namespace GameChat.Windows
 
         readonly HookProc proc;
         readonly Action<Action> post; readonly Timer drainLimit;
-        IntPtr hook, layout;
+        IntPtr hook, layout, front;
         int chatKey, ending;
         bool draining, caps; public volatile bool Hold;   // Enter and Esc are ordinary keys, for things on top of the chat
         readonly HashSet<int> held = new HashSet<int>();        // down before chat opened: the game must see their release
@@ -43,10 +45,10 @@ namespace GameChat.Windows
             drainLimit = new Timer(delegate { post(() => { if (draining) Unhook(); }); });
         }
 
-        public bool Start(int chatKey, IntPtr layout)
+        public bool Start(int chatKey, IntPtr layout, IntPtr front)
         {
             drainLimit.Change(Timeout.Infinite, Timeout.Infinite);
-            this.chatKey = chatKey; this.layout = layout;
+            this.chatKey = chatKey; this.layout = layout; this.front = front;
             draining = false; ending = 0; deadState = null; Hold = false;
             held.Clear(); mods.Clear();
             if (hook == IntPtr.Zero) { swallowed.Clear(); hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); }
@@ -85,6 +87,9 @@ namespace GameChat.Windows
             return CallNextHookEx(IntPtr.Zero, code, w, l);
         }
 
+        // Someone who has just switched to another window, say to type a password, must not be typing into the chat.
+        bool Elsewhere() { if (hook == IntPtr.Zero) return false; var f = GetForegroundWindow(); if (f == front) return false; uint pid; GetWindowThreadProcessId(f, out pid); return pid != Environment.ProcessId; }
+
         // Returns true to hide the key from the game.
         bool OnKey(int vk, uint scan, bool down)
         {
@@ -103,6 +108,7 @@ namespace GameChat.Windows
                 if (ours && ending == vk) { Drain(); if (Finished != null) Finished(); }
                 return ours;
             }
+            if (Elsewhere()) return false;
             if (held.Contains(vk)) return true;   // auto-repeat of a key held since before the chat opened
             if (IsMod(vk)) mods.Add(vk);
             bool win = mods.Contains(LWin) || mods.Contains(RWin), alt = mods.Contains(LAlt);
@@ -110,6 +116,7 @@ namespace GameChat.Windows
             if (win || vk == LAlt || alt && (vk == Tab || vk == Esc) || vk == PrintScreen || vk >= 0xA6 && vk <= 0xB7) return false;
 
             bool again = !swallowed.Add(vk); if (again && (vk == Enter || vk == Esc || vk == chatKey)) return true;   // still held from its last use
+            if (vk == chatKey && vk != 0x73 && alt && ending == 0) { if (Edited != null) Edited(EditKey.Quick, false, false); return true; }
             if (ending != 0 || IsMod(vk) || alt) return true;
             if (vk == Caps) { caps = !caps; return true; }
             if (vk == chatKey && (mods.Contains(LCtrl) || mods.Contains(RCtrl))) { if (Edited != null) Edited(EditKey.Snip, false, true); return true; }

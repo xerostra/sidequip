@@ -48,11 +48,11 @@ namespace GameChat
     // Everything a player kept. It has no idea where its mouse and keys come from: over a game that is the overlay, on the desktop a normal window.
     public class GalleryView : Border
     {
-        class Act { public Action Click; public object Carry; public string Label; public Func<object, bool> Takes; public Action<object> Drop; public TypeLine Line; public Field Field; public IBrush Edge; }
+        class Act { public Action Click; public IBrush Rest; public object Carry; public string Label; public Func<object, bool> Takes; public Action<object> Drop; public TypeLine Line; public Field Field; public Border Frame; public IBrush Edge; }
         enum Field { Search, NewSection, SectionName, NewTab, TabName, Note, Words }
         const int Batch = 60;
 
-        readonly Gallery store; readonly Theme theme; readonly double size; readonly bool desktop;
+        readonly Gallery store; readonly bool soft; readonly Theme theme; readonly double size; readonly bool desktop;
         readonly TextEdit edit = new TextEdit(); readonly StackPanel side = new StackPanel { Spacing = 2 }, head = new StackPanel { Spacing = 8 };
         readonly ScrollViewer sideScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false }, scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
         readonly Border body = new Border(); readonly Canvas over = new Canvas { IsHitTestVisible = false }; readonly Border ghost = new Border { IsVisible = false }; readonly TextBlock notice = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }; readonly StackPanel foot = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
@@ -64,15 +64,15 @@ namespace GameChat
 
         public GalleryView(Gallery store, Theme theme, double textSize, Section start, bool desktop)
         {
-            this.store = store; this.theme = theme; this.desktop = desktop; size = textSize; section = start; tab = start != null && start.Current != "" && start.Tabs.Contains(start.Current) ? start.Current : null;
+            this.store = store; this.theme = theme; this.desktop = desktop; soft = Style.Soft(theme); size = textSize; section = start; tab = start != null && start.Current != "" && start.Tabs.Contains(start.Current) ? start.Current : null;
             var c = Color.Parse(theme.Panel ?? "#172430"); Background = new SolidColorBrush(new Color(desktop ? (byte)255 : (byte)248, c.R, c.G, c.B)).ToImmutable();
-            if (!desktop) { BorderThickness = new Thickness(1); BorderBrush = Ink(theme.PanelEdge ?? theme.Accent); CornerRadius = new CornerRadius(theme.Corner == 0 ? 0 : theme.Corner + 3); }
-            TextElement.SetFontFamily(this, new FontFamily(theme.Font)); Padding = new Thickness(size);
+            if (!desktop) { BorderThickness = new Thickness(soft ? 0 : 1); BorderBrush = Ink(theme.PanelEdge ?? theme.Accent); CornerRadius = new CornerRadius(theme.Corner == 0 ? 0 : theme.Corner + (soft ? 9 : 3)); }
+            TextElement.SetFontFamily(this, new FontFamily(theme.Font)); Padding = new Thickness(size * (soft ? 1.3 : 1));
             notice.FontSize = size * .85; notice.Foreground = Ink(theme.Notice);
-            sideScroll.Content = side; sideScroll.Width = size * 12; sideScroll.Margin = new Thickness(0, 0, size, 0); foot.Height = size * 2; foot.Margin = new Thickness(0, size * .5, 0, 0);
+            sideScroll.Content = side; sideScroll.Width = size * 12; sideScroll.Margin = new Thickness(0, 0, size, 0); foot.Margin = new Thickness(0, size * .5, 0, 0);
             var right = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); right.Children.Add(head); right.Children.Add(foot); body.Margin = new Thickness(0, size * .7, 0, 0); right.Children.Add(body);
             var all = new DockPanel(); DockPanel.SetDock(sideScroll, Dock.Left); all.Children.Add(sideScroll); all.Children.Add(right);
-            ghost.Background = Ink(theme.Accent); ghost.Padding = new Thickness(8, 3); ghost.CornerRadius = new CornerRadius(4); ghost.MaxWidth = 260; over.Children.Add(ghost);
+            ghost.Background = Ink(theme.Accent); ghost.CornerRadius = new CornerRadius(soft ? 10 : 4); ghost.Padding = new Thickness(10, 4); ghost.MaxWidth = 260; over.Children.Add(ghost);
             Child = new Panel { Children = { all, over } };
             store.Changed += Refresh; SizeChanged += delegate { Build(); }; Build();
         }
@@ -91,18 +91,20 @@ namespace GameChat
 
         TextBlock Words(string s, double by = 1, bool faint = false) { return new TextBlock { Text = s, FontSize = size * by, Foreground = Ink(faint ? theme.Notice : theme.Text), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }; }
 
-        Border Chip(string text, bool on, Action click, bool quiet = false)
+        Border Chip(string text, bool on, Action click, bool quiet = false, string icon = null)
         {
-            var t = Words(text, .9, quiet); if (on) t.FontWeight = FontWeight.SemiBold; var edge = on ? Ink(theme.Accent) : quiet ? Brushes.Transparent : Ink(theme.PanelEdge ?? "#4B6373");
-            return new Border { Child = t, Background = on ? Ink(theme.Field) ?? Brushes.Transparent : Brushes.Transparent, BorderThickness = new Thickness(1), BorderBrush = edge, CornerRadius = new CornerRadius(Math.Min(theme.Corner, 6)), Padding = new Thickness(size * .55, size * .22), Margin = new Thickness(0, 0, size * .3, size * .3), MaxWidth = size * 14, Tag = new Act { Click = click, Edge = edge } };
+            var t = Words(text, .9, quiet); if (on || soft) t.FontWeight = FontWeight.SemiBold; var edge = soft ? Brushes.Transparent : on ? Ink(theme.Accent) : quiet ? Brushes.Transparent : Ink(theme.PanelEdge ?? "#4B6373");
+            var back = soft ? on ? Ink(theme.Accent) : quiet ? Brushes.Transparent : Style.Tint(theme, .1) : on ? Ink(theme.Field) ?? Brushes.Transparent : Brushes.Transparent; if (soft && on) t.Foreground = Style.On(theme.Accent);
+            Control inside = t; if (icon != null && soft) { var i = Style.Icon(icon, t.Foreground, size * .85); i.Margin = new Thickness(0, size * .1, size * .4, 0); inside = new StackPanel { Orientation = Orientation.Horizontal, Children = { i, t } }; }
+            return new Border { Child = inside, Background = back, BorderThickness = new Thickness(1), BorderBrush = edge, CornerRadius = Style.Round(theme, soft ? 11 : 6), Padding = soft ? new Thickness(size * .7, size * .32) : new Thickness(size * .55, size * .22), Margin = new Thickness(0, 0, size * .35, size * .35), MaxWidth = size * 14, Tag = new Act { Click = click, Edge = edge, Rest = back } };
         }
 
         Border Box(Field f, string text, string hint, double width)
         {
             bool live = mode == f && !(f == Field.Search && open != null); var c = Color.Parse(theme.Accent);
             var l = new TypeLine { Text = live ? edit.Text : text, Hint = hint, Live = live, Caret = live ? edit.Caret : 0, Anchor = live ? edit.Anchor : 0, Size = size * .95, Font = theme.Font, Ink = Ink(theme.Text), Faint = Ink(theme.Notice), Mark = Ink(theme.Accent), Select = new SolidColorBrush(new Color(110, c.R, c.G, c.B)).ToImmutable() };
-            var edge = Ink(live && f != Field.Search ? theme.Accent : theme.PanelEdge ?? "#4B6373");
-            return new Border { Child = l, Background = Ink(theme.Field) ?? Brushes.Transparent, BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(Math.Min(theme.Corner, 6)), Padding = new Thickness(size * .5, size * .2), Width = width, Margin = new Thickness(0, 0, size * .3, size * .3), Tag = new Act { Line = l, Field = f, Edge = edge } };
+            var edge = live && f != Field.Search ? Ink(theme.Accent) : soft ? Brushes.Transparent : Ink(theme.PanelEdge ?? "#4B6373");
+            return new Border { Child = l, Background = Ink(theme.Field) ?? Brushes.Transparent, BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = Style.Round(theme, soft ? 11 : 6), Padding = soft ? new Thickness(size * .7, size * .3) : new Thickness(size * .5, size * .2), Width = width, Margin = new Thickness(0, 0, size * .35, size * .35), Tag = new Act { Line = l, Field = f, Edge = edge } };
         }
 
         void Build() { if (gone) return; lit = null; Side(); Head(); Body(); Foot(); }
@@ -113,20 +115,22 @@ namespace GameChat
             Func<string, int, Section, Border> row = (name, n, s) =>
             {
                 bool on = s == section; var count = Words(n.ToString(), .8, true); DockPanel.SetDock(count, Dock.Right); var name1 = Words(name); if (on) name1.FontWeight = FontWeight.SemiBold;
-                return new Border { Width = w, Padding = new Thickness(size * .5, size * .35), Background = on ? Ink(theme.Field) ?? Brushes.Transparent : Brushes.Transparent, BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = on ? Ink(theme.Accent) : Brushes.Transparent, Child = new DockPanel { Children = { count, name1 } },
-                    Tag = new Act { Edge = on ? Ink(theme.Accent) : Brushes.Transparent, Label = name, Carry = s, Click = () => Go(s, null), Takes = x => s != null && x != s && (x is Entry || x is Section), Drop = x => { if (x is Entry) Try(() => store.Move((Entry)x, s, "")); else Try(() => store.Shift((Section)x, store.Sections.IndexOf(s) - store.Sections.IndexOf((Section)x))); } } };
+                var line = new DockPanel { Children = { count } }; if (theme.Faces) { var face = s == null ? new Border { Width = size * 1.7, Height = size * 1.7, CornerRadius = new CornerRadius(size * .51), Background = Style.Tint(theme, .14), Child = Style.Icon("gallery", Ink(theme.Text), size) } : Style.Face(name, Style.ColorOf(theme, name), size * 1.7, false); if (s == null) face.Child.HorizontalAlignment = HorizontalAlignment.Center; face.Margin = new Thickness(0, 0, size * .6, 0); DockPanel.SetDock(face, Dock.Left); line.Children.Add(face); } line.Children.Add(name1);
+                var back = !on ? Brushes.Transparent : soft ? Style.Tint(theme, .11) : Ink(theme.Field) ?? Brushes.Transparent; var edge = on && !soft ? Ink(theme.Accent) : Brushes.Transparent;
+                return new Border { Width = w, Padding = new Thickness(size * .5, size * .35), Background = back, CornerRadius = soft ? Style.Round(theme, 12) : default(CornerRadius), BorderThickness = soft ? new Thickness(1) : new Thickness(3, 0, 0, 0), BorderBrush = edge, Child = line,
+                    Tag = new Act { Rest = back, Edge = edge, Label = name, Carry = s, Click = () => Go(s, null), Takes = x => s != null && x != s && (x is Entry || x is Section), Drop = x => { if (x is Entry) Try(() => store.Move((Entry)x, s, "")); else Try(() => store.Shift((Section)x, store.Sections.IndexOf(s) - store.Sections.IndexOf((Section)x))); } } };
             };
             side.Children.Add(row("Everything", store.Entries.Count, null));
             foreach (var s in store.Sections) side.Children.Add(mode == Field.SectionName && s == section ? Box(Field.SectionName, s.Name, "Section name", w) : row(s.Name, store.Entries.Count(e => e.Section == s.Id), s));
-            side.Children.Add(mode == Field.NewSection ? Box(Field.NewSection, "", "Section name", w) : Chip("New section", false, () => Begin(Field.NewSection, ""), true));
+            side.Children.Add(mode == Field.NewSection ? Box(Field.NewSection, "", "Section name", w) : Chip("New section", false, () => Begin(Field.NewSection, ""), true, "plus"));
         }
 
         void Head()
         {
             head.Children.Clear();
             var top = new DockPanel(); var find = Box(Field.Search, search, "Type to search", size * 14); DockPanel.SetDock(find, Dock.Right);
-            if (!desktop) { var x = Chip("Close", false, () => { if (Closed != null) Closed(); }); DockPanel.SetDock(x, Dock.Right); top.Children.Add(x); }
-            top.Children.Add(find); var title = Words(section == null ? "Everything" : section.Name, 1.5); title.FontWeight = FontWeight.SemiBold; title.Margin = new Thickness(0, 0, size, 0); top.Children.Add(title); head.Children.Add(top);
+            if (!desktop) { var x = Chip("Close", false, () => { if (Closed != null) Closed(); }, false, "close"); DockPanel.SetDock(x, Dock.Right); top.Children.Add(x); }
+            top.Children.Add(find); var title = Words(section == null ? "Everything" : section.Name, soft ? 1.75 : 1.5); title.FontWeight = FontWeight.SemiBold; title.Margin = new Thickness(0, 0, size, 0); top.Children.Add(title); head.Children.Add(top);
 
             var tabs = new WrapPanel();
             if (section != null)
@@ -137,11 +141,11 @@ namespace GameChat
                     var t = t0; if (mode == Field.TabName && t == tab) { tabs.Children.Add(Box(Field.TabName, t, "Tab name", size * 10)); continue; }
                     tabs.Children.Add(Chip(t, tab == t, () => Go(s, t))); Drops(tabs, s, t);
                 }
-                tabs.Children.Add(mode == Field.NewTab ? Box(Field.NewTab, "", "Tab name", size * 10) : Chip("New tab", false, () => Begin(Field.NewTab, ""), true));
+                tabs.Children.Add(mode == Field.NewTab ? Box(Field.NewTab, "", "Tab name", size * 10) : Chip("New tab", false, () => Begin(Field.NewTab, ""), true, "plus"));
             }
-            tabs.Children.Add(Chip("New note", false, () => Begin(Field.Note, ""), true));
-            if (store.Entries.Any(e => e.Done)) tabs.Children.Add(Chip(hideDone ? "Show done" : "Hide done", false, () => { hideDone = !hideDone; Build(); }, true));
-            if (section != null) tabs.Children.Add(Chip("Organize", organize, () => { organize = !organize; Build(); }, !organize));
+            tabs.Children.Add(Chip("New note", false, () => Begin(Field.Note, ""), true, "note"));
+            if (store.Entries.Any(e => e.Done)) tabs.Children.Add(Chip(hideDone ? "Show done" : "Hide done", false, () => { hideDone = !hideDone; Build(); }, true, "check"));
+            if (section != null) tabs.Children.Add(Chip("Organize", organize, () => { organize = !organize; Build(); }, !organize, "tidy"));
             head.Children.Add(tabs);
             if (mode == Field.Note) head.Children.Add(Box(Field.Note, "", "Write a note, then press Enter", Math.Max(200, Bounds.Width - size * 17)));
             if (!organize || section == null) return;
@@ -164,7 +168,7 @@ namespace GameChat
         void Body()
         {
             if (open != null) { body.Child = Big(open); return; }
-            var found = Found(); var wrap = new WrapPanel(); double room = Math.Max(200, Bounds.Width - size * 15.2), gap = size * .7; int across = Math.Max(1, (int)(room / (size * 14))); double w = Math.Floor(room / across - gap);
+            var found = Found(); var wrap = new WrapPanel { Margin = new Thickness(0, 0, -size * 1.1, 0) }; double room = Math.Max(200, Bounds.Width - size * (soft ? 15.7 : 15.2)), gap = size * (soft ? 1 : .7); int across = Math.Max(1, (int)((room + gap) / (size * 15))); double w = Math.Floor((room + gap) / across - gap);
             foreach (var e in found.Take(shown)) wrap.Children.Add(Card(e, w, gap));
             if (found.Length == 0)
             {
@@ -175,19 +179,29 @@ namespace GameChat
 
         Border Card(Entry e, double w, double gap)
         {
-            double h = Math.Round(w * .6); var top = new Border { Height = h, Background = Ink(theme.Field) ?? Brushes.Transparent, ClipToBounds = true }; var under = new StackPanel { Margin = new Thickness(size * .4, size * .3), Height = size * 2.9 };
-            var where = section == null ? store.Find(e.Section).Name + (e.Tab == "" ? "" : ", " + e.Tab) : tab == null ? e.Tab : "";
+            double h = Math.Round(w * .6); var top = new Border { Height = h, Background = soft ? Style.Tint(theme, .07) : Ink(theme.Field) ?? Brushes.Transparent, ClipToBounds = true, CornerRadius = soft ? new CornerRadius(theme.Corner + 1) : default(CornerRadius) }; var under = new StackPanel { Margin = new Thickness(size * (soft ? .2 : .4), size * (soft ? .5 : .3), size * .2, 0), Height = size * 2.9 };
+            var home = store.Find(e.Section); var where = section == null ? home.Name + (e.Tab == "" ? "" : ", " + e.Tab) : tab == null ? e.Tab : "";
             var meta = Words((e.Done ? "Done. " : "") + (where == "" ? "" : where + ", ") + When(e.When), .78, true);
-            if (e.File != null) { var i = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; top.Child = i; Fill(i, top, e); under.Children.Add(Words(e.Text == "" ? "No description" : e.Text, .9, e.Text == "")); }
-            else { var t = Words(e.Text, 1.05); t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Top; t.Margin = new Thickness(size * .6, size * .5); top.Child = t; under.Children.Add(Words("Note", .9, true)); }
-            under.Children.Add(meta); if (e.Done) top.Opacity = .45;
-            return new Border { Width = w, Margin = new Thickness(0, 0, gap, gap), BorderThickness = new Thickness(1), BorderBrush = Ink(theme.PanelEdge ?? "#4B6373"), Background = Brushes.Transparent, Child = new StackPanel { Children = { top, under } }, Tag = new Act { Edge = Ink(theme.PanelEdge ?? "#4B6373"), Carry = e, Label = e.Text == "" ? "Picture" : e.Text, Click = () => { open = e; Build(); } } };
+            if (e.File != null)
+            {
+                // Fills the card, unless that would cut away too much of a tall or very wide snip.
+                bool fill = soft && e.W >= w * .8 && e.H >= 1 && e.W / e.H > 1.1 && e.W / e.H < 2.6; var i = new Image { Stretch = fill ? Stretch.UniformToFill : Stretch.Uniform, StretchDirection = fill ? StretchDirection.Both : StretchDirection.DownOnly }; top.Child = i; Fill(i, top, e); var name = Words(e.Text == "" ? "No description" : e.Text, .95, e.Text == ""); if (soft && e.Text != "") name.FontWeight = FontWeight.SemiBold; under.Children.Add(name);
+            }
+            else
+            {
+                var t = Words(e.Text, 1.05); t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Top; t.Margin = new Thickness(size * (soft ? .9 : .6), size * (soft ? .7 : .5)); top.Child = t; under.Children.Add(Words("Note", .95, true)); Paper(top, t, e);
+            }
+            under.Children.Add(meta); if (e.Done) top.Opacity = .45; var edge = soft ? Brushes.Transparent : Ink(theme.PanelEdge ?? "#4B6373");
+            return new Border { Width = w, Margin = new Thickness(0, 0, gap, gap * (soft ? .5 : 1)), BorderThickness = new Thickness(soft ? 0 : 1), BorderBrush = edge, Background = Brushes.Transparent, Child = new StackPanel { Children = { top, under } }, Tag = new Act { Edge = edge, Frame = soft ? top : null, Carry = e, Label = e.Text == "" ? "Picture" : e.Text, Click = () => { open = e; Build(); } } };
         }
+
+        // Notes are colored paper, one color per tab.
+        void Paper(Border b, TextBlock t, Entry e) { if (!soft) return; var c = Style.ColorOf(theme, e.Tab == "" ? store.Find(e.Section).Name : e.Tab); b.Background = Ink(c); t.Foreground = Style.On(c); t.FontWeight = FontWeight.SemiBold; }
 
         async void Fill(Image i, Border frame, Entry e)
         {
             Task<Bitmap> t; var path = store.PathOf(e);
-            if (!thumbs.TryGetValue(e.Id, out t)) thumbs[e.Id] = t = Task.Run(async () => { await few.WaitAsync(); try { return Pictures.Decode(File.ReadAllBytes(path), 520); } finally { few.Release(); } });
+            if (!thumbs.TryGetValue(e.Id, out t)) thumbs[e.Id] = t = Task.Run(async () => { await few.WaitAsync(); try { return Pictures.Decode(Pictures.Read(path), 520); } finally { few.Release(); } });
             try { i.Source = await t; } catch (Exception) { var m = Words("The picture file is missing", .85, true); m.HorizontalAlignment = HorizontalAlignment.Center; frame.Child = m; }
         }
 
@@ -199,14 +213,14 @@ namespace GameChat
             else if (e.File != null) { var t = Words(e.Text == "" ? "No description" : e.Text, 1.05, e.Text == ""); t.TextWrapping = TextWrapping.Wrap; t.MaxLines = 8; info.Children.Add(t); }
             var from = Words((e.From == null ? "" : "From " + e.From + ", ") + When(e.When) + (e.Done ? ", done" : ""), .85, true); from.TextWrapping = TextWrapping.Wrap; info.Children.Add(from);
             var acts = new WrapPanel { Margin = new Thickness(0, size * .5, 0, 0) };
-            if (PinAsked != null) acts.Children.Add(Chip("Pin on screen", false, () => PinAsked(e)));
-            acts.Children.Add(Chip("Copy", false, Copy)); acts.Children.Add(Chip(e.Text == "" ? "Describe" : "Edit text", false, () => Begin(Field.Words, e.Text)));
-            acts.Children.Add(Chip(e.Done ? "Not done" : "Mark as done", false, () => Try(() => { e.Done = !e.Done; store.Save(); }))); acts.Children.Add(Chip("Delete", false, () => Delete(e))); info.Children.Add(acts);
+            if (PinAsked != null) acts.Children.Add(Chip("Pin on screen", soft, () => PinAsked(e), false, "pin"));
+            acts.Children.Add(Chip("Copy", false, Copy, false, "copy")); acts.Children.Add(Chip(e.Text == "" ? "Describe" : "Edit text", false, () => Begin(Field.Words, e.Text), false, "edit"));
+            acts.Children.Add(Chip(e.Done ? "Not done" : "Mark as done", false, () => Try(() => { e.Done = !e.Done; store.Save(); }), false, "check")); acts.Children.Add(Chip("Delete", false, () => Delete(e), false, "bin")); info.Children.Add(acts);
             var note = Words("In " + s.Name, .85, true); note.Margin = new Thickness(0, size * .7, 0, 0); info.Children.Add(note);
             if (s.Tabs.Count > 0) { var tabs = new WrapPanel(); tabs.Children.Add(Chip("No tab", e.Tab == "", () => Try(() => store.Move(e, s, "")))); foreach (var t0 in s.Tabs) { var t = t0; tabs.Children.Add(Chip(t, e.Tab == t, () => Try(() => store.Move(e, s, t)))); } info.Children.Add(tabs); }
             var step = new WrapPanel { Margin = new Thickness(0, size * .7, 0, 0) }; step.Children.Add(Chip("Back", false, () => { open = null; Build(); })); step.Children.Add(Chip("Newer", false, () => Step(-1))); step.Children.Add(Chip("Older", false, () => Step(1))); info.Children.Add(step);
-            var show = new Border { Background = Ink(theme.Field) ?? Brushes.Transparent, Tag = new Act { Carry = e, Label = e.Text == "" ? "Picture" : e.Text, Edge = Brushes.Transparent } };
-            if (e.File == null) { var t = Words(e.Text, 1.4); t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Top; t.Margin = new Thickness(size); show.Child = t; }
+            var show = new Border { ClipToBounds = true, CornerRadius = soft ? new CornerRadius(theme.Corner + 3) : default(CornerRadius), Background = Ink(theme.Field) ?? Brushes.Transparent, Tag = new Act { Carry = e, Label = e.Text == "" ? "Picture" : e.Text, Edge = Brushes.Transparent } };
+            if (e.File == null) { var t = Words(e.Text, 1.4); t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Top; t.Margin = new Thickness(size * 1.3); show.Child = t; Paper(show, t, e); }
             else { var i = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(4) }; show.Child = i; Sharp(i, show, e); }
             var d = new DockPanel(); DockPanel.SetDock(info, Dock.Right); d.Children.Add(info); d.Children.Add(show); return d;
         }
@@ -214,7 +228,7 @@ namespace GameChat
         async void Sharp(Image i, Border frame, Entry e)
         {
             var path = store.PathOf(e); Task<Bitmap> small; if (thumbs.TryGetValue(e.Id, out small) && small.Status == TaskStatus.RanToCompletion) i.Source = small.Result;
-            try { i.Source = await Task.Run(() => Pictures.Decode(File.ReadAllBytes(path), 2560)); } catch (Exception) { frame.Child = Words("The picture file is missing", 1, true); }
+            try { i.Source = await Task.Run(() => Pictures.Decode(Pictures.Read(path), 2560)); } catch (Exception) { frame.Child = Words("The picture file is missing", 1, true); }
         }
 
         void Foot()
@@ -247,7 +261,7 @@ namespace GameChat
         async void Copy()
         {
             var e = open; if (e == null) return; var clip = TopLevel.GetTopLevel(this).Clipboard;
-            try { if (e.File != null) { var p = store.PathOf(e); await clip.SetBitmapAsync(await Task.Run(() => Pictures.Decode(File.ReadAllBytes(p), 4096))); } else await clip.SetTextAsync(e.Text); Say("Copied."); }
+            try { if (e.File != null) { var p = store.PathOf(e); await clip.SetBitmapAsync(await Task.Run(() => Pictures.Decode(Pictures.Read(p), 4096))); } else await clip.SetTextAsync(e.Text); Say("Copied."); }
             catch (Exception) { Say("Couldn't copy it. Try again."); }
         }
 
@@ -334,13 +348,20 @@ namespace GameChat
 
         Border Under(Point p) { var v = this.InputHitTest(p) as Visual; while (v != null && v != this) { var b = v as Border; if (b != null && b.Tag is Act) return b; v = v.GetVisualParent(); } return null; }
 
-        void Light(Border b, bool on) { if (b == null) return; var a = (Act)b.Tag; b.BorderBrush = on ? Ink(theme.Accent) : a.Edge; }
+        void Light(Border b, bool on)
+        {
+            if (b == null) return; var a = (Act)b.Tag;
+            if (!soft) { b.BorderBrush = on ? Ink(theme.Accent) : a.Edge; return; }
+            if (a.Frame != null) { a.Frame.BoxShadow = on ? new BoxShadows(new BoxShadow { Spread = 3, Color = Color.Parse(theme.Accent) }) : default(BoxShadows); return; }
+            // Something being dragged needs a clearer sign than a tint.
+            b.BorderBrush = on && (dragging || a.Line != null) ? Ink(theme.Accent) : a.Edge; if (a.Rest != null) b.Background = on && !(a.Rest is ISolidColorBrush && ((ISolidColorBrush)a.Rest).Color == Color.Parse(theme.Accent)) ? Style.Tint(theme, .2) : a.Rest;
+        }
 
         public void Move(Point p)
         {
             if (selecting) { Pick(p, true); return; }
             if (down != null && down.Carry != null && !dragging && (Math.Abs(p.X - downAt.X) > 8 || Math.Abs(p.Y - downAt.Y) > 8))
-            { dragging = true; ghost.IsVisible = true; var t = Words(down.Label, .85); t.Foreground = Ink(theme.Panel == null ? "#172430" : "#FF" + theme.Panel.Substring(theme.Panel.Length - 6)); ghost.Child = t; }
+            { dragging = true; ghost.IsVisible = true; var t = Words(down.Label, .85); t.Foreground = Style.On(theme.Accent); ghost.Child = t; }
             var b = Under(p); if (dragging) { Canvas.SetLeft(ghost, p.X - Padding.Left + 14); Canvas.SetTop(ghost, p.Y - Padding.Top + 6); if (b != null && !Takes(b)) b = null; }
             if (b == lit) return; Light(lit, false); lit = b; Light(lit, true);
         }

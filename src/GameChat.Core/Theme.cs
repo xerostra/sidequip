@@ -9,12 +9,20 @@ namespace GameChat
     // A look for the chat. Plain data only: a theme from a stranger can't run code, load files or reach the internet.
     public class Theme
     {
-        public string Name = "Captions", Author = "", Separator = ": ", Motion = "fade";
+        public string Name = "Classic", Author = "", Separator = ": ", Motion = "fade";
         public string Font = "Segoe UI";
         public string Text = "#F4F7F5", Notice = "#C4D0D6", Own = "#FFC857", Plate = "#BF101B23", Edge, Panel = "#D9172430", PanelEdge, Field = "#F20D161D", Accent = "#FFC857";
         public string[] People = { "#7FD1FF", "#FF9E8A", "#9BE28F", "#D6B0FF", "#FFB3D9", "#6FE3D2" };
         public double Corner = 3;
-        public bool Shadow, BoldNames = true, BoldText;
+        public bool Shadow, BoldNames = true, BoldText, Faces;
+
+        // The look people start with. The values above are only what a theme file gets for things it doesn't mention.
+        public const string Start = "Sherbet";
+        public static Theme Default()
+        {
+            return new Theme { Name = Start, Font = "Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans", Text = "#FFF4EE", Notice = "#D9C3CF", Own = "#FF9DAC", People = new[] { "#8ED6FF", "#FFC38F", "#9FE8B6", "#D5B8FF", "#FFE38A", "#86E3DA" },
+                Plate = "#DB281C27", Panel = "#F0281C27", Field = "#FF1B121A", Accent = "#FF8FA0", Corner = 13, Separator = "  ", Motion = "slide", Faces = true };
+        }
 
         static string ParseColor(string v, string key)
         {
@@ -56,6 +64,7 @@ namespace GameChat
                     case "motion": v = v.ToLowerInvariant(); if (v != "none" && v != "fade" && v != "slide") throw new Exception("motion must be none, fade or slide"); t.Motion = v; break;
                     case "shadow": t.Shadow = ParseBool(v, k); break;
                     case "boldnames": t.BoldNames = ParseBool(v, k); break;
+                    case "faces": t.Faces = ParseBool(v, k); break;
                     case "boldtext": t.BoldText = ParseBool(v, k); break;
                 }   // unknown settings are skipped, so newer themes still load
             }
@@ -81,14 +90,14 @@ namespace GameChat
             var now = string.Join("|", files.Select(f => f.FullName + f.LastWriteTimeUtc.Ticks + "." + f.Length));
             if (now == stamp) return false;
             stamp = now; Problem = "";
-            var found = new Dictionary<string, Theme>(StringComparer.OrdinalIgnoreCase); found["Captions"] = new Theme();
+            var found = new Dictionary<string, Theme>(StringComparer.OrdinalIgnoreCase); found[Theme.Start] = Theme.Default();
             foreach (var f in files)
                 try { var t = Theme.Load(f.FullName); found[t.Name] = t; }
                 catch (Exception e) { Problem = f.Name + ": " + e.Message; Theme last; var n = Path.GetFileNameWithoutExtension(f.Name); if (themes.TryGetValue(n, out last)) found[n] = last; }
             themes = found; return true;
         }
 
-        public Theme Get(string name) { Theme t; return themes.TryGetValue(name ?? "", out t) ? t : themes["Captions"]; }
+        public Theme Get(string name) { Theme t; return themes.TryGetValue(name ?? "", out t) ? t : themes[Theme.Start]; }
         public bool Has(string name) { return themes.ContainsKey(name); }
         public IEnumerable<Theme> All { get { return themes.Values; } }
     }

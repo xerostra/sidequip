@@ -11,6 +11,7 @@ namespace GameChat
         public volatile string Id;   // null until the server has it
         public string Name;          // null = a notice from the app
         public string Text = "";
+        public bool Own;             // written by you; names alone can be copied
         public bool Old;             // history from before the chat was opened
         public Picture Picture;
     }
@@ -37,7 +38,7 @@ namespace GameChat
     public class LocalEcho : ITransport
     {
         public event Action<Message> Received;
-        public void Send(string text, Picture picture = null) { if (Received != null) Received(new Message { Id = Guid.NewGuid().ToString(), Name = "Me", Text = Emoji.Expand(text), Picture = picture }); }
+        public void Send(string text, Picture picture = null) { if (Received != null) Received(new Message { Id = Guid.NewGuid().ToString(), Name = "Me", Own = true, Text = Emoji.Expand(text), Picture = picture }); }
         public string Room { get { return "local"; } }
         public byte[] Fetch(Picture p, bool full) { if (p.Data != null) return p.Data; throw new Exception("no pictures here"); }
         public string Self { get { return "Me"; } }

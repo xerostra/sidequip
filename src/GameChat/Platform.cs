@@ -13,7 +13,7 @@ namespace GameChat
         bool ReducedMotion { get; }
         GameWindow Front();
 
-        event Action KeyPressed, SnipPressed, GalleryPressed;   // the chat key, with Ctrl, and with Shift
+        event Action KeyPressed, SnipPressed, GalleryPressed, QuickPressed;   // the chat key, with Ctrl, with Shift, and with Alt
         bool ClaimKey(string key);
         void ReleaseKey();
         string KeyLabel(string key);
@@ -34,6 +34,7 @@ namespace GameChat
         bool StartMouse(IntPtr front);
         void StopMouse();
 
+        void Chime();
         void Recycle(string file);                             // to the recycle bin
         Shot Capture(PixelRect area, IntPtr[] without);        // blocking; leaves our own windows out
         void ShowShield(PixelRect screen, bool hideCursor);   // keeps clicks away from the game

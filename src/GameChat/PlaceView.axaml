@@ -1,17 +1,17 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="GameChat.PlaceView"
-             Background="#01000000" Foreground="#F2F5F3" FontFamily="Segoe UI, Inter, Noto Sans, Helvetica Neue" FontSize="14" UseLayoutRounding="True" Focusable="True">
+             Background="#01000000" Foreground="#FFF4EE" FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans, Helvetica Neue" FontSize="14" UseLayoutRounding="True" Focusable="True">
   <UserControl.Styles><StyleInclude Source="avares://GameChat/Controls.axaml"/>
-    <Styles><Style Selector="RadioButton"><Setter Property="Padding" Value="10,6"/></Style><Style Selector="Rectangle.grip"><Setter Property="Width" Value="11"/><Setter Property="Height" Value="11"/><Setter Property="Fill" Value="#FFC857"/><Setter Property="Stroke" Value="#172430"/><Setter Property="IsHitTestVisible" Value="False"/></Style></Styles>
+    <Styles><Style Selector="RadioButton"><Setter Property="Padding" Value="10,6"/></Style><Style Selector="Rectangle.grip"><Setter Property="Width" Value="11"/><Setter Property="Height" Value="11"/><Setter Property="Fill" Value="#FF8FA0"/><Setter Property="Stroke" Value="#281C27"/><Setter Property="IsHitTestVisible" Value="False"/></Style></Styles>
   </UserControl.Styles>
   <Canvas x:Name="Area" ClipToBounds="True">
-    <Rectangle x:Name="GuideX" Width="1" Fill="#FFC857" IsVisible="False" IsHitTestVisible="False"/>
-    <Rectangle x:Name="GuideY" Height="1" Fill="#FFC857" IsVisible="False" IsHitTestVisible="False"/>
+    <Rectangle x:Name="GuideX" Width="1" Fill="#FF8FA0" IsVisible="False" IsHitTestVisible="False"/>
+    <Rectangle x:Name="GuideY" Height="1" Fill="#FF8FA0" IsVisible="False" IsHitTestVisible="False"/>
     <Border x:Name="Frame" Background="#01000000" Padding="8">
-      <Panel IsHitTestVisible="False"><Rectangle Stroke="#172430" StrokeThickness="4" Margin="-3"/><Rectangle Stroke="#FFC857" StrokeThickness="2" Margin="-2"/>
+      <Panel IsHitTestVisible="False"><Rectangle Stroke="#281C27" StrokeThickness="4" Margin="-3"/><Rectangle Stroke="#FF8FA0" StrokeThickness="2" Margin="-2"/>
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-6"/>
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-6"/></Panel>
     </Border>
-    <Border x:Name="Bar" Background="#20303C" BorderBrush="#4B6373" BorderThickness="1" CornerRadius="6" Padding="16,14" Width="312" Cursor="Arrow">
+    <Border x:Name="Bar" Background="#352634" BorderBrush="#5E4759" BorderThickness="1" CornerRadius="18" Padding="16,14" Width="312" Cursor="Arrow">
       <StackPanel Spacing="12">
         <StackPanel Spacing="3"><TextBlock x:Name="Heading" Classes="heading"/><TextBlock x:Name="Help" Classes="note"/></StackPanel>
         <Grid ColumnDefinitions="*,Auto,6,Auto"><TextBlock x:Name="SizeText" VerticalAlignment="Center"/><Button Grid.Column="1" x:Name="Smaller" Padding="12,6" Content="−" AutomationProperties.Name="Smaller text"/><Button Grid.Column="3" x:Name="Bigger" Padding="12,6" Content="+" AutomationProperties.Name="Bigger text"/></Grid>

@@ -59,8 +59,8 @@ namespace GameChat
         public Matrix(ISecretStore store, Action<string> openBrowser)
         {
             this.store = store; this.openBrowser = openBrowser;
-            http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(60) };
-            discovery = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = 32 * 1024 * 1024 };
+            discovery = new HttpClient { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 65536 };
             Status = "Not signed in";
             new Thread(SendLoop) { IsBackground = true }.Start();
         }
@@ -109,8 +109,9 @@ namespace GameChat
             finally { listener.Stop(); }
 
             var r = Call(baseUrl, null, "POST", "/login", new Json { { "type", "m.login.token" }, { "token", loginToken }, { "initial_device_display_name", "Game chat overlay" } }, cancel);
+            var user = Str(r, "user_id"); var token = Str(r, "access_token"); if (user == null || token == null || !Regex.IsMatch(user, @"^@[^:\s]*:\S+$")) throw new Exception("The server's answer to the sign-in made no sense.");
             StopSync();
-            session = new Session { Server = baseUrl, User = Str(r, "user_id"), Token = Str(r, "access_token") };
+            session = new Session { Server = baseUrl, User = user, Token = token };
             Save(); Status = "Signed in. Create or join a room.";
         }
 
@@ -131,7 +132,7 @@ namespace GameChat
                     {
                         client.ReceiveTimeout = client.SendTimeout = 3000;
                         var stream = client.GetStream();
-                        var line = new StreamReader(stream).ReadLine() ?? "";
+                        var line = FirstLine(stream);
                         // Only our own one-time address counts, so other pages cannot inject a login.
                         var m = Regex.Match(line, "^GET /" + nonce + @"\?(?:[^ ]*&)?loginToken=([^& ]+)");
                         var page = m.Success ? "<h2>You're signed in</h2><p>You can close this tab and go back to your game.</p>" : "Not found";
@@ -145,6 +146,15 @@ namespace GameChat
             }
         }
 
+        // Any program on this PC can connect here, so take only a little, and not for long.
+        static string FirstLine(Stream s)
+        {
+            var b = new StringBuilder(); var until = DateTime.UtcNow.AddSeconds(5); int c;
+            // The rest of the request has to be read too: closing before that cuts the browser off from our answer.
+            while (b.Length < 32768 && DateTime.UtcNow < until && !(b.Length > 3 && b[b.Length - 1] == '\n' && b[b.Length - 3] == '\n') && (c = s.ReadByte()) >= 0) b.Append((char)c);
+            return b.ToString().Split('\n')[0];
+        }
+
         string Discover(string server)
         {
             server = server.Trim().TrimEnd('/');
@@ -154,12 +164,12 @@ namespace GameChat
             var origin = u.GetLeftPart(UriPartial.Authority);
             try
             {
-                var r = discovery.GetAsync(origin + "/.well-known/matrix/client").Result;
+                using (var r = discovery.GetAsync(origin + "/.well-known/matrix/client").Result)
                 if (r.IsSuccessStatusCode)
                 {
                     var url = Str(Obj(Parse(r.Content.ReadAsStringAsync().Result), "m.homeserver"), "base_url");
                     Uri b;
-                    if (url != null && Uri.TryCreate(url, UriKind.Absolute, out b) && (b.Scheme == "https" || b.Scheme == "http" && b.IsLoopback)) return url.TrimEnd('/');
+                    if (url != null && Uri.TryCreate(url, UriKind.Absolute, out b) && (b.Scheme == "https" || b.Scheme == "http" && b.IsLoopback)) return b.GetLeftPart(UriPartial.Path).TrimEnd('/');
                 }
             }
             catch (AggregateException) { }   // no discovery file: the address itself is the server
@@ -170,7 +180,10 @@ namespace GameChat
         {
             var s = session; StopSync(); session = null; Save();
             Status = "Not signed in"; RoomName = null;
-            if (s != null) try { Call(s.Server, s.Token, "POST", "/logout", new Json(), CancellationToken.None); } catch (Exception) { }
+            if (s == null) return;
+            try { Call(s.Server, s.Token, "POST", "/logout", new Json(), CancellationToken.None); }
+            catch (MatrixError e) when (e.Status == 401) { }   // it had already ended
+            catch (Exception) { throw new Exception("You're signed out on this PC, but the server couldn't be told. To end this login there too, remove \"Game chat overlay\" from your devices in another Matrix app."); }
         }
 
         // ---- Rooms
@@ -232,7 +245,7 @@ namespace GameChat
         public byte[] Fetch(Picture p, bool full)
         {
             if (p.Data != null) return p.Data;
-            var m = Regex.Match(p.Url ?? "", @"^mxc://([A-Za-z0-9.:\-\[\]]+)/([A-Za-z0-9_\-]+)$"); var s = session;
+            var m = Regex.Match(p.Url ?? "", @"^mxc://([A-Za-z0-9\[][A-Za-z0-9.:\-\[\]]{0,254})/([A-Za-z0-9_\-]{1,255})$"); var s = session;
             if (!m.Success || s == null) throw new Exception("not a picture this app can load");
             var id = Uri.EscapeDataString(m.Groups[1].Value) + "/" + m.Groups[2].Value; const string size = "?width=800&height=600&method=scale";
             // Newer servers want a login for pictures, older ones only know the second address. Some can't shrink every format.
@@ -261,20 +274,21 @@ namespace GameChat
         byte[] Download(Session s, string url)
         {
             var req = new HttpRequestMessage(HttpMethod.Get, s.Server + url); req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + s.Token);
-            var r = http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            using var limit = new CancellationTokenSource(60000);   // for all of it, so a trickle can't go on forever
+            var r = http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token).GetAwaiter().GetResult();
             try
             {
                 if ((int)r.StatusCode >= 300 && (int)r.StatusCode < 400 && r.Headers.Location != null)
                 {
                     var to = new Uri(req.RequestUri, r.Headers.Location); r.Dispose();
-                    if (to.Scheme != "https" && !(to.Scheme == "http" && to.IsLoopback)) throw new Exception("unsafe picture address");
-                    r = http.GetAsync(to, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();   // never with our login
+                    if (to.Scheme != "https" && !(to.Scheme == "http" && to.IsLoopback && req.RequestUri.IsLoopback)) throw new Exception("unsafe picture address");
+                    r = http.GetAsync(to, HttpCompletionOption.ResponseHeadersRead, limit.Token).GetAwaiter().GetResult();   // never with our login
                 }
                 if (!r.IsSuccessStatusCode) throw new MatrixError((int)r.StatusCode, "", "server error " + (int)r.StatusCode, 0);
                 using (var from = r.Content.ReadAsStream()) using (var to = new MemoryStream())
                 {
                     var part = new byte[65536]; int n;
-                    while ((n = from.Read(part, 0, part.Length)) > 0) { to.Write(part, 0, n); if (to.Length > MaxPicture) throw new TooBig(); }
+                    while ((n = from.ReadAsync(part, 0, part.Length, limit.Token).GetAwaiter().GetResult()) > 0) { to.Write(part, 0, n); if (to.Length > MaxPicture) throw new TooBig(); }
                     return to.ToArray();
                 }
             }
@@ -289,7 +303,7 @@ namespace GameChat
             StopSync(); session.Room = null; Save(); RoomName = null; Status = "Signed in. Create or join a room.";
         }
 
-        void Enter(string room) { StopSync(); session.Room = room; Save(); StartSync(); }
+        void Enter(string room) { if (string.IsNullOrEmpty(room)) throw new Exception("The server didn't say which room that is."); StopSync(); session.Room = room; Save(); StartSync(); }
         static string RoomPath(string id) { return "/rooms/" + Uri.EscapeDataString(id); }
 
         // ---- Sending: in order, retried through short outages.
@@ -301,7 +315,7 @@ namespace GameChat
             var s = session;
             if (s == null || s.Room == null) { Note("Not sent. Open Game chat to " + (s == null ? "sign in." : "join a room.")); return; }
             text = Emoji.Expand(text);
-            var o = new Outgoing { Room = s.Room, Txn = Guid.NewGuid().ToString("N"), Message = new Message { Name = NameOf(s.User), Text = text, Picture = picture }, Epoch = epoch };
+            var o = new Outgoing { Room = s.Room, Txn = Guid.NewGuid().ToString("N"), Message = new Message { Name = NameOf(s.User), Text = text, Picture = picture, Own = true }, Epoch = epoch };
             lock (gate) sent.Add(o.Txn);
             Raise(o.Message);
             outbox.Add(o);
@@ -366,8 +380,10 @@ namespace GameChat
             {
                 try
                 {
+                    var asked = DateTime.UtcNow;
                     var r = Call(s.Server, s.Token, "GET", "/sync?filter=" + filter + (since == null ? "&timeout=0" : "&timeout=30000&since=" + Uri.EscapeDataString(since)), null, stop);
                     if (stop.IsCancellationRequested) return;
+                    var next = Str(r, "next_batch"); if (next == null) throw new Exception("the server sent an odd answer");   // starting over would repeat the history
                     var rooms = Obj(r, "rooms");
                     if (Obj(rooms, "leave").ContainsKey(room))
                     {
@@ -375,8 +391,9 @@ namespace GameChat
                         Note("You are no longer in this room."); return;
                     }
                     Handle(Obj(Obj(rooms, "join"), room), s, since == null);
-                    since = Str(r, "next_batch"); wait = 1000;
+                    bool idle = next == since; since = next; wait = 1000;
                     Status = "Connected" + (RoomName == null ? "" : " to " + RoomName);
+                    if (idle && (DateTime.UtcNow - asked).TotalSeconds < 1) stop.WaitHandle.WaitOne(1000);   // a server that doesn't wait for news must not keep us busy
                 }
                 catch (MatrixError e)
                 {
@@ -400,18 +417,18 @@ namespace GameChat
                 if (e.ContainsKey("state_key")) { State(e); continue; }
                 var txn = Str(Obj(e, "unsigned"), "transaction_id");
                 lock (gate) if (txn != null && sent.Remove(txn)) continue;   // already shown when it was typed
-                var m = Read(e, old); if (m == null) continue;
+                var m = Read(e, s, old); if (m == null) continue;
                 Raise(m);
             }
         }
 
         // Null when there is nothing to show.
-        Message Read(Json e, bool old)
+        Message Read(Json e, Session s, bool old)
         {
             var type = Str(e, "type"); var c = Obj(e, "content"); bool sticker = type == "m.sticker";
             if (type != "m.room.message" && !sticker) return null;
             if (Str(Obj(c, "m.relates_to"), "rel_type") == "m.replace") return null;   // edit of an earlier message
-            var m = new Message { Id = Str(e, "event_id"), Name = NameOf(Str(e, "sender") ?? "?"), Old = old, Text = Body(c) };
+            var m = new Message { Id = Str(e, "event_id"), Name = NameOf(Str(e, "sender") ?? "?"), Own = Str(e, "sender") == s.User, Old = old, Text = Body(c) };
             var kind = Str(c, "msgtype"); bool video = kind == "m.video"; var info = Obj(c, "info");
             var url = video ? Str(info, "thumbnail_url") : kind == "m.image" || sticker ? Str(c, "url") : null;
             if (url != null)
@@ -428,7 +445,7 @@ namespace GameChat
             var c = Obj(e, "content");
             switch (Str(e, "type"))
             {
-                case "m.room.member": var n = Clean(Str(c, "displayname") ?? "", 32); lock (gate) { if (n == "") names.Remove(Str(e, "state_key") ?? ""); else names[Str(e, "state_key") ?? ""] = n; } break;
+                case "m.room.member": var n = CleanName(Str(c, "displayname")); lock (gate) { if (n == "") names.Remove(Str(e, "state_key") ?? ""); else names[Str(e, "state_key") ?? ""] = n; } break;
                 case "m.room.name": RoomName = Clean(Str(c, "name") ?? "", 60); if (RoomName == "") RoomName = null; break;
                 case "m.room.join_rules": RoomOpen = Str(c, "join_rule") == "public"; break;
                 case "m.room.encryption": Note("Someone turned on encryption in this room. New messages can't be shown here."); break;
@@ -455,15 +472,27 @@ namespace GameChat
 
         static string Clean(string s, int max)
         {
-            s = Regex.Replace(s, @"[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]+", " ").Trim();
-            return s.Length > max ? s.Substring(0, max) + "..." : s;
+            s = Regex.Replace(s, @"[\p{Cc}\p{Zl}\p{Zp}]+", " ");
+            s = Regex.Replace(s, @"[\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]", "");   // invisible or changes the direction of what follows
+            s = Regex.Replace(s, @"(\p{M}{4})\p{M}+", "$1").Trim();   // piles of accents that would cover other lines
+            return s.Length > max ? s.Substring(0, char.IsHighSurrogate(s[max - 1]) ? max - 1 : max) + "..." : s;
         }
+
+        // Letters that show as nothing would make a message look like it has no sender.
+        static string CleanName(string s) { return Clean(Regex.Replace(s ?? "", @"[\u115F\u1160\u2800\u3164\uFFA0]|\uDB40[\uDC00-\uDFFF]", ""), 32); }
+        static string Alike(string s) { return Regex.Replace(s.Normalize(NormalizationForm.FormKC), @"[\s\p{P}\p{Cf}]+", "").ToUpperInvariant(); }
 
         string NameOf(string user)
         {
-            string n; lock (gate) if (names.TryGetValue(user, out n)) return n;
-            int colon = user.IndexOf(':');
-            return user.StartsWith("@") && colon > 1 ? user.Substring(1, colon - 1) : user;
+            string n; int colon = user.IndexOf(':'); var plain = user.StartsWith("@") && colon > 1 ? user.Substring(1, colon - 1) : user;
+            lock (gate)
+            {
+                if (!names.TryGetValue(user, out n)) n = plain;
+                if (user == User) return n;
+                // Two people with the same name, or a name that pretends to be an address: say who it really is.
+                var like = Alike(n); if (n.Contains('@') || names.Any(o => o.Key != user && Alike(o.Value) == like)) n += " (" + Clean(user, 80) + ")";
+            }
+            return n;
         }
 
         void Raise(Message m) { var h = Received; if (h != null) h(m); }

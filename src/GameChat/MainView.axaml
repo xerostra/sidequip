@@ -1,53 +1,63 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="GameChat.MainView"
-             Background="#20303C" Foreground="#F2F5F3" FontFamily="Segoe UI, Inter, Noto Sans, Helvetica Neue" FontSize="14" UseLayoutRounding="True">
+             Background="#281C27" Foreground="#FFF4EE" FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans, Helvetica Neue" FontSize="14" UseLayoutRounding="True">
   <UserControl.Styles><StyleInclude Source="avares://GameChat/Controls.axaml"/></UserControl.Styles>
   <Grid ColumnDefinitions="*,320">
   
 
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
     <StackPanel Margin="24,24,24,20">
-      <Border CornerRadius="6" BorderBrush="#0E171E" BorderThickness="6" Background="#0E171E">
+      <Border CornerRadius="18" ClipToBounds="True" Background="#1D141C">
         <Viewbox><Canvas x:Name="Screen" Width="1920" Height="1080" ClipToBounds="True">
-          <Rectangle Width="1920" Height="700"><Rectangle.Fill><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#5F8FA6" Offset="0"/><GradientStop Color="#F4DDB4" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
-          <Ellipse Canvas.Left="1240" Canvas.Top="420" Width="190" Height="190" Fill="#FFF3D6"/>
-          <Polygon Points="0,560 260,380 470,520 760,330 1080,560 1330,450 1620,580 1920,430 1920,760 0,760" Fill="#5E7F86"/>
-          <Polygon Points="0,650 400,560 820,660 1240,600 1920,670 1920,1080 0,1080" Fill="#3C5B52"/>
-          <Polygon Points="910,640 1010,640 1620,1080 300,1080" Fill="#4A5157"/>
-          <Polygon Points="955,680 965,680 968,740 952,740" Fill="#F4DDB4"/><Polygon Points="949,780 971,780 977,870 943,870" Fill="#F4DDB4"/><Polygon Points="938,930 982,930 992,1080 928,1080" Fill="#F4DDB4"/>
+          <Rectangle Width="1920" Height="700"><Rectangle.Fill><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#6E7FC2" Offset="0"/><GradientStop Color="#E79CB4" Offset="0.6"/><GradientStop Color="#FFC9A8" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Ellipse Canvas.Left="1240" Canvas.Top="420" Width="190" Height="190" Fill="#FFF1D8"/>
+          <Polygon Points="0,560 260,380 470,520 760,330 1080,560 1330,450 1620,580 1920,430 1920,760 0,760" Fill="#A77BA6"/>
+          <Polygon Points="0,650 400,560 820,660 1240,600 1920,670 1920,1080 0,1080" Fill="#5B5C8C"/>
+          <Polygon Points="910,640 1010,640 1620,1080 300,1080" Fill="#4B3F5E"/>
+          <Polygon Points="955,680 965,680 968,740 952,740" Fill="#FFD9BE"/><Polygon Points="949,780 971,780 977,870 943,870" Fill="#FFD9BE"/><Polygon Points="938,930 982,930 992,1080 928,1080" Fill="#FFD9BE"/>
         </Canvas></Viewbox>
       </Border>
-      <DockPanel Margin="0,12,0,20">
+      <DockPanel Margin="0,14,0,18">
         <Button x:Name="Place" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Content="Place chat on your screen"/>
         <Button x:Name="OpenGallery" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="8,0,0,0" Content="Open gallery"/>
-        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="In a game, Ctrl and the chat key snips the screen, and Shift and the chat key opens your gallery. To place chat over a running game, open it there and press F2."/>
+        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="In a game, Ctrl and the chat key snips the screen, and Shift and the chat key opens your gallery. Add in the chat puts counters, timers and notes on screen. To place chat over a running game, open it there and press F2."/>
       </DockPanel>
-      <TextBlock Classes="label" Text="Look"/>
+      <Border Classes="group"><StackPanel>
+      <TextBlock Classes="title" Text="Look"/>
       <WrapPanel x:Name="Themes" Margin="0,0,-8,0"/>
-      <Button x:Name="ThemeFolder" Classes="quiet" HorizontalAlignment="Left" Margin="-8,0,0,14" Content="Open theme folder to add or make your own"/>
+      <Button x:Name="ThemeFolder" Classes="quiet" HorizontalAlignment="Left" Margin="-8,0,0,0" Content="Open theme folder to add or make your own"/>
+      </StackPanel></Border>
+      <Border Classes="group"><StackPanel>
+      <TextBlock Classes="title" Text="Chat"/>
       <Grid ColumnDefinitions="150,*,*">
         <StackPanel><TextBlock Classes="label" Text="Chat key"/><Button x:Name="KeyButton" HorizontalAlignment="Left" MinWidth="64" FontWeight="SemiBold" ToolTip.Tip="Click, then press the key you want"/></StackPanel>
         <StackPanel Grid.Column="1" Margin="0,0,24,0"><TextBlock x:Name="SizeLabel" Classes="label"/><Slider IsSnapToTickEnabled="True" x:Name="SizeSlider" Minimum="12" Maximum="28" TickFrequency="1" AutomationProperties.Name="Text size"/></StackPanel>
         <StackPanel Grid.Column="2"><TextBlock x:Name="FadeLabel" Classes="label"/><Slider IsSnapToTickEnabled="True" x:Name="FadeSlider" Minimum="3" Maximum="30" TickFrequency="1" AutomationProperties.Name="Seconds messages stay"/></StackPanel>
       </Grid>
-      <CheckBox x:Name="Fullscreen" Margin="0,14,0,0"><TextBlock TextWrapping="Wrap" Text="Only use the chat key in fullscreen and borderless games"/></CheckBox>
+      <CheckBox x:Name="Fullscreen" Margin="0,16,0,0"><TextBlock TextWrapping="Wrap" Text="Only use the chat key in fullscreen and borderless games"/></CheckBox>
       <CheckBox x:Name="Pictures" Margin="0,10,0,0"><TextBlock TextWrapping="Wrap" Text="Show pictures in chat"/></CheckBox>
       <CheckBox x:Name="KeepPins" Margin="0,10,0,0"><StackPanel><TextBlock TextWrapping="Wrap" Text="Keep my pins on screen while playing"/><TextBlock Classes="note" Text="Only you see your pins. Point at a message in chat and click Pin."/></StackPanel></CheckBox>
-      <TextBlock Classes="label" Margin="0,22,0,6" Text="While you type"/>
+      </StackPanel></Border>
+      <Border Classes="group"><StackPanel>
+      <TextBlock Classes="title" Text="While you type"/>
       <Grid ColumnDefinitions="*,12,*">
         <RadioButton x:Name="ModeActive" GroupName="mode"><StackPanel><TextBlock FontWeight="SemiBold" Text="Keep the game active"/><TextBlock Classes="note" Text="Game sound keeps playing. Some games may still see the mouse."/></StackPanel></RadioButton>
         <RadioButton x:Name="ModeBlock" GroupName="mode" Grid.Column="2"><StackPanel><TextBlock FontWeight="SemiBold" Text="Block everything"/><TextBlock Classes="note" Text="Blocks the mouse too, and types any language. Some games mute."/></StackPanel></RadioButton>
       </Grid>
       <TextBlock Classes="note" Margin="0,10,0,0" Text="Chat never touches a game's files or memory, but some anti-cheat systems may still object to overlays or caught keys. Check the rules before using it in competitive online games."/>
       <TextBlock Classes="note" Margin="0,8,0,0" Text="Set games to borderless or windowed fullscreen. Chat can't reliably show over exclusive fullscreen."/>
-      <TextBlock x:Name="GamesNote" Classes="note" Margin="0,10,0,0" Text="Open chat in a game once and it appears here, so you can give it its own setting."/>
-      <StackPanel x:Name="Games" Margin="0,10,0,0"/>
+      </StackPanel></Border>
+      <Border Classes="group"><StackPanel>
+      <TextBlock Classes="title" Text="Your games"/>
+      <TextBlock x:Name="GamesNote" Classes="note" Text="Open chat in a game once and it appears here, so you can give it its own setting."/>
+      <StackPanel x:Name="Games"/>
+      </StackPanel></Border>
     </StackPanel>
   </ScrollViewer>
 
-  <Border Grid.Column="1" Background="#172430">
+  <Border Grid.Column="1" Background="#352634">
     <DockPanel Margin="24">
       <StackPanel DockPanel.Dock="Bottom">
-        <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#FFB9A8" Margin="0,0,0,14" AutomationProperties.LiveSetting="Assertive"/>
+        <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#FFC38F" Margin="0,0,0,14" AutomationProperties.LiveSetting="Assertive"/>
         <TextBlock Classes="note" Text="Closing this window keeps chat running."/>
         <Button x:Name="Quit" Classes="quiet" HorizontalAlignment="Left" Margin="-8,4,0,-8" Content="Quit Game chat"/>
       </StackPanel>

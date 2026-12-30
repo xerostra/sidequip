@@ -34,13 +34,19 @@ namespace GameChat
                 var platform = MakePlatform(); ChatView.Still = platform.ReducedMotion;
                 Directory.CreateDirectory(Data);
                 var ini = Path.Combine(Data, "chat.ini"); string trouble = null; Config cfg;
-                try { cfg = Config.Load(ini); } catch (Exception e) { cfg = new Config(); trouble = "Your settings file has a mistake, so the defaults are in use. " + e.Message; }
+                try { cfg = Config.Load(ini); } catch (Exception e)
+                {
+                    cfg = new Config(); trouble = "Your settings file has a mistake, so the defaults are in use. " + e.Message;
+                    try { File.Copy(ini, ini + ".old", true); trouble += " Your own version is kept as chat.ini.old."; } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { }
+                }
                 var themes = new ThemeStore(Path.Combine(AppContext.BaseDirectory, "themes"), Path.Combine(Data, "themes"));
                 var matrix = cfg.Local ? null : new Matrix(platform.Secrets(Data), url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }));
                 var pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
                 try { gallery = new Gallery(Own || pictures == "" ? Path.Combine(Data, "gallery") : Path.Combine(pictures, "Game chat")); }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { gallery = new Gallery(Path.Combine(Data, "gallery")); trouble = "Your gallery folder can't be opened right now, so new things are kept in " + gallery.Folder + ". " + e.Message; }
                 main = new MainWindow(cfg, matrix, ini, themes, platform);
+                // A full disk or a locked file is worth a message, not the end of the chat.
+                Dispatcher.UIThread.UnhandledException += (o, e) => { if (e.Exception is IOException || e.Exception is UnauthorizedAccessException) { e.Handled = true; main.Tell("Something couldn't be saved: " + e.Exception.Message); } };
                 overlay = new Overlay(cfg, matrix == null ? (ITransport)new LocalEcho() : matrix, themes, platform, new PinStore(Path.Combine(Data, "pins")), gallery);
                 overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame; overlay.SettingsChanged += main.Edited; main.GalleryAsked += OpenGallery;
                 main.Changed += overlay.Apply; main.QuitAsked += () => { if (browsing != null) browsing.Close(); if (tray != null) tray.IsVisible = false; life.Shutdown(); };
@@ -118,7 +124,7 @@ namespace GameChat
                     try { using (var p = new NamedPipeClientStream(".", id, PipeDirection.Out, PipeOptions.CurrentUserOnly)) p.Connect(3000); } catch (Exception e) when (e is TimeoutException || e is IOException) { }
                     return 0;
                 }
-                new Thread(() => { while (true) using (var p = new NamedPipeServerStream(id, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly)) { p.WaitForConnection(); var h = ShowAsked; if (h != null) h(); } }) { IsBackground = true }.Start();
+                new Thread(() => { while (true) try { using (var p = new NamedPipeServerStream(id, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly)) { p.WaitForConnection(); var h = ShowAsked; if (h != null) h(); } } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Thread.Sleep(5000); } }) { IsBackground = true }.Start();
                 return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(new string[0]);
             }
         }

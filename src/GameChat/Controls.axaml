@@ -1,47 +1,50 @@
 <Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Style Selector="TextBlock.heading"><Setter Property="FontFamily" Value="Bahnschrift, Segoe UI, Inter, Noto Sans"/><Setter Property="FontSize" Value="22"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="TextBlock.heading"><Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI Variable, Segoe UI, Inter, Noto Sans"/><Setter Property="FontSize" Value="23"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.label"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,0,0,6"/></Style>
-    <Style Selector="TextBlock.note"><Setter Property="Foreground" Value="#B4C3CC"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style Selector="Border.group"><Setter Property="Background" Value="#352634"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Padding" Value="20,16,20,18"/><Setter Property="Margin" Value="0,0,0,14"/></Style>
+    <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,12"/></Style>
+    <Style Selector="TextBlock.note"><Setter Property="Foreground" Value="#D9C3CF"/><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
 
     <Style Selector="Button">
-      <Setter Property="Foreground" Value="#F2F5F3"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="#4B6373"/><Setter Property="Padding" Value="14,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
-      <Setter Property="Template"><ControlTemplate><Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Setter>
+      <Setter Property="Foreground" Value="#FFF4EE"/><Setter Property="Background" Value="#4A3645"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="15,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="Template"><ControlTemplate><Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="11" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Setter>
     </Style>
-    <Style Selector="Button.main"><Setter Property="Background" Value="#FFC857"/><Setter Property="BorderBrush" Value="#FFC857"/><Setter Property="Foreground" Value="#172430"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
-    <Style Selector="Button.quiet"><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="#B4C3CC"/><Setter Property="Padding" Value="8,5"/></Style>
-    <Style Selector="Button:pointerover /template/ Border#B"><Setter Property="BorderBrush" Value="#F2F5F3"/></Style>
+    <Style Selector="Button.main"><Setter Property="Background" Value="#FF8FA0"/><Setter Property="BorderBrush" Value="#FF8FA0"/><Setter Property="Foreground" Value="#281C27"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="HorizontalAlignment" Value="Stretch"/></Style>
+    <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="#D9C3CF"/><Setter Property="Padding" Value="8,5"/></Style>
+    <Style Selector="Button:pointerover /template/ Border#B"><Setter Property="Background" Value="#5E4759"/></Style>
+    <Style Selector="Button.main:pointerover /template/ Border#B"><Setter Property="Background" Value="#FFABB8"/></Style>
     <Style Selector="Button:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="#FFFFFF"/><Setter Property="BorderThickness" Value="2"/></Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value=".5"/></Style>
 
-    <Style Selector="TextBox"><Setter Property="Foreground" Value="#F2F5F3"/><Setter Property="Background" Value="#20303C"/><Setter Property="BorderBrush" Value="#7E95A3"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="CaretBrush" Value="#FFC857"/><Setter Property="Padding" Value="9,8"/></Style>
-    <Style Selector="TextBox:focus /template/ Border#border"><Setter Property="BorderBrush" Value="#FFC857"/></Style>
+    <Style Selector="TextBox"><Setter Property="Foreground" Value="#FFF4EE"/><Setter Property="Background" Value="#1D141C"/><Setter Property="BorderBrush" Value="#8F7386"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="11"/><Setter Property="CaretBrush" Value="#FF8FA0"/><Setter Property="Padding" Value="12,9"/></Style>
+    <Style Selector="TextBox:focus /template/ Border#border"><Setter Property="BorderBrush" Value="#FF8FA0"/></Style>
 
     <Style Selector="CheckBox">
-      <Setter Property="Foreground" Value="#F2F5F3"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
-      <Setter Property="Template"><ControlTemplate><DockPanel Background="Transparent"><Border x:Name="B" DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="3" BorderBrush="#7E95A3" BorderThickness="1" Background="#172430" VerticalAlignment="Top" Margin="0,1,9,0"><Path x:Name="T" Data="M3,7.5 L6,10.5 L12,3.5" Stroke="#172430" StrokeThickness="2.2" IsVisible="False"/></Border><ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/></DockPanel></ControlTemplate></Setter>
+      <Setter Property="Foreground" Value="#FFF4EE"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="Template"><ControlTemplate><DockPanel Background="Transparent"><Border x:Name="B" DockPanel.Dock="Right" Width="42" Height="24" CornerRadius="12" BorderThickness="2" BorderBrush="Transparent" Background="#5E4759" VerticalAlignment="Center" Margin="16,0,0,0"><Border.Transitions><Transitions><BrushTransition Property="Background" Duration="0:0:0.14"/></Transitions></Border.Transitions><Ellipse x:Name="T" Width="16" Height="16" Fill="#FFF4EE" HorizontalAlignment="Left" Margin="2,0,0,0"/></Border><ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" VerticalAlignment="Center"/></DockPanel></ControlTemplate></Setter>
     </Style>
-    <Style Selector="CheckBox:checked /template/ Border#B"><Setter Property="Background" Value="#FFC857"/><Setter Property="BorderBrush" Value="#FFC857"/></Style>
-    <Style Selector="CheckBox:checked /template/ Path#T"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="CheckBox:checked /template/ Border#B"><Setter Property="Background" Value="#FF8FA0"/></Style>
+    <Style Selector="CheckBox:checked /template/ Ellipse#T"><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="Margin" Value="0,0,2,0"/><Setter Property="Fill" Value="#281C27"/></Style>
     <Style Selector="CheckBox:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="#FFFFFF"/><Setter Property="BorderThickness" Value="2"/></Style>
 
     <Style Selector="RadioButton">
-      <Setter Property="Foreground" Value="#F2F5F3"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="12,10"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
-      <Setter Property="Template"><ControlTemplate><Border x:Name="B" Background="Transparent" BorderBrush="#4B6373" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/></Border></ControlTemplate></Setter>
+      <Setter Property="Foreground" Value="#FFF4EE"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="12,10"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="Template"><ControlTemplate><Border x:Name="B" Background="#2B1E2A" BorderBrush="Transparent" BorderThickness="2" CornerRadius="12" Padding="{TemplateBinding Padding}"><ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/></Border></ControlTemplate></Setter>
     </Style>
-    <Style Selector="RadioButton:pointerover /template/ Border#B"><Setter Property="BorderBrush" Value="#B4C3CC"/></Style>
-    <Style Selector="RadioButton:checked /template/ Border#B"><Setter Property="BorderBrush" Value="#FFC857"/><Setter Property="Background" Value="#2C4150"/></Style>
+    <Style Selector="RadioButton:pointerover /template/ Border#B"><Setter Property="Background" Value="#4A3645"/></Style>
+    <Style Selector="RadioButton:checked /template/ Border#B"><Setter Property="BorderBrush" Value="#FF8FA0"/><Setter Property="Background" Value="#4A3645"/></Style>
     <Style Selector="RadioButton:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="#FFFFFF"/></Style>
 
     <Style Selector="Slider:horizontal">
       <Setter Property="FocusAdorner" Value="{x:Null}"/>
-      <Setter Property="Template"><ControlTemplate><Grid x:Name="G" Height="24" Background="Transparent"><Border Height="4" CornerRadius="2" Background="#7E95A3"/>
-        <Track x:Name="PART_Track" Orientation="Horizontal" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}"><Thumb><Thumb.Template><ControlTemplate><Ellipse Width="18" Height="18" Fill="#FFC857" Stroke="#20303C" StrokeThickness="2"/></ControlTemplate></Thumb.Template></Thumb></Track>
+      <Setter Property="Template"><ControlTemplate><Grid x:Name="G" Height="24" Background="Transparent"><Border Height="6" CornerRadius="3" Background="#5E4759"/>
+        <Track x:Name="PART_Track" Orientation="Horizontal" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}"><Thumb><Thumb.Template><ControlTemplate><Ellipse Width="18" Height="18" Fill="#FF8FA0" Stroke="#352634" StrokeThickness="2"/></ControlTemplate></Thumb.Template></Thumb></Track>
         <Border x:Name="F" BorderBrush="#FFFFFF" BorderThickness="1" CornerRadius="4" IsVisible="False" IsHitTestVisible="False"/></Grid></ControlTemplate></Setter>
     </Style>
     <Style Selector="Slider:horizontal:focus-visible /template/ Border#F"><Setter Property="IsVisible" Value="True"/></Style>
 
     <Style Selector="ScrollBar:vertical">
       <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="0"/>
-      <Setter Property="Template"><ControlTemplate><Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"><Thumb MinHeight="24"><Thumb.Template><ControlTemplate><Border Background="#7E95A3" CornerRadius="3" Margin="2"/></ControlTemplate></Thumb.Template></Thumb></Track></ControlTemplate></Setter>
+      <Setter Property="Template"><ControlTemplate><Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"><Thumb MinHeight="24"><Thumb.Template><ControlTemplate><Border Background="#8F7386" CornerRadius="3" Margin="2"/></ControlTemplate></Thumb.Template></Thumb></Track></ControlTemplate></Setter>
     </Style>
 </Styles>

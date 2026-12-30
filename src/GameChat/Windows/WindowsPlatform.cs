@@ -11,6 +11,9 @@ using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 
+// Only from the Windows folder, never a file with the same name lying next to the app.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace GameChat.Windows
 {
     [SupportedOSPlatform("windows")]
@@ -62,7 +65,7 @@ namespace GameChat.Windows
         uint thread; IntPtr shield; bool hideCursor;
         IntPtr lastWindow; string lastName;
 
-        public event Action KeyPressed, SnipPressed, GalleryPressed;
+        public event Action KeyPressed, SnipPressed, GalleryPressed, QuickPressed;
         readonly MouseCatcher mouse;
         public event Action<int, int> MouseMoved { add { mouse.Moved += value; } remove { mouse.Moved -= value; } }
         public event Action<int, bool> MouseButton { add { mouse.Button += value; } remove { mouse.Button -= value; } }
@@ -99,7 +102,7 @@ namespace GameChat.Windows
                 ready.Set();
                 while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
                 {
-                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : m.w.ToInt32() == 3 ? GalleryPressed : KeyPressed; if (h != null) h(); }
+                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : m.w.ToInt32() == 3 ? GalleryPressed : m.w.ToInt32() == 4 ? QuickPressed : KeyPressed; if (h != null) h(); }
                     else if (m.hwnd == IntPtr.Zero && m.message == 0x8000) { }
                     else DispatchMessage(ref m);
                     Action a; while (work.TryDequeue(out a)) a();
@@ -178,8 +181,8 @@ namespace GameChat.Windows
             }
         }
 
-        public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => { bool ok = RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk); if (ok) { RegisterHotKey(IntPtr.Zero, 2, 0x4002 /* with Ctrl */, (uint)vk); RegisterHotKey(IntPtr.Zero, 3, 0x4004 /* with Shift */, (uint)vk); } return ok; }); }
-        public void ReleaseKey() { Ask(() => { UnregisterHotKey(IntPtr.Zero, 2); UnregisterHotKey(IntPtr.Zero, 3); return UnregisterHotKey(IntPtr.Zero, 1); }); }
+        public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => { bool ok = RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk); if (ok) { RegisterHotKey(IntPtr.Zero, 2, 0x4002 /* with Ctrl */, (uint)vk); RegisterHotKey(IntPtr.Zero, 3, 0x4004 /* with Shift */, (uint)vk); if (vk != 0x73) RegisterHotKey(IntPtr.Zero, 4, 0x4001 /* with Alt, but never Alt+F4 */, (uint)vk); } return ok; }); }
+        public void ReleaseKey() { Ask(() => { UnregisterHotKey(IntPtr.Zero, 2); UnregisterHotKey(IntPtr.Zero, 3); UnregisterHotKey(IntPtr.Zero, 4); return UnregisterHotKey(IntPtr.Zero, 1); }); }
 
         public string KeyLabel(string key)
         {
@@ -192,14 +195,16 @@ namespace GameChat.Windows
         {
             int vk; if (!keys.TryGetValue(key, out vk)) return false;
             uint pid; var layout = GetKeyboardLayout(GetWindowThreadProcessId(game.Handle, out pid));
-            return Ask(() => catcher.Start(vk, layout));
+            return Ask(() => catcher.Start(vk, layout, game.Handle));
         }
         public void StopCatching() { Post(catcher.Drain); }
+        [DllImport("user32.dll")] static extern bool MessageBeep(uint kind);
+        public void Chime() { MessageBeep(0x40); }
         public void HoldKeys(bool on) { catcher.Hold = on; }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FILEOP { public IntPtr hwnd; public uint what; public string from, to; public ushort flags; public bool aborted; public IntPtr map; public string title; }
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref FILEOP o);
-        public void Recycle(string file) { var o = new FILEOP { what = 3, from = file + "\0\0", flags = 0x40 | 0x10 | 0x4 | 0x400 /* can be restored, no questions or windows */ }; SHFileOperation(ref o); }
+        public void Recycle(string file) { var o = new FILEOP { what = 3, from = file + "\0\0", flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x4000 /* can be restored, no questions, unless this drive has no recycle bin */ }; SHFileOperation(ref o); }
 
         public void ShowShield(PixelRect s, bool hide) { Ask(() => { hideCursor = hide; return SetWindowPos(shield, new IntPtr(-1), s.X, s.Y, s.Width, s.Height, 0x50 /* show, don't activate */); }); }
         public void HideShield() { Post(() => ShowWindow(shield, 0)); }
@@ -239,7 +244,7 @@ namespace GameChat.Windows
             public void Save(string s)
             {
                 if (s == null) { File.Delete(path); return; }
-                Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser));
+                Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path + ".new", ProtectedData.Protect(Encoding.UTF8.GetBytes(s), null, DataProtectionScope.CurrentUser)); File.Move(path + ".new", path, true);
             }
         }
     }

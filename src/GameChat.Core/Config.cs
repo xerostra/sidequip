@@ -16,7 +16,7 @@ namespace GameChat
         public Spot Everywhere = new Spot();
         public readonly Dictionary<string, Spot> GameSpot = new Dictionary<string, Spot>(StringComparer.OrdinalIgnoreCase);
         public Spot SpotFor(string game) { Spot s; return GameSpot.TryGetValue(game, out s) ? s : Everywhere; }
-        public string Theme = "Captions";
+        public string Theme = GameChat.Theme.Start;
         public readonly Dictionary<string, string> GameTheme = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public string ThemeFor(string game) { string t; return GameTheme.TryGetValue(game, out t) ? t : Theme; }
         public bool Block;   // false = keep game active, true = full block
