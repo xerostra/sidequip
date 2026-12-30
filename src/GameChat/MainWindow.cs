@@ -31,7 +31,7 @@ public class MainWindow
     Window window; string asked;
     CancellationTokenSource signingIn; bool busy, loading, picking;
     public event Action Changed;
-    public event Action QuitAsked;
+    public event Action QuitAsked, GalleryAsked;
     public event Action<string> PlaceAsked;   // for one game, or "" for all
 
     public T Get<T>(string name) where T : Control { return Root.FindControl<T>(name); }
@@ -71,7 +71,7 @@ public class MainWindow
         var letIn = Get<CheckBox>("LetIn"); letIn.Click += delegate { bool on = letIn.IsChecked == true; Run(() => matrix.SetOpen(on)); };
         On("Leave", () => { if (Sure("Leave", "Leave room? You'll need a link to return")) Run(matrix.LeaveRoom); });
         On("SignOut", () => { if (Sure("SignOut", "Really sign out?")) Run(matrix.SignOut); });
-        On("Quit", Quit);
+        On("Quit", Quit); On("OpenGallery", () => { if (GalleryAsked != null) GalleryAsked(); });
         Submit("Server", "SignIn"); Submit("Link", "Join"); Submit("NewName", "Create");
 
         On("ThemeFolder", () => { Directory.CreateDirectory(themes.Folder); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(themes.Folder) { UseShellExecute = true }); });
@@ -96,7 +96,7 @@ public class MainWindow
 
     // ---- Settings: applied at once, saved shortly after.
 
-    void Edited() { save.Stop(); save.Start(); if (Changed != null) Changed(); }
+    public void Edited() { save.Stop(); save.Start(); if (Changed != null) Changed(); }
 
     public void Flush()
     {

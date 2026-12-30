@@ -62,7 +62,7 @@ namespace GameChat.Windows
         uint thread; IntPtr shield; bool hideCursor;
         IntPtr lastWindow; string lastName;
 
-        public event Action KeyPressed, SnipPressed;
+        public event Action KeyPressed, SnipPressed, GalleryPressed;
         readonly MouseCatcher mouse;
         public event Action<int, int> MouseMoved { add { mouse.Moved += value; } remove { mouse.Moved -= value; } }
         public event Action<int, bool> MouseButton { add { mouse.Button += value; } remove { mouse.Button -= value; } }
@@ -99,7 +99,7 @@ namespace GameChat.Windows
                 ready.Set();
                 while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
                 {
-                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : KeyPressed; if (h != null) h(); }
+                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : m.w.ToInt32() == 3 ? GalleryPressed : KeyPressed; if (h != null) h(); }
                     else if (m.hwnd == IntPtr.Zero && m.message == 0x8000) { }
                     else DispatchMessage(ref m);
                     Action a; while (work.TryDequeue(out a)) a();
@@ -146,6 +146,7 @@ namespace GameChat.Windows
         }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+        [DllImport("dwmapi.dll")] static extern int DwmFlush();
         [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
         [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr d);
@@ -163,7 +164,7 @@ namespace GameChat.Windows
             IntPtr screen = IntPtr.Zero, memory = IntPtr.Zero, bitmap = IntPtr.Zero, bits, before = IntPtr.Zero;
             try
             {
-                if (without.Length > 0) Thread.Sleep(80);   // until the screen has been drawn without them
+                if (without.Length > 0) { DwmFlush(); DwmFlush(); }   // wait only until the screen has been drawn without them, one or two frames
                 screen = GetDC(IntPtr.Zero); memory = CreateCompatibleDC(screen);
                 bitmap = CreateDIBSection(screen, new[] { 40, a.Width, -a.Height, 1 | 32 << 16, 0, 0, 0, 0, 0, 0, 0 }, 0, out bits, IntPtr.Zero, 0);
                 if (bitmap == IntPtr.Zero) throw new Win32Exception();
@@ -177,8 +178,8 @@ namespace GameChat.Windows
             }
         }
 
-        public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => { bool ok = RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk); if (ok) RegisterHotKey(IntPtr.Zero, 2, 0x4002 /* with Ctrl */, (uint)vk); return ok; }); }
-        public void ReleaseKey() { Ask(() => { UnregisterHotKey(IntPtr.Zero, 2); return UnregisterHotKey(IntPtr.Zero, 1); }); }
+        public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => { bool ok = RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk); if (ok) { RegisterHotKey(IntPtr.Zero, 2, 0x4002 /* with Ctrl */, (uint)vk); RegisterHotKey(IntPtr.Zero, 3, 0x4004 /* with Shift */, (uint)vk); } return ok; }); }
+        public void ReleaseKey() { Ask(() => { UnregisterHotKey(IntPtr.Zero, 2); UnregisterHotKey(IntPtr.Zero, 3); return UnregisterHotKey(IntPtr.Zero, 1); }); }
 
         public string KeyLabel(string key)
         {
@@ -194,6 +195,11 @@ namespace GameChat.Windows
             return Ask(() => catcher.Start(vk, layout));
         }
         public void StopCatching() { Post(catcher.Drain); }
+        public void HoldKeys(bool on) { catcher.Hold = on; }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FILEOP { public IntPtr hwnd; public uint what; public string from, to; public ushort flags; public bool aborted; public IntPtr map; public string title; }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref FILEOP o);
+        public void Recycle(string file) { var o = new FILEOP { what = 3, from = file + "\0\0", flags = 0x40 | 0x10 | 0x4 | 0x400 /* can be restored, no questions or windows */ }; SHFileOperation(ref o); }
 
         public void ShowShield(PixelRect s, bool hide) { Ask(() => { hideCursor = hide; return SetWindowPos(shield, new IntPtr(-1), s.X, s.Y, s.Width, s.Height, 0x50 /* show, don't activate */); }); }
         public void HideShield() { Post(() => ShowWindow(shield, 0)); }

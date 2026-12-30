@@ -31,7 +31,7 @@ namespace GameChat.Windows
         readonly Action<Action> post; readonly Timer drainLimit;
         IntPtr hook, layout;
         int chatKey, ending;
-        bool draining, caps;
+        bool draining, caps; public volatile bool Hold;   // Enter and Esc are ordinary keys, for things on top of the chat
         readonly HashSet<int> held = new HashSet<int>();        // down before chat opened: the game must see their release
         readonly HashSet<int> swallowed = new HashSet<int>();   // pressed in chat: the game must see neither press nor release
         readonly HashSet<int> mods = new HashSet<int>();
@@ -47,7 +47,7 @@ namespace GameChat.Windows
         {
             drainLimit.Change(Timeout.Infinite, Timeout.Infinite);
             this.chatKey = chatKey; this.layout = layout;
-            draining = false; ending = 0; deadState = null;
+            draining = false; ending = 0; deadState = null; Hold = false;
             held.Clear(); mods.Clear();
             if (hook == IntPtr.Zero) { swallowed.Clear(); hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); }
             if (hook == IntPtr.Zero) return false;
@@ -109,10 +109,12 @@ namespace GameChat.Windows
             // Leave Windows shortcuts, Alt+Tab, screenshots and media keys alone. Alt+F4 is not passed on.
             if (win || vk == LAlt || alt && (vk == Tab || vk == Esc) || vk == PrintScreen || vk >= 0xA6 && vk <= 0xB7) return false;
 
-            swallowed.Add(vk);
+            bool again = !swallowed.Add(vk); if (again && (vk == Enter || vk == Esc || vk == chatKey)) return true;   // still held from its last use
             if (ending != 0 || IsMod(vk) || alt) return true;
             if (vk == Caps) { caps = !caps; return true; }
             if (vk == chatKey && (mods.Contains(LCtrl) || mods.Contains(RCtrl))) { if (Edited != null) Edited(EditKey.Snip, false, true); return true; }
+            if (vk == chatKey && (mods.Contains(LShift) || mods.Contains(RShift))) { if (Edited != null) Edited(EditKey.Gallery, true, false); return true; }
+            if (Hold && (vk == Enter || vk == Esc)) { if (Edited != null) Edited(vk == Enter ? EditKey.Enter : EditKey.Esc, false, false); return true; }
             if (vk == Enter || vk == Esc || vk == chatKey) { ending = vk; if (Finishing != null) Finishing(vk == Enter); return true; }
 
             bool shift = mods.Contains(LShift) || mods.Contains(RShift);
@@ -134,7 +136,7 @@ namespace GameChat.Windows
                 case Home: return EditKey.Home; case End: return EditKey.End; case 0x26: return EditKey.Up; case 0x28: return EditKey.Down;
                 case 0x21: return EditKey.PageUp; case 0x22: return EditKey.PageDown; case Tab: return EditKey.Tab; case 0x71: return EditKey.Place;   // F2
             }
-            if (ctrl) switch (vk) { case 'A': return EditKey.SelectAll; case 'C': return EditKey.Copy; case 'X': return EditKey.Cut; case 'V': return EditKey.Paste; case 'Z': return EditKey.Undo; case 'P': return EditKey.Pin; }
+            if (ctrl) switch (vk) { case 'A': return EditKey.SelectAll; case 'C': return EditKey.Copy; case 'X': return EditKey.Cut; case 'V': return EditKey.Paste; case 'Z': return EditKey.Undo; case 'P': return EditKey.Pin; case 'G': return EditKey.Gallery; }
             return EditKey.None;
         }
 

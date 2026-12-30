@@ -18,7 +18,8 @@
       </Border>
       <DockPanel Margin="0,12,0,20">
         <Button x:Name="Place" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Content="Place chat on your screen"/>
-        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="To place it over a running game, open chat there and press F2. To show an item to friends, press Ctrl and the chat key."/>
+        <Button x:Name="OpenGallery" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="8,0,0,0" Content="Open gallery"/>
+        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="In a game, Ctrl and the chat key snips the screen, and Shift and the chat key opens your gallery. To place chat over a running game, open it there and press F2."/>
       </DockPanel>
       <TextBlock Classes="label" Text="Look"/>
       <WrapPanel x:Name="Themes" Margin="0,0,-8,0"/>
@@ -56,6 +57,7 @@
           <TextBlock Classes="note" Margin="0,8,0,20" Text="Game chat uses Matrix, a free and open chat service. Your browser opens so you can sign in or create an account."/>
           <TextBlock Classes="label" Text="Matrix server"/><TextBox x:Name="Server" Text="matrix.org" AutomationProperties.Name="Matrix server"/>
           <Button x:Name="SignIn" Classes="main" Margin="0,14,0,0" Content="Sign in"/>
+          <TextBlock Classes="note" Margin="0,20,0,0" Text="Playing alone? You don't need an account. What you write, snip and pin is kept in your gallery, only for you."/>
         </StackPanel>
         <StackPanel x:Name="Waiting" IsVisible="False">
           <TextBlock Classes="heading" Text="Finish in your browser"/>

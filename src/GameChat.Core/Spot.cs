@@ -14,7 +14,7 @@ namespace GameChat
 
         public Spot Copy() { return (Spot)MemberwiseClone(); }
         public double MinWidth { get { return TextSize * 14; } }
-        public double MinHeight { get { return TextSize * 6; } }
+        public double MinHeight { get { return TextSize * 8; } }
 
         static double Clamp(double v, double min, double max) { return Math.Max(min, Math.Min(Math.Max(min, max), v)); }
 

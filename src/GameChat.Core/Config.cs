@@ -9,6 +9,8 @@ namespace GameChat
         public string Key = "Oem3";   // the ` key; names follow Windows and are mapped on other systems
         public bool Local;
         public bool OnlyFullscreen = true;
+        public bool SnipOverlays;   // keep our own chat and pins in a snip
+        public readonly HashSet<string> Solo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // games where writing is only for yourself
         public bool Pictures = true, PinsWhilePlaying = true;
         public int FadeSeconds = 8;
         public Spot Everywhere = new Spot();
@@ -47,6 +49,7 @@ namespace GameChat
                     if (m != "active" && m != "block") throw new Exception("mode in chat.ini must be active or block, not: " + v);
                     if (section == "") c.Block = m == "block"; else c.PerGame[section] = m == "block";
                 }
+                else if (k == "who" && section != "") { if (v.ToLowerInvariant() == "me") c.Solo.Add(section); }
                 else if (k == "theme") { if (section == "") c.Theme = v; else c.GameTheme[section] = v; }
                 else if (k == "x" || k == "y" || k == "width" || k == "height" || k == "textsize")
                 {
@@ -58,6 +61,7 @@ namespace GameChat
                 else if (k == "key") { c.Key = v == "`" ? "Oem3" : v; }
                 else if (k == "service") c.Local = v.ToLowerInvariant() == "local";
                 else if (k == "onlyfullscreen" && bool.TryParse(v, out b)) c.OnlyFullscreen = b;
+                else if (k == "snipoverlays" && bool.TryParse(v, out b)) c.SnipOverlays = b;
                 else if (k == "pictures" && bool.TryParse(v, out b)) c.Pictures = b;
                 else if (k == "pinswhileplaying" && bool.TryParse(v, out b)) c.PinsWhilePlaying = b;
                 else if (k == "fadeseconds" && int.TryParse(v, out n) && n > 0) c.FadeSeconds = Math.Min(n, 30);
@@ -72,14 +76,15 @@ namespace GameChat
             Func<double, string> num = d => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
             Func<Spot, string[]> spot = s => new[] { "x=" + num(s.X), "y=" + num(s.Y), "# 0 = follows the text size", "width=" + num(s.Width), "height=" + num(s.Height), "textSize=" + s.TextSize };
             var o = new List<string> { "# Written by Game chat. Change these in the app, or here while it is closed.",
-                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "onlyFullscreen=" + (OnlyFullscreen ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
+                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "onlyFullscreen=" + (OnlyFullscreen ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
                 "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
             o.AddRange(spot(Everywhere));
             if (Local) o.Add("service=local");
-            var games = new SortedSet<string>(PerGame.Keys, StringComparer.OrdinalIgnoreCase); games.UnionWith(GameTheme.Keys); games.UnionWith(GameSpot.Keys);
+            var games = new SortedSet<string>(PerGame.Keys, StringComparer.OrdinalIgnoreCase); games.UnionWith(GameTheme.Keys); games.UnionWith(GameSpot.Keys); games.UnionWith(Solo);
             foreach (var g in games)
             {
                 o.Add(""); o.Add("[" + g + ".exe]");
+                if (Solo.Contains(g)) o.Add("who=me");
                 bool b; if (PerGame.TryGetValue(g, out b)) o.Add("mode=" + (b ? "block" : "active"));
                 string t; if (GameTheme.TryGetValue(g, out t)) o.Add("theme=" + t);
                 Spot s; if (GameSpot.TryGetValue(g, out s)) o.AddRange(spot(s));

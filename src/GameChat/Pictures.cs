@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Avalonia;
@@ -18,6 +19,20 @@ namespace GameChat
 
         public Bitmap ToBitmap() { var h = GCHandle.Alloc(Pixels, GCHandleType.Pinned); try { return new Bitmap(PixelFormats.Bgr32, AlphaFormat.Opaque, h.AddrOfPinnedObject(), new PixelSize(W, H), new Vector(96, 96), W * 4); } finally { h.Free(); } }
 
+        // The same frame with something of ours on top.
+        public Shot With(IEnumerable<Layer> layers)
+        {
+            var s = new Shot { W = W, H = H, Pixels = (byte[])Pixels.Clone() };
+            foreach (var l in layers)
+                for (int y = Math.Max(0, -l.Y); y < l.H && y + l.Y < H; y++)
+                    for (int x = Math.Max(0, -l.X); x < l.W && x + l.X < W; x++)
+                    {
+                        int f = (y * l.W + x) * 4, t = ((y + l.Y) * W + x + l.X) * 4, clear = 255 - l.Pixels[f + 3]; if (clear == 255) continue;
+                        for (int c = 0; c < 3; c++) s.Pixels[t + c] = (byte)Math.Min(255, l.Pixels[f + c] + s.Pixels[t + c] * clear / 255);
+                    }
+            return s;
+        }
+
         public Picture Crop(PixelRect r, string name)
         {
             r = r.Intersect(new PixelRect(0, 0, W, H));
@@ -25,6 +40,22 @@ namespace GameChat
             {
                 for (int y = 0; y < r.Height; y++) Marshal.Copy(Pixels, ((r.Y + y) * W + r.X) * 4, b.GetPixels() + y * b.RowBytes, r.Width * 4);
                 return Pictures.Encode(b, name);
+            }
+        }
+    }
+
+    // One of our windows as pixels: blue, green, red, alpha, already multiplied by the alpha.
+    public class Layer
+    {
+        public int X, Y, W, H; public byte[] Pixels;
+        public static Layer Of(Avalonia.Controls.Control c, PixelPoint at, double scale)
+        {
+            int w = (int)Math.Ceiling(c.Bounds.Width * scale), h = (int)Math.Ceiling(c.Bounds.Height * scale); if (w < 1 || h < 1) return new Layer { Pixels = new byte[0] };
+            using (var b = new RenderTargetBitmap(new PixelSize(w, h), new Vector(96 * scale, 96 * scale)))
+            {
+                b.Render(c); var p = new byte[w * h * 4]; var g = GCHandle.Alloc(p, GCHandleType.Pinned); try { b.CopyPixels(new PixelRect(0, 0, w, h), g.AddrOfPinnedObject(), p.Length, w * 4); } finally { g.Free(); }
+                if (b.Format == PixelFormats.Rgba8888) for (int i = 0; i < p.Length; i += 4) { var t = p[i]; p[i] = p[i + 2]; p[i + 2] = t; }
+                return new Layer { X = at.X, Y = at.Y, W = w, H = h, Pixels = p };
             }
         }
     }

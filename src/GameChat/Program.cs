@@ -14,8 +14,8 @@ namespace GameChat
 {
     public class App : Application
     {
-        public static string Data;
-        MainWindow main; Overlay overlay; TrayIcon tray; Config cfg; ThemeStore themes; IPlatform platform; PlaceWindow placing;
+        public static string Data; public static bool Own;   // a settings folder of its own, with everything inside it
+        MainWindow main; Overlay overlay; TrayIcon tray; Config cfg; ThemeStore themes; IPlatform platform; PlaceWindow placing; Gallery gallery; GalleryWindow browsing;
 
         public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new SimpleTheme()); }
 
@@ -37,10 +37,13 @@ namespace GameChat
                 try { cfg = Config.Load(ini); } catch (Exception e) { cfg = new Config(); trouble = "Your settings file has a mistake, so the defaults are in use. " + e.Message; }
                 var themes = new ThemeStore(Path.Combine(AppContext.BaseDirectory, "themes"), Path.Combine(Data, "themes"));
                 var matrix = cfg.Local ? null : new Matrix(platform.Secrets(Data), url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }));
+                var pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+                try { gallery = new Gallery(Own || pictures == "" ? Path.Combine(Data, "gallery") : Path.Combine(pictures, "Game chat")); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { gallery = new Gallery(Path.Combine(Data, "gallery")); trouble = "Your gallery folder can't be opened right now, so new things are kept in " + gallery.Folder + ". " + e.Message; }
                 main = new MainWindow(cfg, matrix, ini, themes, platform);
-                overlay = new Overlay(cfg, matrix == null ? (ITransport)new LocalEcho() : matrix, themes, platform, new PinStore(Path.Combine(Data, "pins")));
-                overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame;
-                main.Changed += overlay.Apply; main.QuitAsked += () => { if (tray != null) tray.IsVisible = false; life.Shutdown(); };
+                overlay = new Overlay(cfg, matrix == null ? (ITransport)new LocalEcho() : matrix, themes, platform, new PinStore(Path.Combine(Data, "pins")), gallery);
+                overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame; overlay.SettingsChanged += main.Edited; main.GalleryAsked += OpenGallery;
+                main.Changed += overlay.Apply; main.QuitAsked += () => { if (browsing != null) browsing.Close(); if (tray != null) tray.IsVisible = false; life.Shutdown(); };
                 main.PlaceAsked += PlaceFor; overlay.PlaceAsked += g => PlaceOn(g.Name, g.Screen, true, () => platform.Focus(g.Handle));
                 this.cfg = cfg; this.themes = themes; this.platform = platform;
                 AddTray();
@@ -76,10 +79,17 @@ namespace GameChat
             });
         }
 
+        void OpenGallery()
+        {
+            if (browsing != null) { if (browsing.WindowState == WindowState.Minimized) browsing.WindowState = WindowState.Normal; browsing.Activate(); return; }
+            browsing = new GalleryWindow(gallery, themes.Get(cfg.Theme), platform.Recycle); browsing.Closed += delegate { browsing = null; }; browsing.Show();
+        }
+
         void AddTray()
         {
             var menu = new NativeMenu();
             var open = new NativeMenuItem("Open Game chat"); open.Click += delegate { main.Open(); }; menu.Add(open);
+            var pics = new NativeMenuItem("Open gallery"); pics.Click += delegate { OpenGallery(); }; menu.Add(pics);
             var quit = new NativeMenuItem("Quit"); quit.Click += delegate { main.Quit(); }; menu.Add(quit);
             tray = new TrayIcon { Icon = MainWindow.DrawIcon(), ToolTipText = "Game chat", Menu = menu };
             tray.Clicked += delegate { main.Open(); };
@@ -97,6 +107,7 @@ namespace GameChat
         {
             int i = Array.IndexOf(args, "--data");
             App.Data = Path.GetFullPath(i >= 0 && i + 1 < args.Length ? args[i + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameChat"));
+            App.Own = i >= 0;
             // One copy per settings folder. Starting it again just brings up the running one's window.
             var id = "GameChat." + Environment.UserName + "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(App.Data.ToLowerInvariant()))).Substring(0, 16);
             bool first;
