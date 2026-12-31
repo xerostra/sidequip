@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace GameChat
 {
     // JSON as plain dictionaries and arrays, so odd server replies never throw on a missing or mistyped field.
-    static class MiniJson
+    public static class MiniJson
     {
         public static string Write(object o) { return JsonSerializer.Serialize(o); }
 

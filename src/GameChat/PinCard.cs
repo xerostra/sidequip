@@ -25,7 +25,7 @@ namespace GameChat
         public double Scale = 1; protected double Width0, Height0;
 
         protected void Measured(Control c) { foreach (var x in Avalonia.VisualTree.VisualExtensions.GetSelfAndVisualDescendants(c)) { var l = x as Layoutable; if (l != null) l.InvalidateMeasure(); } c.Measure(Size.Infinity); Width0 = c.DesiredSize.Width; Height0 = c.DesiredSize.Height; }
-        public void Present(IPlatform platform) { if (!IsVisible) Show(); platform.Dress(this, false); platform.Raise(this); }
+        public void Present(IPlatform platform) { if (!IsVisible) { platform.Ready(this); Show(); } platform.Dress(this, false); platform.Raise(this); }
     }
 
     // One pinned message, picture or widget on the screen.
@@ -261,7 +261,7 @@ namespace GameChat
             if (load.Frames != null) { big = Words(Math.Round(load.Frames.Value).ToString(), 32, false); big.FontWeight = FontWeight.Bold; var u = Words("frames per second", 12, true); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(0, 0, 0, 7); body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { big, u } }); }
             var names = new[] { "Graphics", "Processor", "Memory" }; var v = Values;
             for (int i = 0; i < 3; i++) { var n = Words(names[i], 13, true); n.HorizontalAlignment = HorizontalAlignment.Left; var t = Words(v[i], 13, false, Hot(i)); t.FontWeight = FontWeight.SemiBold; t.HorizontalAlignment = HorizontalAlignment.Right; values.Add(t); body.Children.Add(new Panel { Width = 176, Margin = new Thickness(0, 1), Children = { n, t } }); }
-            if (!open || load.Frames != null) return; var tip = Words(load.FramesRefused ? "To see frames per second, add your Windows account to the group \"Performance Log Users\", then sign in to Windows again." : "Frames per second show while a DirectX game is drawing.", 12, true); tip.MaxWidth = 176; tip.HorizontalAlignment = HorizontalAlignment.Left; tip.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(tip);
+            if (!open || load.Frames != null || load.NoFrames) return; var tip = Words(load.FramesRefused ? "To see frames per second, add your Windows account to the group \"Performance Log Users\", then sign in to Windows again." : "Frames per second show while a DirectX game is drawing.", 12, true); tip.MaxWidth = 176; tip.HorizontalAlignment = HorizontalAlignment.Left; tip.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(tip);
         }
 
         public bool Quick { set { if (quick == value) return; quick = value; if (open) Draw(); } }

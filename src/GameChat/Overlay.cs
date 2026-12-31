@@ -53,8 +53,8 @@ namespace GameChat
             platform.GalleryPressed += () => Dispatcher.UIThread.Post(() => { if (!paused) { if (!open) Open(); if (gallery == null) OpenGallery(); } });
             platform.QuickPressed += () => Dispatcher.UIThread.Post(Quick); platform.WidgetKey += k => Dispatcher.UIThread.Post(() => WidgetKey(k)); platform.KeyAsked += k => Dispatcher.UIThread.Post(() => { if (panel != null) panel.Chosen(k); });
             platform.MouseMoved += Moved;
-            platform.MouseButton += (b, down) => Dispatcher.UIThread.Post(() => { if (open) Button(b, down); });
-            platform.MouseWheel += n => Dispatcher.UIThread.Post(() => { if (open) Wheel(n); });
+            platform.MouseButton += (b, down) => After(() => Button(b, down));
+            platform.MouseWheel += n => After(() => Wheel(n));
             view.CopyAsked += Copy; view.PinAsked += PinIt; view.ViewAsked += View; view.PasteAsked += Paste; view.SnipAsked += StartSnip; view.DetachAsked += () => Attach(null, ""); view.SaveAsked += SaveMessage; view.GalleryAsked += OpenGallery; view.WhoAsked += SwitchWho; view.WhisperAsked += m => { var t = Input ?? ""; Put("/w " + (m.Whisper ?? m.Name) + " " + (Command.Is(t) ? "" : t)); }; view.IgnoreAsked += m => { var t = (Input ?? "").Trim(); if (t != "" && !Command.Is(t)) Remember(t); var n = transport.NameOf(m.From); Put("/ignore " + (transport.People.Contains(n) ? n : m.From)); };   // Enter does it; what you were typing comes back with Up
             view.SaveAttachedAsked += t => { var p = attachment; var words = Input; if (!Keep(words, p, null, t, true)) return; Attach(null, ""); Clear(); };
             view.PinAttachedAsked += () => { var p = attachment; var c = caption; Attach(null, ""); PinIt(new Message { Name = transport.Self ?? "You", Text = c, Picture = p }); };
@@ -133,7 +133,7 @@ namespace GameChat
         {
             var screen = on.Screen; var s = window.Screens.ScreenFromPoint(screen.Center); double scale = s == null ? 1 : s.Scaling;
             var spot = cfg.SpotFor(on.Name); var b = spot.On(screen.Width / scale, screen.Height / scale); view.Fill(spot.TextSize, b);
-            if (!window.IsVisible) window.Show();
+            if (!window.IsVisible) { platform.Ready(window); window.Show(); }
             platform.Dress(window, interactive);
             window.Position = new PixelPoint(screen.X + (int)Math.Round(b.X * scale), screen.Y + (int)Math.Round(b.Y * scale));
             platform.Raise(window); shownFor = on.Name;
@@ -152,8 +152,11 @@ namespace GameChat
         {
             // A fast mouse reports thousands of times a second; the interface only needs the latest place.
             lock (moving) { moveX += dx; moveY += dy; if (moved) return; moved = true; }
-            Dispatcher.UIThread.Post(() => { int x, y; lock (moving) { x = moveX; y = moveY; moveX = moveY = 0; moved = false; } if (open) Move(x, y); }, DispatcherPriority.Input);
+            Dispatcher.UIThread.Post(() => { var by = Pending(true); if (open) Move(by.X, by.Y); }, DispatcherPriority.Input);
         }
+        PixelPoint Pending(bool last) { lock (moving) { var by = new PixelPoint(moveX, moveY); moveX = moveY = 0; if (last) moved = false; return by; } }
+        // A click lands where the pointer was when it was made: it takes along the movement before it, and leaves what comes after.
+        void After(Action a) { var by = Pending(false); Dispatcher.UIThread.Post(() => { if (!open) return; if (by.X != 0 || by.Y != 0) Move(by.X, by.Y); a(); }); }
 
         PixelPoint At { get { return new PixelPoint((int)px, (int)py); } }
         Point In(Window w) { return new Point((px - w.Position.X) / Scale, (py - w.Position.Y) / Scale); }

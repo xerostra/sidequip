@@ -140,7 +140,7 @@ namespace GameChat
             View.Finished += end; Closed += delegate { end(false); };
             // Let other windows come forward after Alt+Tab.
             Activated += delegate { Topmost = true; }; Deactivated += delegate { Topmost = false; };
-            Fill(scale); Show(); Fill(scale);
+            platform.Ready(this); Fill(scale); Show(); Fill(scale);
             platform.Focus(TryGetPlatformHandle().Handle); Activate(); View.Focus();
         }
 

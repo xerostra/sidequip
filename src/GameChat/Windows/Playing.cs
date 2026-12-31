@@ -68,7 +68,7 @@ namespace GameChat.Windows
                 Each((id, player) =>
                 {
                     IntPtr about = IntPtr.Zero, state = IntPtr.Zero;
-                    try { state = Get(player, 9); var s = new Song { Id = id, Player = Named(id), Playing = state != IntPtr.Zero && Number(state, 7) == 4 }; about = Answer(Get(player, 7)); if (about != IntPtr.Zero) { s.Title = Tidy(Text(about, 6)); s.Artist = Tidy(Text(about, 9)); } all.Add(s); }
+                    try { state = Get(player, 9); var s = new Song { Id = id, Player = Song.Named(id), Playing = state != IntPtr.Zero && Number(state, 7) == 4 }; about = Answer(Get(player, 7)); if (about != IntPtr.Zero) { s.Title = Tidy(Text(about, 6)); s.Artist = Tidy(Text(about, 9)); } all.Add(s); }
                     finally { Free(state); Free(about); } return false;
                 });
                 return all.OrderBy(s => s.Id != front).ToArray();
@@ -81,13 +81,6 @@ namespace GameChat.Windows
             lock (gate) { bool done = false; Each((x, player) => { if (x != id) return false; done = ((long)Answer(Get(player, what == "next" ? 16 : what == "previous" ? 17 : 20)) & 0xFF) != 0; return true; }); return done; }
         }
 
-        static readonly string[] known = { "spotify", "Spotify", "chrome", "Chrome", "msedge", "Edge", "microsoftedge", "Edge", "firefox", "Firefox", "308046B0AF4A39CB", "Firefox", "brave", "Brave", "opera", "Opera", "vivaldi", "Vivaldi", "zunemusic", "Media Player", "applemusic", "Apple Music", "vlc", "VLC", "tidal", "TIDAL", "deezer", "Deezer", "foobar2000", "foobar2000", "musicbee", "MusicBee" };
-        // Windows only knows a technical name, such as "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify".
-        public static string Named(string id)
-        {
-            for (int i = 0; i < known.Length; i += 2) if (id.Contains(known[i], StringComparison.OrdinalIgnoreCase)) return known[i + 1];
-            var n = Regex.Replace(id, @"#\d+$", ""); n = n.Substring(n.LastIndexOfAny(new[] { '!', '\\' }) + 1); n = Tidy(Regex.Replace(n, @"\.exe$", "", RegexOptions.IgnoreCase)); if (n.Contains('.') && !n.Contains(' ')) n = n.Substring(n.LastIndexOf('.') + 1); return n == "" || Regex.IsMatch(n, "^[0-9A-F]{12,}$") ? "Player" : n.Length > 24 ? n.Substring(0, 24) : n;
-        }
         static string Tidy(string s) { s = Regex.Replace(s ?? "", @"[\p{Cc}\p{Cf}]+", " ").Trim(); return s.Length > 120 ? s.Substring(0, 120) : s; }
     }
 }

@@ -189,17 +189,7 @@ namespace GameChat.Windows
 
         // ---- Keys for widgets
 
-        static readonly Dictionary<string, int> codes = Hotkey.Names.ToDictionary(n => n, CodeOf);
-        static int CodeOf(string n)
-        {
-            if (n.Length == 1) return n[0]; if (n.Length == 2 && n[0] == 'D') return n[1]; if (n[0] == 'F' && char.IsDigit(n[1])) return 0x6F + int.Parse(n.Substring(1)); if (n.StartsWith("NumPad")) return 0x60 + n[6] - '0';
-            switch (n)
-            {
-                case "Multiply": return 0x6A; case "Add": return 0x6B; case "Subtract": return 0x6D; case "Decimal": return 0x6E; case "Divide": return 0x6F; case "Insert": return 0x2D; case "Delete": return 0x2E; case "Home": return 0x24; case "End": return 0x23; case "PageUp": return 0x21; case "PageDown": return 0x22;
-                case "Pause": return 0x13; case "Scroll": return 0x91; case "Left": return 0x25; case "Up": return 0x26; case "Right": return 0x27; case "Down": return 0x28; case "OemPlus": return 0xBB; case "OemComma": return 0xBC; case "OemMinus": return 0xBD; default: return 0xBE;
-            }
-        }
-
+        static readonly Dictionary<string, int> codes = Hotkey.Names.ToDictionary(n => n, Typing.CodeOf);
         readonly Dictionary<int, string> claims = new Dictionary<int, string>();   // platform thread only
         public event Action<string> WidgetKey, KeyAsked;
         public void AskKey(bool on) { catcher.Asking = on; }
@@ -260,6 +250,8 @@ namespace GameChat.Windows
 
         static IntPtr Handle(Window w) { var h = w.TryGetPlatformHandle(); return h == null ? IntPtr.Zero : h.Handle; }
 
+        public void Ready(Window overlay) { }
+        public string Warning { get { return null; } }
         public void Dress(Window overlay, bool interactive)
         {
             var h = Handle(overlay); int s = GetWindowLong(h, -20) | Layered | ToolWindow;

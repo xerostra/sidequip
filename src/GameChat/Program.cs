@@ -22,7 +22,8 @@ namespace GameChat
         public static IPlatform MakePlatform()
         {
             if (OperatingSystem.IsWindows()) return new Windows.WindowsPlatform();
-            throw new PlatformNotSupportedException("Game chat only runs on Windows so far.");
+            if (OperatingSystem.IsLinux()) return new Linux.X11Platform();
+            throw new PlatformNotSupportedException("Game chat doesn't run on this system yet.");
         }
 
         public override void OnFrameworkInitializationCompleted()
@@ -54,7 +55,7 @@ namespace GameChat
                 this.cfg = cfg; this.themes = themes; this.platform = platform;
                 AddTray();
                 if (matrix != null) matrix.Resume();
-                if (trouble != null) main.Tell(trouble);
+                trouble = trouble ?? platform.Warning; if (trouble != null) main.Tell(trouble);
                 main.Open();
                 Program.ShowAsked += () => Dispatcher.UIThread.Post(main.Open);
             }

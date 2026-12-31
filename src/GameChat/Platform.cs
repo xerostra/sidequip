@@ -1,4 +1,5 @@
 using System;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 
@@ -10,11 +11,19 @@ namespace GameChat
     public class Sound { public string Id, Name; public double Level; public bool Muted, Game, Playing; }
 
     // How busy the PC is, from 0 to 1, and memory in GB. Null when it isn't known.
-    public class Load { public double? Processor, Graphics, Frames; public double Memory, MemoryAll; public bool FramesRefused; }
+    public class Load { public double? Processor, Graphics, Frames; public double Memory, MemoryAll; public bool FramesRefused, NoFrames; }
 
     public class Song
     {
         public string Id, Player = "", Title = "", Artist = ""; public bool Playing;
+        static readonly string[] known = { "spotify", "Spotify", "chrome", "Chrome", "msedge", "Edge", "microsoftedge", "Edge", "firefox", "Firefox", "308046B0AF4A39CB", "Firefox", "brave", "Brave", "opera", "Opera", "vivaldi", "Vivaldi", "zunemusic", "Media Player", "applemusic", "Apple Music", "vlc", "VLC", "tidal", "TIDAL", "deezer", "Deezer", "foobar2000", "foobar2000", "musicbee", "MusicBee" };
+        // Systems only know a technical name, such as "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify".
+        public static string Named(string id)
+        {
+            for (int i = 0; i < known.Length; i += 2) if (id.Contains(known[i], StringComparison.OrdinalIgnoreCase)) return known[i + 1];
+            var n = Regex.Replace(id, @"#\d+$", ""); n = n.Substring(n.LastIndexOfAny(new[] { '!', '\\' }) + 1); n = Regex.Replace(n, @"\.exe$", "", RegexOptions.IgnoreCase); n = Regex.Replace(n, @"[\p{Cc}\p{Cf}]+", " ").Trim(); if (n.Contains('.') && !n.Contains(' ')) n = n.Substring(n.LastIndexOf('.') + 1); return n == "" || Regex.IsMatch(n, "^[0-9A-F]{12,}$") ? "Player" : n.Length > 24 ? n.Substring(0, 24) : n;
+        }
+
         // The one you picked while it is open, otherwise one that is playing, otherwise the first.
         public static Song Pick(Song[] all, string picked) { return System.Linq.Enumerable.FirstOrDefault(all, s => s.Id == picked) ?? System.Linq.Enumerable.FirstOrDefault(all, s => s.Playing) ?? System.Linq.Enumerable.FirstOrDefault(all); }
     }
@@ -24,6 +33,7 @@ namespace GameChat
     {
         ISecretStore Secrets(string folder);
         bool ReducedMotion { get; }
+        string Warning { get; }                                // something about this desktop that spoils the chat, or null
         GameWindow Front();
 
         event Action KeyPressed, SnipPressed, GalleryPressed, QuickPressed;   // the chat key, with Ctrl, with Shift, and with Alt
@@ -68,6 +78,7 @@ namespace GameChat
         string ReadText(Shot s);                               // blocking; the words in a picture, null without a reader
         void ShowShield(PixelRect screen, bool hideCursor);   // keeps clicks away from the game
         void HideShield();
+        void Ready(Window overlay);                           // before it shows for the first time
         void Dress(Window overlay, bool interactive);         // click-through unless interactive
         void Raise(Window overlay);
         void Focus(IntPtr window);

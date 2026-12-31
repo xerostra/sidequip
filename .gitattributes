@@ -1,2 +1,4 @@
 * text=auto
 *.png binary
+check-linux.sh text eol=lf
+*.py text eol=lf
