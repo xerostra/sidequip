@@ -18,13 +18,15 @@ namespace GameChat
         public static bool Everywhere(string kind) { return kind == "clock" || kind == "plan" || Single(kind); }
         // A second one would show the same.
         public static bool Single(string kind) { return kind == "break" || Bare(kind); }
+        // Nice to have, but not in the way while playing, unless you say so.
+        public static bool Quiet(string kind) { return kind == "volume" || kind == "music" || kind == "reset" || kind == "break"; }
         // Nothing to fill in, except keys.
         public static bool Bare(string kind) { return kind == "volume" || kind == "microphone" || kind == "music" || kind == "performance"; }
         public static bool Counts(Pin p) { return p.Kind == "counter" || p.Kind == "goal"; }
 
         public static Pin Make(string kind, string text)
         {
-            var p = new Pin { Kind = kind, Message = new Message { Old = true }, Goal = 10, Length = kind == "countdown" ? 300 : kind == "break" ? 3600 : 0 }; if (kind == "reset") { p.At = 0; p.Utc = true; }
+            var p = new Pin { Kind = kind, Hide = Quiet(kind), Message = new Message { Old = true }, Goal = 10, Length = kind == "countdown" ? 300 : kind == "break" ? 3600 : 0 }; if (kind == "reset") { p.At = 0; p.Utc = true; }
             if (kind == "note") AddLines(p, text); else Set(p, text); return p;
         }
 

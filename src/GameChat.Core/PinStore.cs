@@ -14,6 +14,7 @@ namespace GameChat
         public string Kind;   // null for a message, otherwise one of Widget.Kinds
         public int At = -1;       // a clock's reminder or a reset, in minutes since midnight
         public int Day = -1; public bool Utc;   // a reset on one day of the week, and in world time
+        public bool Hide;         // only there while the chat is open
         public double Fade = 1;   // how solid a pinned message or picture is
         public string Up, Down;   // keys that work it while playing: count up and down, or start and pause
         public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>();
@@ -42,10 +43,11 @@ namespace GameChat
                 var kind = Str(p, "kind"); if (kind != null)
                 {
                     if (!Widget.Kinds.Contains(kind) && kind != "plan") continue;   // from a newer version
-                    pin.Kind = kind; pin.At = p.ContainsKey("at") ? (int)Math.Max(-1, Math.Min(1439, Num(p, "at"))) : -1; pin.Day = p.ContainsKey("day") ? (int)Math.Max(-1, Math.Min(6, Num(p, "day"))) : -1; object utc; pin.Utc = p.TryGetValue("utc", out utc) && utc is bool && (bool)utc; pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
+                    pin.Kind = kind; pin.Hide = Widget.Quiet(kind); pin.At = p.ContainsKey("at") ? (int)Math.Max(-1, Math.Min(1439, Num(p, "at"))) : -1; pin.Day = p.ContainsKey("day") ? (int)Math.Max(-1, Math.Min(6, Num(p, "day"))) : -1; object utc; pin.Utc = p.TryGetValue("utc", out utc) && utc is bool && (bool)utc; pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
                     DateTime t; if (DateTime.TryParse(Str(p, "started"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out t)) pin.Started = t.ToUniversalTime();
                     object items; p.TryGetValue("items", out items); foreach (var i in (items as object[] ?? new object[0]).OfType<Json>().Take(50)) { object done; i.TryGetValue("done", out done); pin.Items.Add(new Item { Text = Str(i, "text") ?? "", Done = done is bool && (bool)done }); }
                 }
+                object hide; if (p.TryGetValue("hide", out hide) && hide is bool) pin.Hide = (bool)hide;
                 all.Add(pin);
             }
         }
@@ -80,7 +82,7 @@ namespace GameChat
             lock (gate)
             {
                 Directory.CreateDirectory(folder);
-                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File } }; if (p.Kind == null) j["fade"] = p.Fade; if (p.Kind != null)
+                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide } }; if (p.Kind == null) j["fade"] = p.Fade; if (p.Kind != null)
                     {
                         j["kind"] = p.Kind; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                         j["items"] = p.Items.Select(i => new Json { { "text", i.Text }, { "done", i.Done } }).ToArray();

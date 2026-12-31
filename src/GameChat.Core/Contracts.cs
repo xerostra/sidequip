@@ -14,6 +14,7 @@ namespace GameChat
         public bool Own;             // written by you; names alone can be copied
         public bool Old;             // history from before the chat was opened
         public Picture Picture;
+        public string Whisper;       // the other person, when only the two of you can see it
         public string Plan; public DateTime At;   // something to do together, and when (UTC)
     }
 
@@ -21,7 +22,8 @@ namespace GameChat
     public interface ITransport
     {
         event Action<Message> Received;
-        void Send(string text, Picture picture = null, DateTime? plan = null);   // with a time, the text is what to do together
+        void Send(string text, Picture picture = null, DateTime? plan = null, string to = null);   // with a time, the text is what to do together; with a name, only that person gets it
+        string[] People { get; }          // who you can whisper to
         byte[] Fetch(Picture p, bool full);   // blocking; throws when it can't be loaded. Otherwise a smaller copy
         string Room { get; }              // null when not in one
         string Self { get; }              // your own display name
@@ -39,7 +41,9 @@ namespace GameChat
     public class LocalEcho : ITransport
     {
         public event Action<Message> Received;
-        public void Send(string text, Picture picture = null, DateTime? plan = null) { var m = new Message { Id = Guid.NewGuid().ToString(), Name = "Me", Own = true, Text = Emoji.Expand(text), Picture = picture }; if (plan != null) Widget.Tell(m, m.Text, plan.Value); if (Received != null) Received(m); }
+        public string[] People { get { return new[] { "Rin", "Rin Two", "Mika" }; } }
+        public void Hear(Message m) { if (Received != null) Received(m); }
+        public void Send(string text, Picture picture = null, DateTime? plan = null, string to = null) { var m = new Message { Whisper = to, Id = Guid.NewGuid().ToString(), Name = "Me", Own = true, Text = Emoji.Expand(text), Picture = picture }; if (plan != null) Widget.Tell(m, m.Text, plan.Value); if (Received != null) Received(m); }
         public string Room { get { return "local"; } }
         public byte[] Fetch(Picture p, bool full) { if (p.Data != null) return p.Data; throw new Exception("no pictures here"); }
         public string Self { get { return "Me"; } }

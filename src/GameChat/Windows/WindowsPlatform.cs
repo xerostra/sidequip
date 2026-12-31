@@ -242,8 +242,9 @@ namespace GameChat.Windows
         public bool? Mic() { return Mixer.Mic(); }
         public void SetMic(bool muted) { Mixer.SetMic(muted); }
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
-        // The same as the media keys on a keyboard, so it works with every player.
-        public void Media(string what) { byte k = (byte)(what == "next" ? 0xB0 : what == "previous" ? 0xB1 : 0xB3); keybd_event(k, 0, 1, IntPtr.Zero); keybd_event(k, 0, 3, IntPtr.Zero); }
+        // Without a known player, the same as the media keys on a keyboard.
+        public bool Media(string what, string player) { if (player != null) return Playing.Tell(player, what); byte k = (byte)(what == "next" ? 0xB0 : what == "previous" ? 0xB1 : 0xB3); keybd_event(k, 0, 1, IntPtr.Zero); keybd_event(k, 0, 3, IntPtr.Zero); return true; }
+        public Song[] Songs() { return Playing.All(); }
         public Load Load(IntPtr window) { return Meter.Read(window); }
         public void Chime() { MessageBeep(0x40); }
         public void HoldKeys(bool on) { catcher.Hold = on; }

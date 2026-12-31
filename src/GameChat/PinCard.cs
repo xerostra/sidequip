@@ -31,7 +31,7 @@ namespace GameChat
     // One pinned message, picture or widget on the screen.
     public class PinCard : Glass
     {
-        public readonly Pin Pin; public readonly Theme Look; readonly Border root = new Border(); readonly Border close; readonly PixelRect screen; bool open, quick; public PixelRect On { get { return screen; } }
+        public readonly Pin Pin; public readonly Theme Look; readonly Border root = new Border(); readonly Border close, show; readonly PixelRect screen; bool open, quick; public PixelRect On { get { return screen; } }
         readonly Image image; readonly TextBlock text = new TextBlock { TextWrapping = TextWrapping.Wrap }; readonly StackPanel body = new StackPanel();
         readonly LayoutTransformControl zoom; TextBlock big; Border fill; string shown; Border lit; TextBlock under; Sound[] sounds; readonly List<Row> rows = new List<Row>();   // widgets only
         const double Edge = 16, Bar = 168;
@@ -44,16 +44,23 @@ namespace GameChat
             TextElement.SetFontFamily(root, new FontFamily(theme.Font)); text.Foreground = ChatView.Paint(theme.Text);
             close = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = ChatView.Paint(theme.Accent), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false,
                 Child = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L9,9 M9,0 L0,9"), Stroke = Style.On(theme.Accent), StrokeThickness = 2, StrokeLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            show = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = ChatView.Paint(theme.Panel ?? theme.Plate ?? "#281C27"), BorderBrush = Style.Tint(theme, .3), BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 28, 0), IsVisible = false }; ShowHide();
             if (pin.Kind == null)
             {
                 if (m.Name != null) text.Inlines.Add(new Run(m.Name + theme.Separator) { Foreground = ChatView.Paint(theme.Accent), FontWeight = FontWeight.Bold });
                 text.Inlines.Add(new Run(m.Text)); text.IsVisible = m.Text != "" || m.Picture == null; body.Children.Add(text);
                 if (m.Picture != null) { image = new Image { Stretch = Stretch.Uniform }; body.Children.Add(soft ? new Border { Child = image, CornerRadius = new CornerRadius(theme.Corner - 4), ClipToBounds = true } : (Control)image); Load(loader); }
-                root.Child = body; close.Margin = new Thickness(0, 5, 5, 0); veil = Key("100%", "eye", null); veil.Tag = null; veil.Height = 26; veil.Background = ChatView.Paint(theme.Panel ?? theme.Plate ?? "#281C27"); veil.HorizontalAlignment = HorizontalAlignment.Left; veil.VerticalAlignment = VerticalAlignment.Bottom; veil.Margin = new Thickness(5); veil.IsVisible = false;
-                whole = new Panel { Children = { root, close, veil } }; Content = whole; FadeTo(pin.Fade); Fit(); return;
+                root.Child = body; close.Margin = new Thickness(0, 5, 5, 0); show.Margin = new Thickness(0, 5, 33, 0); veil = Key("100%", "fade", null); veil.Tag = null; veil.Height = 26; veil.Background = ChatView.Paint(theme.Panel ?? theme.Plate ?? "#281C27"); veil.HorizontalAlignment = HorizontalAlignment.Left; veil.VerticalAlignment = VerticalAlignment.Bottom; veil.Margin = new Thickness(5); veil.IsVisible = false;
+                whole = new Panel { Children = { root, show, close, veil } }; Content = whole; FadeTo(pin.Fade); Fit(); return;
             }
-            zoom = new LayoutTransformControl { Child = root }; root.Child = new Panel { Children = { body, close } }; Content = zoom; Draw();
+            zoom = new LayoutTransformControl { Child = root }; root.Child = new Panel { Children = { body, show, close } }; Content = zoom; Draw();
         }
+
+        // ---- On the screen all the time, or only with the chat open
+
+        void ShowHide() { var i = Style.Icon(Pin.Hide ? "eyeoff" : "eye", ChatView.Paint(Pin.Hide ? Look.Notice : Look.Accent), 15); i.HorizontalAlignment = HorizontalAlignment.Center; show.Child = i; }
+        public bool OnShow(PixelPoint p) { return open && show.IsVisible && Holds(show, p); }
+        public void NextShow() { Pin.Hide = !Pin.Hide; ShowHide(); }
 
         // ---- See-through, for a map or guide you play behind
 
@@ -86,7 +93,7 @@ namespace GameChat
             body.Children.Clear(); rows.Clear(); big = under = null; fill = null; shown = null; lit = null; var now = DateTime.UtcNow; bool note = Pin.Kind == "note", soft = Style.Soft(Look); root.Padding = new Thickness(14, 10, 14, 11);
             if (note) { DrawNote(soft); Fit(); return; } if (Pin.Kind == "volume") { DrawVolume(); Fit(); return; } if (Pin.Kind == "microphone") { DrawMic(); Fit(); return; } if (Pin.Kind == "music") { DrawMusic(); Fit(); return; } if (Pin.Kind == "performance") { DrawLoad(); Fit(); return; }
             bool clock = Pin.Kind == "clock", plan = Pin.Kind == "plan", rest = Pin.Kind == "break", told = clock || plan || Pin.Kind == "reset";
-            var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open ? 30 : 0, 2); if ((open || rest) && !name.IsVisible) { name.Text = Heading; name.IsVisible = true; } body.Children.Add(name);
+            var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open ? 58 : 0, 2); if ((open || rest) && !name.IsVisible) { name.Text = Heading; name.IsVisible = true; } body.Children.Add(name);
             big = Words("", 32, false); big.FontWeight = FontWeight.Bold; big.TextWrapping = TextWrapping.NoWrap; body.Children.Add(big);
             if (told) { under = Words("", 13, true); under.HorizontalAlignment = HorizontalAlignment.Left; under.Margin = new Thickness(1, 0, 0, 1); body.Children.Add(under); }
             if (Pin.Kind == "goal" || Pin.Kind == "countdown" || rest) { fill = new Border { Height = 7, CornerRadius = new CornerRadius(3.5), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left }; body.Children.Add(new Border { Width = Bar, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Style.Tint(Look, .16), Child = fill, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 3) }); }
@@ -125,7 +132,7 @@ namespace GameChat
 
         void DrawVolume()
         {
-            var name = Words(Heading, 14, true); name.IsVisible = open; name.Margin = new Thickness(0, 0, 30, 4); body.Children.Add(name);
+            var name = Words(Heading, 14, true); name.IsVisible = open; name.Margin = new Thickness(0, 0, 58, 4); body.Children.Add(name);
             foreach (var s in Seen)
             {
                 var r = new Row { Sound = s }; rows.Add(r); var n = Words(s.Name, 13, false); n.FontWeight = FontWeight.SemiBold; n.MaxWidth = Slide - 44; n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis; n.HorizontalAlignment = HorizontalAlignment.Left;
@@ -161,10 +168,10 @@ namespace GameChat
             foreach (var x in Pin.Items)
             {
                 var i = x; var t = Words(i.Text, 15, false, ink); t.FontWeight = FontWeight.SemiBold; if (i.Done) { t.TextDecorations = TextDecorations.Strikethrough; t.Opacity = .55; }
-                body.Children.Add(new Border { Child = t, Padding = new Thickness(5, 2), Margin = new Thickness(-5, 0, open && i == Pin.Items[0] ? 26 : -5, 0), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Tag = (Action)(() => { if (Did != null) Did("tick", i); }) });
+                body.Children.Add(new Border { Child = t, Padding = new Thickness(5, 2), Margin = new Thickness(-5, 0, open && i == Pin.Items[0] ? 54 : -5, 0), CornerRadius = new CornerRadius(6), Background = Brushes.Transparent, Tag = (Action)(() => { if (Did != null) Did("tick", i); }) });
             }
             if (!open) { if (Pin.Items.Count == 0) body.Children.Add(Words("Empty note", 14, false, ink)); return; }
-            if (Pin.Items.Count == 0) { var e = Words("Empty note", 14, false, ink); e.Margin = new Thickness(0, 0, 30, 0); body.Children.Add(e); }
+            if (Pin.Items.Count == 0) { var e = Words("Empty note", 14, false, ink); e.Margin = new Thickness(0, 0, 58, 0); body.Children.Add(e); }
             var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 8, 0, 0) }; keys.Children.Add(Key("Add line", "plus", "add", ink)); if (Pin.Items.Any(i => i.Done)) keys.Children.Add(Key("Clear ticked", null, "clear", ink)); body.Children.Add(keys);
         }
 
@@ -201,13 +208,14 @@ namespace GameChat
         public string Mic { get { return mic; } set { if (mic == value) return; mic = value; Draw(); } }
 
         // Its name with room for the cross, and what its keys do.
-        void Head(bool room) { var n = Words(Heading, 14, true); n.HorizontalAlignment = HorizontalAlignment.Left; n.Margin = new Thickness(0, 0, room ? 30 : 0, 5); body.Children.Add(n); }
+        void Head(bool room) { var n = Words(Heading, 14, true); n.HorizontalAlignment = HorizontalAlignment.Left; n.Margin = new Thickness(0, 0, room ? 58 : 0, 5); body.Children.Add(n); }
         void Foot(string both, string onlyUp, string onlyDown, string none)
         {
             var keys = Key("Choose keys", "edit", "edit"); keys.HorizontalAlignment = HorizontalAlignment.Left; keys.Margin = new Thickness(0, 7, 0, 0); body.Children.Add(keys); var up = Hotkey.Label(Pin.Up ?? ""); var down = Hotkey.Label(Pin.Down ?? "");
             var tip = Words(Pin.Up != null && Pin.Down != null ? string.Format(both, up, down) : Pin.Up != null ? up + " " + onlyUp : Pin.Down != null ? down + " " + onlyDown : none, 12, true); tip.Margin = new Thickness(1, 7, 0, 0); tip.MaxWidth = 215; tip.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(tip);
         }
 
+        public bool Sample;   // shown in the tray
         void DrawMic()
         {
             if (open) Head(true); bool off = mic == "muted"; var ink = ChatView.Paint(off ? Look.Accent : Look.Text); var i = Style.Icon(off ? "micoff" : "mic", ink, 18); i.HorizontalAlignment = HorizontalAlignment.Center; var b = new Border { Child = i, Width = 32, Height = 32, CornerRadius = Style.Round(Look, 10), Background = Style.Tint(Look, .14) }; if (mic == "on" || off) b.Tag = (Action)(() => { if (Did != null) Did("mute", null); });
@@ -215,9 +223,21 @@ namespace GameChat
             if (open) Foot("", "mutes and unmutes it", "", "A key can mute it while you play");
         }
 
+        Song song; bool songKnown; int players;
+        public int Players { set { if (players == value) return; players = value; if (open) Draw(); } }
+        public Song Song0 { set { bool same = songKnown && (song == null) == (value == null) && (song == null || song.Id == value.Id && song.Title == value.Title && song.Artist == value.Artist && song.Playing == value.Playing); song = value; songKnown = true; if (!same) Draw(); } }
+
         void DrawMusic()
         {
-            if (open) Head(true); body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { Key(null, "previous", "previous"), Key(null, "play", "playpause"), Key(null, "next", "next") } });
+            if (open) Head(true); bool titled = song != null && song.Title != "";
+            var t = Words(titled ? song.Title : songKnown ? "Nothing is playing" : "Looking for the song", titled ? 15 : 13, !titled); t.MaxWidth = 210; t.HorizontalAlignment = HorizontalAlignment.Left; t.MaxLines = 2; t.TextTrimming = TextTrimming.CharacterEllipsis; if (titled) t.FontWeight = FontWeight.SemiBold; body.Children.Add(t);
+            if (titled && (song.Artist != "" || !song.Playing)) { var a = Words(song.Artist + (song.Playing ? "" : song.Artist == "" ? "Paused" : ", paused"), 13, true); a.MaxWidth = 210; a.TextWrapping = TextWrapping.NoWrap; a.TextTrimming = TextTrimming.CharacterEllipsis; a.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(a); }
+            if (open && song != null && song.Player != "")
+            {
+                if (players > 1) { var from = Key("On " + song.Player + ". Switch", null, "player"); from.HorizontalAlignment = HorizontalAlignment.Left; from.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(from); }
+                else { var from = Words("On " + song.Player, 12, true); from.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(from); }
+            }
+            if (open || Sample) body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 6, 0, 0), Children = { Key(null, "previous", "previous"), Key(null, song != null && song.Playing ? "pause" : "play", "playpause"), Key(null, "next", "next") } });
             if (open) Foot("{0} plays and pauses, {1} goes to the next song", "plays and pauses", "goes to the next song", "Keys can pause and skip while you play");
         }
 
@@ -246,7 +266,7 @@ namespace GameChat
 
         public bool Quick { set { if (quick == value) return; quick = value; if (open) Draw(); } }
 
-        bool Holds(Control b, PixelPoint p) { var a = b.TranslatePoint(default(Point), zoom); var z = b.TranslatePoint(new Point(b.Bounds.Width, b.Bounds.Height), zoom); return a != null && z != null && new Rect(a.Value, z.Value).Contains(new Point((p.X - Position.X) / Scale, (p.Y - Position.Y) / Scale)); }
+        bool Holds(Control b, PixelPoint p) { var on = (Visual)Content; var a = b.TranslatePoint(default(Point), on); var z = b.TranslatePoint(new Point(b.Bounds.Width, b.Bounds.Height), on); return a != null && z != null && new Rect(a.Value, z.Value).Contains(new Point((p.X - Position.X) / Scale, (p.Y - Position.Y) / Scale)); }
         Border Under(PixelPoint p)
         {
             if (zoom == null || !open) return null;
@@ -294,7 +314,7 @@ namespace GameChat
             Pin.X = FreeX < 1 ? 0 : Math.Max(0, Math.Min(1, (x - screen.X - Edge * Scale) / FreeX)); Pin.Y = FreeY < 1 ? 0 : Math.Max(0, Math.Min(1, (y - screen.Y - Edge * Scale) / FreeY)); Put();
         }
 
-        public bool Open { set { if (open == value) return; open = value; close.IsVisible = open; if (veil != null) veil.IsVisible = open && image != null /* it would cover a few words */; if (zoom != null) Draw(); else Fit(); } }
+        public bool Open { set { if (open == value) return; open = value; close.IsVisible = open; show.IsVisible = open && Pin.Kind != "plan"; if (veil != null) veil.IsVisible = open && image != null /* it would cover a few words */; if (zoom != null) Draw(); else Fit(); } }
         public bool OnClose(PixelPoint p) { var a = Area; double r = 34 * Scale * (zoom == null ? 1 : Pin.Scale); return open && p.X >= a.Right - r && p.Y <= a.Y + r; }
     }
 

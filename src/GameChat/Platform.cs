@@ -12,6 +12,13 @@ namespace GameChat
     // How busy the PC is, from 0 to 1, and memory in GB. Null when it isn't known.
     public class Load { public double? Processor, Graphics, Frames; public double Memory, MemoryAll; public bool FramesRefused; }
 
+    public class Song
+    {
+        public string Id, Player = "", Title = "", Artist = ""; public bool Playing;
+        // The one you picked while it is open, otherwise one that is playing, otherwise the first.
+        public static Song Pick(Song[] all, string picked) { return System.Linq.Enumerable.FirstOrDefault(all, s => s.Id == picked) ?? System.Linq.Enumerable.FirstOrDefault(all, s => s.Playing) ?? System.Linq.Enumerable.FirstOrDefault(all); }
+    }
+
     // Everything that differs between Windows, Linux and macOS. Events may come from any thread.
     public interface IPlatform
     {
@@ -52,7 +59,8 @@ namespace GameChat
         void SetSound(string id, double level, bool muted);    // blocking
         bool? Mic();                                           // blocking; whether it is muted, null without one
         void SetMic(bool muted);                               // blocking
-        void Media(string what);                               // playpause, next or previous
+        bool Media(string what, string player);                // blocking; playpause, next or previous. False when that player doesn't
+        Song[] Songs();                                        // blocking; one for each open player
         Load Load(IntPtr window);                              // blocking; frames are those of this window
         void Chime();
         void Recycle(string file);                             // to the recycle bin

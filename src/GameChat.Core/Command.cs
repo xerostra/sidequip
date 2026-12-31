@@ -17,6 +17,8 @@ namespace GameChat
             new Command { Kind = "stopwatch", Takes = "name +key", Example = "Such as /stopwatch Lap +F8. It starts right away, and F8 pauses it." },
             new Command { Kind = "clock", Also = new[] { "alarm", "remind" }, Takes = "name time", Example = "Such as /clock Bed 23:00, to be reminded at 23:00. It shows in every game." },
             new Command { Kind = "plan", Also = new[] { "together" }, Takes = "what time", Example = "Such as /plan Raid 21:00. Everyone in the room sees it in their own time and is reminded." },
+            new Command { Kind = "whisper", Also = new[] { "w", "tell", "msg" }, Takes = "name message", Example = "Such as /w Rin meet me at the base. Only Rin gets it. Tab goes through the names." },
+            new Command { Kind = "reply", Also = new[] { "r" }, Takes = "message", Example = "Answers the last person who whispered to you, and only them." },
             new Command { Kind = "reset", Takes = "name time", Example = "Such as /reset Weekly Tue 15:00 UTC, to see how long until this game starts its week over." },
             new Command { Kind = "break", Also = new[] { "rest" }, Takes = "time", Example = "Such as /break 1h, to be reminded to rest after every hour of playing." },
             new Command { Kind = "volume", Also = new[] { "sound" }, Takes = "+key -key", Example = "Such as /volume +PgUp -PgDn, to turn the game up and down while you play." },
@@ -24,6 +26,14 @@ namespace GameChat
             new Command { Kind = "music", Also = new[] { "song" }, Takes = "+key -key", Example = "Such as /music +F10 -F11, to pause with F10 and go to the next song with F11." },
             new Command { Kind = "performance", Also = new[] { "fps" }, Takes = "", Example = "Frames per second, and how busy your PC is." },
             new Command { Kind = "note", Also = new[] { "todo" }, Takes = "line; another line", Example = "Such as /note Sell the relics; Find the key." } };
+
+        public bool Private { get { return Kind == "whisper" || Kind == "reply"; } }
+
+        // Splits "Rin Two hello" into who and what. The longest name that fits wins. Null when nobody is called that.
+        public static string Whom(string text, IEnumerable<string> people, out string words)
+        {
+            var who = people.Where(n => text.StartsWith(n, StringComparison.CurrentCultureIgnoreCase) && (text.Length == n.Length || char.IsWhiteSpace(text[n.Length]))).OrderByDescending(n => n.Length).FirstOrDefault(); words = who == null ? text : text.Substring(who.Length).Trim(); return who;
+        }
 
         static readonly Regex shape = new Regex(@"^/(?:([a-z]+)(?:\s+(.*))?)?$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
         // Also while it is still being typed. "/r/games" and "//hello" are ordinary messages.
@@ -52,7 +62,7 @@ namespace GameChat
         {
             var m = shape.Match(text); var word = m.Groups[1].Value.ToLowerInvariant(); var c = All.FirstOrDefault(x => x.Kind == word || x.Also.Contains(word));
             if (c == null) return new Order { Trouble = word == "" ? "Pick one of these, or keep typing." : "There is no /" + word + ". To send it as a message, start with two slashes." };
-            var o = new Order { Kind = c.Kind, Text = m.Groups[2].Value.Trim() }; if (c.Kind == "note") { o.Text = Regex.Replace(o.Text, @"\s*;\s*", "\n"); return o; }
+            var o = new Order { Kind = c.Kind, Text = m.Groups[2].Value.Trim() }; if (c.Private) return o; if (c.Kind == "note") { o.Text = Regex.Replace(o.Text, @"\s*;\s*", "\n"); return o; }
             if (c.Kind == "plan") { var p = Widget.Make("clock", o.Text); if (p.At < 0 || p.Message.Text == "") o.Trouble = "Write what and when, such as /plan Raid 21:00."; return o; }
             bool timed = c.Kind == "countdown" || c.Kind == "stopwatch" || c.Kind == "microphone";
             o.Text = Regex.Replace(o.Text, @"(?<=^|\s)([+-])(\S+)", k =>

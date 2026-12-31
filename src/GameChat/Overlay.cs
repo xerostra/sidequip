@@ -40,7 +40,7 @@ namespace GameChat
             window.Deactivated += delegate { if (open && fullBlock) Close(false); };   // e.g. Alt+Tab
             view.Input.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
             view.Input.AddHandler(InputElement.KeyUpEvent, OnKeyUp, RoutingStrategies.Tunnel);
-            view.Input.TextChanged += delegate { if (open && gallery == null && panel == null) { Suggest(); Hold(); } };
+            view.Input.TextChanged += delegate { if (open && gallery == null && panel == null) { Suggest(); Hold(); ShowReader(); } };
             view.Picked += Complete; view.CommandPicked += c => Put("/" + c + " ");
             view.Idle += delegate { if (!open) { window.Hide(); shownFor = null; } };
             platform.KeyPressed += () => Dispatcher.UIThread.Post(() => { if (open) Close(true); else if (!paused) Open(); });
@@ -48,14 +48,14 @@ namespace GameChat
             platform.Edited += (k, shift, ctrl) => Caught(() => Edit(k, shift, ctrl));
             platform.Finishing += send => Caught(() => { if (gallery != null || snip != null || panel != null) return; if (send) Send(edit.Text); edit.Set(""); });
             platform.Finished += () => Caught(() => Close(false));
-            transport.Received += m => Dispatcher.UIThread.Post(() => { AddLine(m); if (m.Plan != null) Planned(m); });
+            transport.Received += m => Dispatcher.UIThread.Post(() => { AddLine(m); if (m.Whisper != null && !m.Own) lastFrom = m.Whisper; if (m.Plan != null) Planned(m); });
             platform.SnipPressed += () => Dispatcher.UIThread.Post(() => { if (!paused) StartSnip(); });
             platform.GalleryPressed += () => Dispatcher.UIThread.Post(() => { if (!paused) { if (!open) Open(); if (gallery == null) OpenGallery(); } });
             platform.QuickPressed += () => Dispatcher.UIThread.Post(Quick); platform.WidgetKey += k => Dispatcher.UIThread.Post(() => WidgetKey(k)); platform.KeyAsked += k => Dispatcher.UIThread.Post(() => { if (panel != null) panel.Chosen(k); });
             platform.MouseMoved += Moved;
             platform.MouseButton += (b, down) => Dispatcher.UIThread.Post(() => { if (open) Button(b, down); });
             platform.MouseWheel += n => Dispatcher.UIThread.Post(() => { if (open) Wheel(n); });
-            view.CopyAsked += Copy; view.PinAsked += PinIt; view.ViewAsked += View; view.PasteAsked += Paste; view.SnipAsked += StartSnip; view.DetachAsked += () => Attach(null, ""); view.SaveAsked += SaveMessage; view.GalleryAsked += OpenGallery; view.WhoAsked += SwitchWho;
+            view.CopyAsked += Copy; view.PinAsked += PinIt; view.ViewAsked += View; view.PasteAsked += Paste; view.SnipAsked += StartSnip; view.DetachAsked += () => Attach(null, ""); view.SaveAsked += SaveMessage; view.GalleryAsked += OpenGallery; view.WhoAsked += SwitchWho; view.WhisperAsked += m => { var t = Input ?? ""; Put("/w " + (m.Whisper ?? m.Name) + " " + (Command.Is(t) ? "" : t)); };
             view.SaveAttachedAsked += t => { var p = attachment; var words = Input; if (!Keep(words, p, null, t, true)) return; Attach(null, ""); Clear(); };
             view.PinAttachedAsked += () => { var p = attachment; var c = caption; Attach(null, ""); PinIt(new Message { Name = transport.Self ?? "You", Text = c, Picture = p }); };
             watch.Tick += delegate { Watch(); };
@@ -84,7 +84,7 @@ namespace GameChat
                 ShowCards(front.Fullscreen ? front : null);
                 if (view.ShownLines == 0 && window.IsVisible) { window.Hide(); shownFor = null; }
             }
-            SetKeys(open ? game : front); Played(open ? game : front); if (open && cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); Measure(); if ((open ? game : front).Fullscreen) Sitting();
+            SetKeys(open ? game : front); Played(open ? game : front); if (cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); Measure(); if ((open ? game : front).Fullscreen) Sitting();
             // The key is only claimed while a fullscreen window is in front, so it types normally elsewhere.
             bool want = open || !cfg.OnlyFullscreen || front.Fullscreen;
             if (!want && claimed != null) { platform.ReleaseKey(); claimed = null; }
@@ -121,7 +121,7 @@ namespace GameChat
 
         void Close(bool returnToGame)
         {
-            open = closing = selecting = false; dragged = null; EndSnip(); EndGallery(); EndTray(); EndPanel(); if (bar != null) bar.Hide(); born = null; EndView(); pointer.Hide(); platform.StopMouse(); Attach(null, ""); foreach (var c in cards.ToArray()) if (c.Pin.Kind == "volume" || c.Pin.Kind == "music" || c.Pin.Kind == "plan") { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = false;
+            open = closing = selecting = false; dragged = null; EndSnip(); EndGallery(); EndTray(); EndPanel(); if (bar != null) bar.Hide(); born = null; EndView(); pointer.Hide(); platform.StopMouse(); Attach(null, ""); foreach (var c in cards.ToArray()) if (!Wanted(c.Pin)) { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = false;
             if (!fullBlock) platform.StopCatching();
             if (fullBlock) view.Input.Text = "";
             view.SetOpen(false); platform.HideShield(); platform.Dress(window, false);
@@ -201,6 +201,7 @@ namespace GameChat
             {
                 if (button != 0) { var i = card.ItemAt(At); if (i != null) OpenPanel(card, i); return; }
                 if (card.OnClose(At)) { if (card.Pin.Kind == "plan") { card.Pin.Count = 1; Safely(pins.Save); } else Safely(() => pins.Remove(card.Pin)); ShowCards(game); return; }
+                if (card.OnShow(At)) { card.NextShow(); Safely(pins.Save); view.Tell(card.Pin.Hide ? "This one now only shows while chat is open." : cfg.PinsWhilePlaying ? "This one now stays on the screen while you play." : "This one would stay while you play, but pins while playing are turned off in the Game chat window."); return; }
                 if (card.OnFade(At)) { card.NextFade(); Safely(pins.Save); return; }
                 if (card.Click(At) || card.TakeSlider(At)) return;
                 dragged = card; dragX = px - card.Position.X; dragY = py - card.Position.Y; return;
@@ -387,7 +388,7 @@ namespace GameChat
             foreach (var c in cards.Where(c => !want.Contains(c.Pin) || c.On != g.Screen || c.Look != look).ToArray()) { cards.Remove(c); c.Close(); }
             foreach (var p in want.Where(p => cards.All(c => c.Pin != p)))
             {
-                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); if (open) Listen(); } cards.Add(c); c.Present(platform); added = true;
+                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } cards.Add(c); c.Present(platform); added = true;
             }
             foreach (var c in cards) c.Open = open; var q = g == null ? null : QuickPin(g.Name); foreach (var c in cards) c.Quick = c.Pin == q;
             if (added && open && pointer.IsVisible) platform.Raise(pointer);
@@ -466,6 +467,7 @@ namespace GameChat
         {
             var o = Command.Read(text.Trim()); if (o.Trouble == null && o.Up != null && Hotkey.Base(o.Up) == cfg.Key || o.Down != null && Hotkey.Base(o.Down) == cfg.Key) o.Trouble = "That's your chat key. Pick another one.";
             if (o.Trouble != null) { Notice(o.Trouble, open); return false; }
+            if (o.Kind == "whisper" || o.Kind == "reply") { if (!Whisper(o, null, open)) return false; Remember(text.Trim()); return true; }
             if (o.Kind == "plan")
             {
                 if (Alone) { Notice(transport.Room == null ? "To plan with friends, join a room in the Game chat window first." : "You're writing only to yourself here. Switch to friends first, or use /clock for just you.", open); return false; }
@@ -476,6 +478,22 @@ namespace GameChat
             if (known) Widget.Set(p, Emoji.Expand(o.Text)); else p = fresh; if (o.Up != null) p.Up = o.Up; if (o.Down != null) p.Down = o.Down; if (Widget.Timed(p) && !Widget.Running(p)) Widget.Toggle(p, DateTime.UtcNow);
             if (known) Changed(cards.FirstOrDefault(c => c.Pin == p), p); else if (!Safely(() => pins.Add(Placed(p)))) return false;
             pins.Settle(p); Safely(pins.Save); Remember(text.Trim()); if (open) ShowCards(game); return true;
+        }
+
+        // ---- Whispers. What was meant for one person is never sent to the room instead.
+
+        string lastFrom;
+        string Whom(Command.Order o, out string words) { words = o.Text; return o.Kind == "reply" ? lastFrom : Command.Whom(o.Text, transport.People, out words); }
+        bool Whisper(Command.Order o, Picture p, bool tell)
+        {
+            string words; var to = Whom(o, out words); string no = transport.Room == null ? "To whisper, join a room in the Game chat window first." : to == null ? o.Kind == "reply" ? "Nobody has whispered to you yet." : o.Text == "" ? "Write a name and a message. Tab goes through the names." : "Nobody here has that name. Type /w and press Tab to go through the names." : words == "" && p == null ? "Write something for " + to + " too." : null;
+            if (no != null) { Notice(no, tell); return false; } transport.Send(words, p, null, to); return true;
+        }
+
+        // The button under the text box says who will read it.
+        void ShowReader()
+        {
+            var t = Input ?? ""; string words, to = null; if (Command.Is(t) && transport.Room != null) { var o = Command.Read(t); if (o.Kind == "whisper" || o.Kind == "reply") to = Whom(o, out words); } var who = to == null ? Alone ? "Only you" : "To friends" : "Only " + to; if (view.Who != who) view.Who = who;
         }
 
         // Only while playing: with the chat open, those keys type.
@@ -490,7 +508,7 @@ namespace GameChat
         {
             if (paused || open) return; var name = platform.Front().Name; var p = pins.For(name).FirstOrDefault(x => x.Up == key || x.Down == key); if (p == null) return;
             if (p.Kind == "volume") { Nudge(name, p.Up == key ? .05 : -.05); return; } if (p.Kind == "microphone") { Mute(); return; } if (p.Kind == "music") { Media(p.Up == key ? "playpause" : "next"); return; }
-            Act(p, Widget.Timed(p) ? "toggle" : p.Up == key ? "plus" : "minus"); Changed(cards.FirstOrDefault(c => c.Pin == p), p);
+            Act(p, Widget.Timed(p) ? "toggle" : p.Up == key ? "plus" : "minus"); Flash(p); Changed(cards.FirstOrDefault(c => c.Pin == p), p);
         }
 
         // The one you used last, so one key is enough while playing.
@@ -500,7 +518,7 @@ namespace GameChat
         {
             if (paused || snip != null || gallery != null || panel != null || tray != null) return;
             var p = QuickPin(open ? game.Name : platform.Front().Name); if (p == null) return;
-            var c = cards.FirstOrDefault(x => x.Pin == p); Act(p, Widget.Timed(p) ? "toggle" : "plus"); Changed(c, p);
+            Act(p, Widget.Timed(p) ? "toggle" : "plus"); Flash(p); Changed(cards.FirstOrDefault(x => x.Pin == p), p);
         }
 
         void Act(Pin p, string what)
@@ -547,11 +565,15 @@ namespace GameChat
             }
         }
 
-        // Volume and music are only useful with the chat open, a plan also shortly before it starts.
+        // One that is hidden while playing still shows for a moment when its key is used.
+        void Flash(Pin p) { if (open || paused || p == null) return; flashed = p; flash = DateTime.UtcNow.AddSeconds(2); var f = platform.Front(); if (f.Fullscreen) ShowCards(f); }
+        Pin Of(string kind) { return pins.All.FirstOrDefault(p => p.Kind == kind); }
+
+        // A plan only shows while playing shortly before it starts.
         bool Wanted(Pin p)
         {
             if (p.Kind == "plan") return p.Count != 1 && (open || cfg.PinsWhilePlaying && (p.Started.Value - DateTime.UtcNow).TotalMinutes <= 10); if (open) return true;
-            if (p.Kind == flashed && DateTime.UtcNow < flash) return true; return p.Kind != "volume" && p.Kind != "music" && cfg.PinsWhilePlaying;
+            return p == flashed && DateTime.UtcNow < flash || !p.Hide && cfg.PinsWhilePlaying;
         }
 
         // ---- Plans made in the room. Everyone keeps their own copy, so it also works after a restart.
@@ -564,14 +586,14 @@ namespace GameChat
 
         // ---- Microphone, music and how busy the PC is
 
-        string micNow, flashed; Load loadNow; DateTime measured; bool measuring, muting;
+        string micNow; Pin flashed; Song songNow; bool songKnown; Song[] songs = new Song[0]; string picked; Load loadNow; DateTime measured; bool measuring, muting;
 
         // Once a second, and only what is on the screen.
         async void Measure()
         {
-            bool mic = cards.Any(c => c.Pin.Kind == "microphone"), busy = cards.Any(c => c.Pin.Kind == "performance"); if (measuring || !mic && !busy || DateTime.UtcNow - measured < TimeSpan.FromSeconds(.9)) return;
+            bool mic = cards.Any(c => c.Pin.Kind == "microphone"), busy = cards.Any(c => c.Pin.Kind == "performance"), music = cards.Any(c => c.Pin.Kind == "music"); if (measuring || !mic && !busy && !music || DateTime.UtcNow - measured < TimeSpan.FromSeconds(.9)) return;
             measuring = true; measured = DateTime.UtcNow; var h = (open ? game : platform.Front()).Handle;
-            try { bool? muted = null; Load l = null; await Task.Run(() => { if (mic) muted = platform.Mic(); if (busy) l = platform.Load(h); }); if (mic && !muting) MicIs(muted); if (l != null) { loadNow = l; foreach (var c in cards) if (c.Pin.Kind == "performance") c.Load0 = l; } }
+            try { bool? muted = null; Load l = null; Song[] all = null; await Task.Run(() => { if (mic) muted = platform.Mic(); if (busy) l = platform.Load(h); if (music) all = platform.Songs(); }); if (music) Playing(all); if (mic && !muting) MicIs(muted); if (l != null) { loadNow = l; foreach (var c in cards) if (c.Pin.Kind == "performance") c.Load0 = l; } }
             catch (Exception) { } finally { measuring = false; }   // the next look may work
         }
         void MicIs(bool? muted) { micNow = muted == null ? "none" : muted.Value ? "muted" : "on"; foreach (var c in cards) if (c.Pin.Kind == "microphone") c.Mic = micNow; }
@@ -580,11 +602,18 @@ namespace GameChat
         async void Mute()
         {
             if (muting) return; muting = true;
-            try { var now = await Task.Run(() => { var m = platform.Mic(); if (m == null) return m; platform.SetMic(!m.Value); return platform.Mic(); }); if (!open && !paused) { flashed = "microphone"; flash = DateTime.UtcNow.AddSeconds(2); var f = platform.Front(); if (f.Fullscreen) ShowCards(f); } MicIs(now); }
+            try { var now = await Task.Run(() => { var m = platform.Mic(); if (m == null) return m; platform.SetMic(!m.Value); return platform.Mic(); }); Flash(Of("microphone")); MicIs(now); }
             catch (Exception) { AddLine(new Message { Text = "Couldn't change the microphone. Try again." }); } finally { muting = false; }
         }
 
-        async void Media(string what) { try { await Task.Run(() => platform.Media(what)); } catch (Exception) { } }
+        void Playing(Song[] all) { songs = all; songNow = Song.Pick(all, picked); songKnown = true; foreach (var c in cards) if (c.Pin.Kind == "music") { c.Players = all.Length; c.Song0 = songNow; } }
+
+        // Goes to the player on the card, so it never pauses another one.
+        async void Media(string what)
+        {
+            if (what == "player") { if (songs.Length > 1 && songNow != null) { var ids = songs.Select(s => s.Id).OrderBy(i => i, StringComparer.Ordinal).ToArray(); picked = ids[(Array.IndexOf(ids, songNow.Id) + 1) % ids.Length]; Playing(songs); } return; }
+            var mine = picked; try { bool done = await Task.Run(() => { var to = Song.Pick(platform.Songs(), mine); return platform.Media(what, to == null ? null : to.Id); }); if (!done && open) view.Tell("The player didn't do that. Some websites can't skip songs."); await Task.Delay(400); measured = default(DateTime); Flash(Of("music")); Measure(); } catch (Exception) { }
+        }
 
         // Reminds you to rest after so much playing, counted over every game.
         DateTime lastPlay;
@@ -606,7 +635,7 @@ namespace GameChat
 
         async void Listen()
         {
-            if (listening) return; listening = true; heard = DateTime.UtcNow; int at = turns; var name = game.Name;
+            if (listening) return; listening = true; heard = DateTime.UtcNow; int at = turns; var name = (open ? game : platform.Front()).Name;
             try { var all = await Task.Run(() => platform.Sounds(name)); if (at == turns && !turning) Heard(name, all); } catch (Exception) { } finally { listening = false; }   // the next look may work
         }
         void Heard(string name, Sound[] all) { sounds = all; soundsOf = name; foreach (var c in cards) if (c.Pin.Kind == "volume" && !c.Sliding) c.Sounds = Copy(all.Take(7).ToArray()); }
@@ -628,7 +657,7 @@ namespace GameChat
                         foreach (var s in set) platform.SetSound(s.Id, s.Level, s.Muted); if (name == null) return null;
                         var now = platform.Sounds(name); var g = now.FirstOrDefault(s => s.Game); if (g != null) { g.Level = Math.Max(0, Math.Min(1, Math.Round(g.Level + by, 2))); g.Muted = false; platform.SetSound(g.Id, g.Level, false); } return now;
                     });
-                    if (all == null || open || paused) continue; flashed = "volume"; flash = DateTime.UtcNow.AddSeconds(2); var front = platform.Front(); sounds = all; soundsOf = name; if (front.Name == name && front.Fullscreen) ShowCards(front); Heard(name, all);
+                    if (all == null || open || paused) continue; sounds = all; soundsOf = name; if (platform.Front().Name == name) Flash(Of("volume")); Heard(name, all);
                 }
             }
             catch (Exception) { toTurn.Clear(); nudged = null; }   // the sound device just went away
@@ -660,6 +689,7 @@ namespace GameChat
         void Send(string text)
         {
             text = (text ?? "").Trim(); var p = attachment; if (text == "" && p == null) return;
+            if (Command.Is(text)) { var o = Command.Read(text); if (o.Trouble == null && Command.All.First(c => c.Kind == o.Kind).Private) { Remember(text); Attach(null, ""); if (!Whisper(o, p, false)) unsaved = p; return; } }   // a picture too
             if (p == null && Command.Is(text)) { Run(text); return; } text = Command.Plain(text);
             if (Alone)
             {
@@ -707,7 +737,7 @@ namespace GameChat
         // Page Up/Down scroll the history, Up/Down bring back what you sent, Tab picks the suggested emoji.
         // Pressing Tab again goes on to the next one, with Shift to the one before.
         string tabFrom, tabTo; int tabAt;
-        string[] Fills(string t) { return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
+        string[] Fills(string t) { if (Command.Find(t).Any(c => c.Kind == "whisper") && t.Contains(' ')) return Command.Fill(t, kind => transport.People); return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
         void Fill(int by)
         {
             var o = Input == tabTo ? Fills(tabFrom) : new string[0]; if (o.Length > 1) tabAt = (tabAt + by + o.Length) % o.Length;
