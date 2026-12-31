@@ -4,7 +4,8 @@ Text chat with your friends on top of any game. Press a key, type, send, and you
 
 - Works over games that have no chat of their own. Nothing is changed in the game.
 - Chat rooms run on [Matrix](https://matrix.org), so everyone needs a free Matrix account. Playing alone works without one.
-- Snip a piece of the screen for your friends, keep pictures in a gallery, and pin counters, timers and notes.
+- Snip a piece of the screen for your friends, keep pictures in a gallery, and play the videos and voice messages they send.
+- Put counters, timers, notes, volume sliders and the song that's playing on your own screen. With the chat open, F2 is where you add and place them.
 - Looks are plain `.theme` files anyone can make.
 
 Get it from [Releases](https://github.com/xerostra/sidequip/releases).
