@@ -114,7 +114,7 @@ static class Look {
   }
   public static void Run(string folder) {
     dir = folder; Directory.CreateDirectory(dir);
-    AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+    AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting(); MacParts.Icons();
     var v = new ChatView { FadeSeconds = 5 }; bool idle = false; v.Idle += () => idle = true; v.Add(new Message { Name = "a", Text = "old", Old = true }, false); T.Check("history stays hidden while playing", v.ShownLines == 0);
     for (int i = 0; i < 9; i++) v.Add(new Message { Name = "a", Text = "m" + i, Old = false }, false); T.Check("at most six messages while playing", v.ShownLines == 6, v.ShownLines.ToString());
     v.SetOpen(true); T.Check("opening shows everything", v.ShownLines == 10); v.SetOpen(false); T.Check("closing goes back to six", v.ShownLines == 6);
