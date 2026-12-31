@@ -33,7 +33,7 @@
         <StackPanel Grid.Column="1" Margin="0,0,24,0"><TextBlock x:Name="SizeLabel" Classes="label"/><Slider IsSnapToTickEnabled="True" x:Name="SizeSlider" Minimum="12" Maximum="28" TickFrequency="1" AutomationProperties.Name="Text size"/></StackPanel>
         <StackPanel Grid.Column="2"><TextBlock x:Name="FadeLabel" Classes="label"/><Slider IsSnapToTickEnabled="True" x:Name="FadeSlider" Minimum="3" Maximum="30" TickFrequency="1" AutomationProperties.Name="Seconds messages stay"/></StackPanel>
       </Grid>
-      <CheckBox x:Name="Fullscreen" Margin="0,16,0,0"><TextBlock TextWrapping="Wrap" Text="Only use the chat key in fullscreen and borderless games"/></CheckBox>
+      <CheckBox x:Name="Fullscreen" Margin="0,16,0,0"><StackPanel><TextBlock TextWrapping="Wrap" Text="Only show over fullscreen programs"/><TextBlock Classes="note" Text="Off, it works over everything, also games in a window. The chat key then can't be typed in other programs."/></StackPanel></CheckBox>
       <CheckBox x:Name="Pictures" Margin="0,10,0,0"><TextBlock TextWrapping="Wrap" Text="Show pictures in chat"/></CheckBox>
       <CheckBox x:Name="KeepPins" Margin="0,10,0,0"><StackPanel><TextBlock TextWrapping="Wrap" Text="Keep my pins on screen while playing"/><TextBlock Classes="note" Text="Only you see your pins. Point at a message in chat and click Pin."/></StackPanel></CheckBox>
       </StackPanel></Border>
@@ -44,7 +44,7 @@
         <RadioButton x:Name="ModeBlock" GroupName="mode" Grid.Column="2"><StackPanel><TextBlock FontWeight="SemiBold" Text="Block everything"/><TextBlock Classes="note" Text="Blocks the mouse too, and types any language. Some games mute."/></StackPanel></RadioButton>
       </Grid>
       <TextBlock Classes="note" Margin="0,10,0,0" Text="Chat never touches a game's files or memory, but some anti-cheat systems may still object to overlays or caught keys. Check the rules before using it in competitive online games."/>
-      <TextBlock Classes="note" Margin="0,8,0,0" Text="Set games to borderless or windowed fullscreen. Chat can't reliably show over exclusive fullscreen."/>
+      <TextBlock Classes="note" Margin="0,8,0,0" Text="Games can run in a window, borderless or in windowed fullscreen. Chat can't reliably show over exclusive fullscreen."/>
       </StackPanel></Border>
       <Border Classes="group"><StackPanel>
       <TextBlock Classes="title" Text="Your games"/>

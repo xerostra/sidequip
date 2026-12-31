@@ -2,7 +2,7 @@
 
 Text chat with your friends on top of any game. Press a key, type, send, and you're back in the game.
 
-- Works over games that have no chat of their own. Nothing is changed in the game.
+- Works over any game or program, in a window or fullscreen. Nothing is changed in the game.
 - Chat rooms run on [Matrix](https://matrix.org), so everyone needs a free Matrix account. Playing alone works without one.
 - Snip a piece of the screen for your friends, keep pictures in a gallery, and play the videos and voice messages they send.
 - Put counters, timers, notes, volume sliders and the song that's playing on your own screen. With the chat open, F2 is where you add and place them.

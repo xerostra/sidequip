@@ -8,7 +8,7 @@ namespace GameChat
     {
         public string Key = "Oem3";   // the ` key; names follow Windows and are mapped on other systems
         public bool Local;
-        public bool OnlyFullscreen = true;
+        public bool OnlyFullscreen;   // off: over any program, in a window or not
         public bool SnipOverlays;   // keep our own chat and pins in a snip
         public readonly HashSet<string> Solo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // games where writing is only for yourself
         public bool Pictures = true, PinsWhilePlaying = true;
@@ -65,7 +65,7 @@ namespace GameChat
                 else if (section != "") throw new Exception("Only mode, theme, position and size can be set per game in chat.ini, not: " + k);
                 else if (k == "key") { c.Key = v == "`" ? "Oem3" : v; }
                 else if (k == "service") c.Local = v.ToLowerInvariant() == "local";
-                else if (k == "onlyfullscreen" && bool.TryParse(v, out b)) c.OnlyFullscreen = b;
+                else if (k == "fullscreenonly" /* was onlyFullscreen, which everyone had on without choosing it */ && bool.TryParse(v, out b)) c.OnlyFullscreen = b;
                 else if (k == "snipoverlays" && bool.TryParse(v, out b)) c.SnipOverlays = b;
                 else if (k == "pictures" && bool.TryParse(v, out b)) c.Pictures = b;
                 else if (k == "pinswhileplaying" && bool.TryParse(v, out b)) c.PinsWhilePlaying = b;
@@ -81,7 +81,7 @@ namespace GameChat
             Func<double, string> num = d => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
             Func<Spot, string[]> spot = s => new[] { "x=" + num(s.X), "y=" + num(s.Y), "# 0 = follows the text size", "width=" + num(s.Width), "height=" + num(s.Height), "textSize=" + s.TextSize };
             var o = new List<string> { "# Written by Sidequip. Change these in the app, or here while it is closed.",
-                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "onlyFullscreen=" + (OnlyFullscreen ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
+                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "fullscreenOnly=" + (OnlyFullscreen ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
                 "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
             o.AddRange(spot(Everywhere));
             if (Local) o.Add("service=local");

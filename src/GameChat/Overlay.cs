@@ -93,6 +93,10 @@ namespace GameChat
         void ICards.Remove(PinCard c) { gone.Add(c.Pin); cards.Remove(c); c.Close(); }
         WidgetView ICards.Edit(PinCard c, Item i) { edited.Add(c.Pin); return Editor(c, i); }
 
+        // Over any program but our own settings and gallery, unless you only want it in fullscreen.
+        static readonly string self = System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath);
+        bool Over(GameWindow g) { return g.Fullscreen || !cfg.OnlyFullscreen && g.Name != self; }
+
         void Watch()
         {
             RunClocks();
@@ -102,13 +106,12 @@ namespace GameChat
             if (!open)
             {
                 Wear(front.Name);
-                // Pins stay up only over a game, not on the desktop.
-                ShowCards(front.Fullscreen ? front : null);
+                ShowCards(Over(front) ? front : null);
                 if (view.ShownLines == 0 && window.IsVisible) { window.Hide(); shownFor = null; }
             }
-            SetKeys(open ? game : front); Played(open ? game : front); if (cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); Measure(); if ((open ? game : front).Fullscreen) Sitting();
-            // The key is only claimed while a fullscreen window is in front, so it types normally elsewhere.
-            bool want = open || !cfg.OnlyFullscreen || front.Fullscreen;
+            SetKeys(open ? game : front); Played(open ? game : front); if (cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); Measure(); if (Over(open ? game : front)) Sitting();
+            // Where the chat isn't wanted, its key types normally.
+            bool want = open || Over(front);
             if (!want && claimed != null) { platform.ReleaseKey(); claimed = null; }
             else if (want && claimed == null && !keyFailed)
             {
@@ -389,7 +392,7 @@ namespace GameChat
 
         // A game's window title is its proper name; other programs may show private things there.
         string NameHere { get { return Regex.Replace(game.Fullscreen && !string.IsNullOrWhiteSpace(game.Title) && game.Title.Length <= 60 ? game.Title : game.Name, @"[\p{Cc}\p{Cf}]", "").Trim(); } }
-        Section Here() { return store.For(game.Fullscreen || store.Sections.Any(s => string.Equals(s.Game, game.Name, StringComparison.OrdinalIgnoreCase)) ? game.Name : "", NameHere); }
+        Section Here() { return store.For(Over(game) || store.Sections.Any(s => string.Equals(s.Game, game.Name, StringComparison.OrdinalIgnoreCase)) ? game.Name : "", NameHere); }
 
         bool Keep(string text, Picture p, string from, string tab, bool tell)
         {
@@ -591,7 +594,7 @@ namespace GameChat
         // Only while playing: with the chat open, those keys type.
         void SetKeys(GameWindow front)
         {
-            var want = paused || open || cfg.OnlyFullscreen && !front.Fullscreen ? new string[0] : pins.For(front.Name).SelectMany(p => new[] { p.Up, p.Down }).Where(k => k != null && Hotkey.Base(k) != cfg.Key).Distinct().ToArray();
+            var want = paused || open || !Over(front) ? new string[0] : pins.For(front.Name).SelectMany(p => new[] { p.Up, p.Down }).Where(k => k != null && Hotkey.Base(k) != cfg.Key).Distinct().ToArray();
             var id = string.Join(" ", want); if (id == keysNow) return; keysNow = id;
             foreach (var k in platform.ClaimKeys(want)) if (warned.Add("key " + k)) AddLine(new Message { Text = Hotkey.Label(k) + " is already used by another program, so it can't work your widget. Pick another key for it." });
         }
@@ -657,7 +660,7 @@ namespace GameChat
         }
 
         // One that is hidden while playing still shows for a moment when its key is used.
-        void Flash(Pin p) { if (open || paused || p == null) return; flashed = p; flash = DateTime.UtcNow.AddSeconds(2); var f = platform.Front(); if (f.Fullscreen) ShowCards(f); }
+        void Flash(Pin p) { if (open || paused || p == null) return; flashed = p; flash = DateTime.UtcNow.AddSeconds(2); var f = platform.Front(); if (Over(f)) ShowCards(f); }
         Pin Of(string kind) { return pins.All.FirstOrDefault(p => p.Kind == kind); }
 
         // A plan only shows while playing shortly before it starts.
@@ -757,7 +760,7 @@ namespace GameChat
 
         // How long you have been playing. Fifteen minutes away starts over.
         readonly Dictionary<string, DateTime[]> played = new Dictionary<string, DateTime[]>();
-        void Played(GameWindow g) { if (!g.Fullscreen || string.IsNullOrEmpty(g.Name)) return; var now = DateTime.UtcNow; DateTime[] t; if (!played.TryGetValue(g.Name, out t) || now - t[1] > TimeSpan.FromMinutes(15)) played[g.Name] = t = new[] { now, now }; t[1] = now; }
+        void Played(GameWindow g) { if (!Over(g) || string.IsNullOrEmpty(g.Name)) return; var now = DateTime.UtcNow; DateTime[] t; if (!played.TryGetValue(g.Name, out t) || now - t[1] > TimeSpan.FromMinutes(15)) played[g.Name] = t = new[] { now, now }; t[1] = now; }
         DateTime? SinceWhen(string name) { DateTime[] t; return played.TryGetValue(name, out t) ? t[0] : (DateTime?)null; }
 
         // The first Ctrl+P picks the newest message, the second one pins it.
