@@ -40,11 +40,16 @@ namespace GameChat
             p.Message.Text = text.Trim();
         }
 
-        // The other way round, for editing.
-        public static string Describe(Pin p)
+        // From separate fields. Says what is wrong, or null when it's done.
+        public static string Fill(Pin p, string name, string now, string goal, string time)
         {
-            var end = p.Kind == "counter" ? p.Count.ToString(CultureInfo.InvariantCulture) : p.Kind == "goal" ? p.Count.ToString(CultureInfo.InvariantCulture) + "/" + p.Goal.ToString(CultureInfo.InvariantCulture) : p.Kind == "countdown" ? Clock(p.Length) : "";
-            return (p.Message.Text + " " + end).Trim();
+            int n = 0, g = 0; var t = new Pin { Kind = "countdown", Message = new Message() }; Func<string, bool> whole = s => Regex.IsMatch((s ?? "").Trim(), @"^\d{1,12}$");
+            if (p.Kind == "counter" || p.Kind == "goal") { if (!whole(now)) return "The count has to be a whole number."; n = Number(now.Trim()); }
+            if (p.Kind == "goal") { if (!whole(goal) || (g = Number(goal.Trim())) < 1) return "The goal has to be a whole number above 0."; }
+            if (p.Kind == "countdown") { Set(t, time); if (t.Length <= 0 || t.Message.Text != "") return "Write the time as 5:00, 90s or 1h30m."; }
+            p.Message.Text = Clean(name); if (p.Kind == "counter" || p.Kind == "goal") p.Count = n; if (p.Kind == "goal") p.Goal = g;
+            if (p.Kind == "countdown" && p.Length != t.Length) { p.Length = t.Length; Reset(p); }   // a new name leaves it running
+            return null;
         }
 
         public static void Bump(Pin p, int by) { p.Count = (int)Math.Max(0, Math.Min((long)Most, (long)p.Count + by)); }

@@ -19,7 +19,7 @@
       <DockPanel Margin="0,14,0,18">
         <Button x:Name="Place" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Content="Place chat on your screen"/>
         <Button x:Name="OpenGallery" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="8,0,0,0" Content="Open gallery"/>
-        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="In a game, Ctrl and the chat key snips the screen, and Shift and the chat key opens your gallery. Add in the chat puts counters, timers and notes on screen. To place chat over a running game, open it there and press F2."/>
+        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="In a game, Ctrl and the chat key snips the screen, and Shift and the chat key opens your gallery. Add widget, or / in the chat, puts counters, timers and notes on your own screen. To place chat over a running game, open it there and press F2."/>
       </DockPanel>
       <Border Classes="group"><StackPanel>
       <TextBlock Classes="title" Text="Look"/>

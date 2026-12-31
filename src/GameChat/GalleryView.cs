@@ -23,9 +23,9 @@ namespace GameChat
     // One line of text with its own caret and selection, because over a game nothing has real focus.
     public class TypeLine : Control
     {
-        public string Text = "", Hint = "", Font = "Segoe UI"; public int Caret, Anchor; public bool Live; public double Size = 16; public IBrush Ink, Faint, Mark, Select; double shift;
+        public string Text = "", Hint = "", Font = "Segoe UI"; public int Caret, Anchor; public bool Live; public double Size = 16; public FontWeight Weight = FontWeight.Normal; public IBrush Ink, Faint, Mark, Select; double shift;
 
-        TextLayout Lay(string s, IBrush b) { return new TextLayout(s, new Typeface(Font), Size, b); }
+        TextLayout Lay(string s, IBrush b) { return new TextLayout(s, new Typeface(Font, FontStyle.Normal, Weight), Size, b); }
         protected override Size MeasureOverride(Size room) { return new Size(double.IsInfinity(room.Width) ? 200 : room.Width, Math.Ceiling(Size * 1.45)); }
 
         public override void Render(DrawingContext c)

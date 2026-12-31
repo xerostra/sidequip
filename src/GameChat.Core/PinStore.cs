@@ -12,6 +12,7 @@ namespace GameChat
         public string Game = "", File;
         public Message Message;
         public string Kind;   // null for a message, otherwise one of Widget.Kinds
+        public string Up, Down;   // keys that work it while playing: count up and down, or start and pause
         public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>();
         public double X = 1, Y = 0, Scale = 1;   // place as a part of the free screen, like Spot
     }
@@ -37,7 +38,7 @@ namespace GameChat
                 var kind = Str(p, "kind"); if (kind != null)
                 {
                     if (!Widget.Kinds.Contains(kind)) continue;   // from a newer version
-                    pin.Kind = kind; pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
+                    pin.Kind = kind; pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
                     DateTime t; if (DateTime.TryParse(Str(p, "started"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out t)) pin.Started = t.ToUniversalTime();
                     object items; p.TryGetValue("items", out items); foreach (var i in (items as object[] ?? new object[0]).OfType<Json>().Take(50)) { object done; i.TryGetValue("done", out done); pin.Items.Add(new Item { Text = Str(i, "text") ?? "", Done = done is bool && (bool)done }); }
                 }
@@ -46,6 +47,7 @@ namespace GameChat
         }
 
         static string Str(Json j, string k) { object v; return j.TryGetValue(k, out v) ? v as string : null; }
+        static string Key(Json j, string k) { var s = Str(j, k); s = s == null ? null : Hotkey.Read(s); return s == "" ? null : s; }
         static double Num(Json j, string k) { object v; return !j.TryGetValue(k, out v) ? 0 : v is int ? (int)v : v is double ? (double)v : 0; }
         static int Whole(Json j, string k, int least) { return (int)Math.Max(least, Math.Min(Widget.Most, Num(j, k))); }
         static double Part(Json j, string k) { return Math.Max(0, Math.Min(1, Num(j, k))); }
@@ -54,6 +56,8 @@ namespace GameChat
         public Pin[] For(string game) { lock (gate) return all.Where(p => string.Equals(p.Game, game, StringComparison.OrdinalIgnoreCase)).ToArray(); }
         public Pin[] All { get { lock (gate) return all.ToArray(); } }
         public void Add(Pin p) { lock (gate) all.Add(p); Save(); }
+        // A key does one thing per game: the widget that got it last keeps it.
+        public void Settle(Pin p) { foreach (var o in For(p.Game)) if (o != p) { if (o.Up != null && (o.Up == p.Up || o.Up == p.Down)) o.Up = null; if (o.Down != null && (o.Down == p.Up || o.Down == p.Down)) o.Down = null; } }
         // The one used last goes last.
         public void Touch(Pin p) { lock (gate) if (all.Remove(p)) all.Add(p); Save(); }
         public void Remove(Pin p) { lock (gate) all.Remove(p); Save(); if (p.File != null) try { File.Delete(Path.Combine(folder, p.File)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
@@ -74,7 +78,7 @@ namespace GameChat
                 Directory.CreateDirectory(folder);
                 var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File } }; if (p.Kind != null)
                     {
-                        j["kind"] = p.Kind; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+                        j["kind"] = p.Kind; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                         j["items"] = p.Items.Select(i => new Json { { "text", i.Text }, { "done", i.Done } }).ToArray();
                     }
                     var c = p.Message.Picture; if (c != null) { j["url"] = c.Url; j["picture"] = c.Name; j["w"] = c.W; j["h"] = c.H; } return j; }).ToArray();

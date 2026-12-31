@@ -28,12 +28,13 @@ namespace GameChat.Windows
         public event Action<EditKey, bool, bool> Edited;
         public event Action<bool> Finishing;
         public event Action Finished;
+        public event Action<int, bool, bool, bool> Asked;   // key, ctrl, alt, shift
 
         readonly HookProc proc;
         readonly Action<Action> post; readonly Timer drainLimit;
         IntPtr hook, layout, front;
         int chatKey, ending;
-        bool draining, caps; public volatile bool Hold;   // Enter and Esc are ordinary keys, for things on top of the chat
+        bool draining, caps; public volatile bool Hold, Asking;   // Enter and Esc are ordinary keys, for things on top of the chat
         readonly HashSet<int> held = new HashSet<int>();        // down before chat opened: the game must see their release
         readonly HashSet<int> swallowed = new HashSet<int>();   // pressed in chat: the game must see neither press nor release
         readonly HashSet<int> mods = new HashSet<int>();
@@ -49,7 +50,7 @@ namespace GameChat.Windows
         {
             drainLimit.Change(Timeout.Infinite, Timeout.Infinite);
             this.chatKey = chatKey; this.layout = layout; this.front = front;
-            draining = false; ending = 0; deadState = null; Hold = false;
+            draining = false; ending = 0; deadState = null; Hold = Asking = false;
             held.Clear(); mods.Clear();
             if (hook == IntPtr.Zero) { swallowed.Clear(); hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); }
             if (hook == IntPtr.Zero) return false;
@@ -116,6 +117,11 @@ namespace GameChat.Windows
             if (win || vk == LAlt || alt && (vk == Tab || vk == Esc) || vk == PrintScreen || vk >= 0xA6 && vk <= 0xB7) return false;
 
             bool again = !swallowed.Add(vk); if (again && (vk == Enter || vk == Esc || vk == chatKey)) return true;   // still held from its last use
+            if (Asking && ending == 0 && !IsMod(vk))
+            {
+                if (!again) { Asking = false; if (Asked != null) Asked(vk, mods.Contains(LCtrl) || mods.Contains(RCtrl), alt || mods.Contains(RAlt), mods.Contains(LShift) || mods.Contains(RShift)); }
+                return true;
+            }
             if (vk == chatKey && vk != 0x73 && alt && ending == 0) { if (Edited != null) Edited(EditKey.Quick, false, false); return true; }
             if (ending != 0 || IsMod(vk) || alt) return true;
             if (vk == Caps) { caps = !caps; return true; }

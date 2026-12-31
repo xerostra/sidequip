@@ -84,7 +84,8 @@ namespace GameChat
                 if (Widget.Timed(Pin)) { bool on = Widget.Running(Pin); keys.Children.Add(Key(on ? "Pause" : "Start", on ? "pause" : "play", "toggle")); keys.Children.Add(Key("Reset", null, "reset")); }
                 else { keys.Children.Add(Key(null, "minus", "minus")); keys.Children.Add(Key(null, "plus", "plus")); }
                 keys.Children.Add(Key("Edit", "edit", "edit")); body.Children.Add(keys);
-                if (quick) { var q = Words(Widget.Timed(Pin) ? "Alt and the chat key starts and pauses it" : "Alt and the chat key adds one", 12, true); q.Margin = new Thickness(1, 7, 0, 0); q.MaxWidth = 190; body.Children.Add(q); }
+                var tip = Widget.Timed(Pin) ? Pin.Up != null ? Hotkey.Label(Pin.Up) + " starts and pauses it" : quick ? "Alt and the chat key starts and pauses it" : "" : Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " adds one, " + Hotkey.Label(Pin.Down) + " takes one away" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " adds one" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " takes one away" : quick ? "Alt and the chat key adds one" : "";
+                if (tip != "") { var q = Words(tip, 12, true); q.Margin = new Thickness(1, 7, 0, 0); q.MaxWidth = 190; body.Children.Add(q); }
             }
             Tick(now); Fit();
         }

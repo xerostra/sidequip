@@ -18,6 +18,13 @@ namespace GameChat
         void ReleaseKey();
         string KeyLabel(string key);
 
+        // Keys that work widgets while playing. Returns the ones another program already has.
+        event Action<string> WidgetKey;
+        string[] ClaimKeys(string[] keys);
+        // The next key pressed while catching, for choosing one: null for Esc, "" when it can't be used.
+        event Action<string> KeyAsked;
+        void AskKey(bool on);
+
         // Typing while the game stays the active window.
         event Action<string> Typed;
         event Action<EditKey, bool, bool> Edited;   // key, shift, ctrl
@@ -28,6 +35,7 @@ namespace GameChat
         void HoldKeys(bool on);                     // Enter and Esc come through Edited instead of finishing
 
         // The mouse, while the real pointer stays put. Distances in pixels.
+        PixelPoint MouseAt(out bool showing);  // the real pointer, and whether the game shows it
         event Action<int, int> MouseMoved;
         event Action<int, bool> MouseButton;   // 0 left, 1 right; down
         event Action<int> MouseWheel;

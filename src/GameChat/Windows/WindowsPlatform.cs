@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -87,7 +88,7 @@ namespace GameChat.Windows
         // One thread owns the hotkey, the key catching and the shield, so a busy interface can't delay the game's keys.
         public WindowsPlatform()
         {
-            catcher = new KeyCatcher(Post); mouse = new MouseCatcher(Post);
+            catcher = new KeyCatcher(Post); catcher.Asked += (vk, ctrl, alt, shift) => { if (KeyAsked != null) KeyAsked(vk == 0x1B ? null : Hotkey.From(codes.FirstOrDefault(c => c.Value == vk).Key, ctrl, alt, shift)); }; mouse = new MouseCatcher(Post);
             shieldProc = OnShield;
             var ready = new ManualResetEventSlim();
             var t = new Thread(() =>
@@ -102,7 +103,7 @@ namespace GameChat.Windows
                 ready.Set();
                 while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
                 {
-                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : m.w.ToInt32() == 3 ? GalleryPressed : m.w.ToInt32() == 4 ? QuickPressed : KeyPressed; if (h != null) h(); }
+                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : m.w.ToInt32() == 3 ? GalleryPressed : m.w.ToInt32() == 4 ? QuickPressed : KeyPressed; string k; if (claims.TryGetValue(m.w.ToInt32(), out k)) { if (WidgetKey != null) WidgetKey(k); } else if (h != null) h(); }
                     else if (m.hwnd == IntPtr.Zero && m.message == 0x8000) { }
                     else DispatchMessage(ref m);
                     Action a; while (work.TryDequeue(out a)) a();
@@ -183,6 +184,42 @@ namespace GameChat.Windows
 
         public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => { bool ok = RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk); if (ok) { RegisterHotKey(IntPtr.Zero, 2, 0x4002 /* with Ctrl */, (uint)vk); RegisterHotKey(IntPtr.Zero, 3, 0x4004 /* with Shift */, (uint)vk); if (vk != 0x73) RegisterHotKey(IntPtr.Zero, 4, 0x4001 /* with Alt, but never Alt+F4 */, (uint)vk); } return ok; }); }
         public void ReleaseKey() { Ask(() => { UnregisterHotKey(IntPtr.Zero, 2); UnregisterHotKey(IntPtr.Zero, 3); UnregisterHotKey(IntPtr.Zero, 4); return UnregisterHotKey(IntPtr.Zero, 1); }); }
+
+        // ---- Keys for widgets
+
+        static readonly Dictionary<string, int> codes = Hotkey.Names.ToDictionary(n => n, CodeOf);
+        static int CodeOf(string n)
+        {
+            if (n.Length == 1) return n[0]; if (n.Length == 2 && n[0] == 'D') return n[1]; if (n[0] == 'F' && char.IsDigit(n[1])) return 0x6F + int.Parse(n.Substring(1)); if (n.StartsWith("NumPad")) return 0x60 + n[6] - '0';
+            switch (n)
+            {
+                case "Multiply": return 0x6A; case "Add": return 0x6B; case "Subtract": return 0x6D; case "Decimal": return 0x6E; case "Divide": return 0x6F; case "Insert": return 0x2D; case "Delete": return 0x2E; case "Home": return 0x24; case "End": return 0x23; case "PageUp": return 0x21; case "PageDown": return 0x22;
+                case "Pause": return 0x13; case "Scroll": return 0x91; case "Left": return 0x25; case "Up": return 0x26; case "Right": return 0x27; case "Down": return 0x28; case "OemPlus": return 0xBB; case "OemComma": return 0xBC; case "OemMinus": return 0xBD; default: return 0xBE;
+            }
+        }
+
+        readonly Dictionary<int, string> claims = new Dictionary<int, string>();   // platform thread only
+        public event Action<string> WidgetKey, KeyAsked;
+        public void AskKey(bool on) { catcher.Asking = on; }
+        public string[] ClaimKeys(string[] want)
+        {
+            return Ask(() =>
+            {
+                foreach (var i in claims.Keys) UnregisterHotKey(IntPtr.Zero, i); claims.Clear(); int id = 100; var missed = new List<string>();
+                foreach (var k in want)
+                {
+                    int vk; uint mods = 0x4000u | (Hotkey.Has(k, "Alt") ? 1u : 0) | (Hotkey.Has(k, "Ctrl") ? 2u : 0) | (Hotkey.Has(k, "Shift") ? 4u : 0);
+                    if (codes.TryGetValue(Hotkey.Base(k), out vk) && RegisterHotKey(IntPtr.Zero, id, mods, (uint)vk)) claims[id++] = k; else missed.Add(k);
+                }
+                // Sprinting or crouching holds Shift or Ctrl; a key by itself should still count then.
+                foreach (var k in want.Where(k => !k.Contains('+') && !missed.Contains(k))) foreach (uint with in new uint[] { 2, 4, 6 }) if (RegisterHotKey(IntPtr.Zero, id, 0x4000u | with, (uint)codes[k])) claims[id++] = k;
+                return missed.ToArray();
+            });
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int size, flags; public IntPtr cursor; public int x, y; }
+        [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO c);
+        public PixelPoint MouseAt(out bool showing) { var c = new CURSORINFO { size = Marshal.SizeOf<CURSORINFO>() }; GetCursorInfo(ref c); showing = c.flags == 1 && c.cursor != IntPtr.Zero; return new PixelPoint(c.x, c.y); }
 
         public string KeyLabel(string key)
         {
