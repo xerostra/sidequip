@@ -34,8 +34,15 @@ namespace GameChat.Linux
             var s = new X.SetAttributes { OverrideRedirect = 1 }; shield = X.XCreateWindow(d, root, 0, 0, 1, 1, 0, 0, 2 /* only takes clicks, shows nothing */, IntPtr.Zero, 1 << 9, ref s);
             blank = X.XCreatePixmapCursor(d, X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), new short[8], new short[8], 0, 0);
             keys = new Keys(d); typing = new KeyTaker(this, Post); typing.Asked += (vk, ctrl, alt, shift) => { if (KeyAsked != null) KeyAsked(vk == 0x1B ? null : Hotkey.From(Keys.Names.FirstOrDefault(n => n.Value == vk).Key, ctrl, alt, shift)); }; mouse = new MouseTaker(this);
-            int n; var all = X.XIQueryDevice(d, 0, out n); for (int i = 0; i < n; i++) if ((Marshal.PtrToStringUTF8(all[i].Name) ?? "").StartsWith("xwayland-")) wayland = true; X.XIFreeDeviceInfo(all);
+            wayland = OnWayland();
             X.XkbSetDetectableAutoRepeat(d, 1, out ev); X.pipe(wake); Watch(root, 1 /* every keyboard and mouse */, 13, 16); X.XSync(d, 0);
+        }
+
+        // X says so itself. Older ones don't, and only their keyboard and mouse tell, which come a little after X has started.
+        bool OnWayland()
+        {
+            int a, b, c, n; if (X.XQueryExtension(d, "XWAYLAND", out a, out b, out c) != 0) return true; bool found = false;
+            var all = X.XIQueryDevice(d, 0, out n); for (int i = 0; i < n; i++) if ((Marshal.PtrToStringUTF8(all[i].Name) ?? "").StartsWith("xwayland-")) found = true; X.XIFreeDeviceInfo(all); return found;
         }
 
         // A Wayland desktop asks "allow remote interaction?" when a program makes up keys or clicks, and that question takes the focus from the game. There the game's window is told by itself.
@@ -177,7 +184,7 @@ namespace GameChat.Linux
             public KeyTaker(X11Platform on, Action<Action> post) : base(post) { this.on = on; devices = new KeyDevices(on); }
 
             public bool Busy { get { return devices.Held && !draining; } }
-            public bool Open(int vk, IntPtr front) { again = 0; if (writing != IntPtr.Zero) X.XFree(X.Xutf8ResetIC(writing)); X.XkbGetState(on.d, 0x100, state); group = state[0]; return Start(vk, front); }
+            public bool Open(int vk, IntPtr front) { again = 0; if (!on.wayland) on.wayland = on.OnWayland(); if (writing != IntPtr.Zero) X.XFree(X.Xutf8ResetIC(writing)); X.XkbGetState(on.d, 0x100, state); group = state[0]; return Start(vk, front); }
             protected override bool Taken { get { return devices.Held; } }
             protected override bool Take() { X.XUngrabKeyboard(on.d, 0); X.XSync(on.d, 0); given.Clear(); return devices.Take(); }
             protected override void Release() { again = 0; foreach (var c in given.ToArray()) devices.Press(c, false); given.Clear(); devices.Release(); }
