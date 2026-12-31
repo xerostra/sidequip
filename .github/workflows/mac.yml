@@ -18,6 +18,10 @@ jobs:
       - name: What the Mac tells us
         if: always()
         run: dotnet run --project tests/GameChat.App.Tests -- mac
+      - name: Videos and sounds
+        if: always()
+        timeout-minutes: 3
+        run: dotnet run --project tests/GameChat.App.Tests -- play tests/media
       - name: Over a pretend game
         if: always()
         timeout-minutes: 4

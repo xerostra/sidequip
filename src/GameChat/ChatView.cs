@@ -169,7 +169,7 @@ namespace GameChat
             t.Inlines.Add(new Run(p == null || show && !p.Video ? m.Text : (kind + " " + m.Text).Trim()));
             if (show)
             {
-                l.Image = new Image { Stretch = Stretch.Uniform }; l.Wait = new TextBlock { Text = "Loading picture", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                l.Image = new Smooth { Stretch = Stretch.Uniform }; l.Wait = new TextBlock { Text = "Loading picture", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 l.Frame = new Border { HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = new Panel { Children = { l.Wait, l.Image } } };
                 l.Plate.Child = null; l.Plate.Child = new StackPanel { Children = { t, l.Frame } };
             }
@@ -405,7 +405,7 @@ namespace GameChat
         public void Attach(Bitmap picture, string note, IList<string> tabs = null, string current = "")
         {
             attached.Children.Clear(); attached.IsVisible = picture != null; if (picture == null) return;
-            var top = new DockPanel(); var image = new Image { Source = picture, MaxHeight = size * 4, MaxWidth = Width * .4, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; var frame = new Border { Child = image, CornerRadius = Style.Round(theme, 8), ClipToBounds = true, Margin = new Thickness(0, 0, size * .5, 0) }; DockPanel.SetDock(frame, Dock.Left); top.Children.Add(frame);
+            var top = new DockPanel(); var image = new Smooth { Source = picture, MaxHeight = size * 4, MaxWidth = Width * .4, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }; var frame = new Border { Child = image, CornerRadius = Style.Round(theme, 8), ClipToBounds = true, Margin = new Thickness(0, 0, size * .5, 0) }; DockPanel.SetDock(frame, Dock.Left); top.Children.Add(frame);
             top.Children.Add(new TextBlock { Text = note, TextWrapping = TextWrapping.Wrap, FontSize = size * .8, Foreground = Paint(theme.Notice), VerticalAlignment = VerticalAlignment.Center }); attached.Children.Add(top);
             Action<string> save = t => { if (SaveAttachedAsked != null) SaveAttachedAsked(t); }; var row = new WrapPanel(); tabs = tabs ?? new string[0];
             row.Children.Add(Button(current == "" ? "Save" : "Save in " + current, "save", () => save(current))); foreach (var t0 in tabs.Where(t => t != current).Take(6)) { var t = t0; row.Children.Add(Button("In " + t, null, () => save(t))); }

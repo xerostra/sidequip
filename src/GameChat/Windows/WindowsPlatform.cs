@@ -238,6 +238,7 @@ namespace GameChat.Windows
         public bool Media(string what, string player) { if (player != null) return Playing.Tell(player, what); byte k = (byte)(what == "next" ? 0xB0 : what == "previous" ? 0xB1 : 0xB3); keybd_event(k, 0, 1, IntPtr.Zero); keybd_event(k, 0, 3, IntPtr.Zero); return true; }
         public Song[] Songs() { return Playing.All(); }
         public Load Load(IntPtr window) { return Meter.Read(window); }
+        public Player Play(string file, bool video) { return new WinPlayer().Start(file, video); }
         public void Chime() { MessageBeep(0x40); }
         public void HoldKeys(bool on) { catcher.Hold = on; }
 

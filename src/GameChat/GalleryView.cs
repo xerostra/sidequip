@@ -207,7 +207,7 @@ namespace GameChat
             if (e.File != null)
             {
                 // Fills the card, unless that would cut away too much of a tall or very wide snip.
-                bool fill = soft && e.W >= w * .8 && e.H >= 1 && e.W / e.H > 1.1 && e.W / e.H < 2.6; var i = new Image { Stretch = fill ? Stretch.UniformToFill : Stretch.Uniform, StretchDirection = fill ? StretchDirection.Both : StretchDirection.DownOnly }; top.Child = i; Fill(i, top, e); var name = Words(e.Text == "" ? "No description" : e.Text, .95, e.Text == ""); if (soft && e.Text != "") name.FontWeight = FontWeight.SemiBold; under.Children.Add(name);
+                bool fill = soft && e.W >= w * .8 && e.H >= 1 && e.W / e.H > 1.1 && e.W / e.H < 2.6; var i = new Smooth { Stretch = fill ? Stretch.UniformToFill : Stretch.Uniform, StretchDirection = fill ? StretchDirection.Both : StretchDirection.DownOnly }; top.Child = i; Fill(i, top, e); var name = Words(e.Text == "" ? "No description" : e.Text, .95, e.Text == ""); if (soft && e.Text != "") name.FontWeight = FontWeight.SemiBold; under.Children.Add(name);
             }
             else
             {
@@ -244,7 +244,7 @@ namespace GameChat
             var step = new WrapPanel { Margin = new Thickness(0, size * .7, 0, 0) }; step.Children.Add(Chip("Back", false, () => { open = null; Build(); })); step.Children.Add(Chip("Newer", false, () => Step(-1))); step.Children.Add(Chip("Older", false, () => Step(1))); info.Children.Add(step);
             var show = new Border { ClipToBounds = true, CornerRadius = soft ? new CornerRadius(theme.Corner + 3) : default(CornerRadius), Background = Ink(theme.Field) ?? Brushes.Transparent, Tag = new Act { Carry = e, Label = e.Text == "" ? "Picture" : e.Text, Edge = Brushes.Transparent } };
             if (e.File == null) { var t = Words(e.Text, 1.4); t.TextWrapping = TextWrapping.Wrap; t.VerticalAlignment = VerticalAlignment.Top; t.Margin = new Thickness(size * 1.3); show.Child = t; Paper(show, t, e); }
-            else { var i = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(4) }; show.Child = i; Sharp(i, show, e); }
+            else { var i = new Smooth { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(4) }; show.Child = i; Sharp(i, show, e); }
             var d = new DockPanel(); DockPanel.SetDock(info, Dock.Right); d.Children.Add(info); d.Children.Add(show); return d;
         }
 

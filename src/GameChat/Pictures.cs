@@ -99,6 +99,9 @@ namespace GameChat
         }
     }
 
+    // Shrinks pictures by blending, not by leaving out dots.
+    public class Smooth : Avalonia.Controls.Image { public Smooth() { Avalonia.Media.RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.MediumQuality); } }
+
     public static class Pictures
     {
         // The formats people really send. Anything else never reaches the decoders.

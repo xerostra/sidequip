@@ -49,7 +49,7 @@ namespace GameChat
             {
                 if (m.Name != null) text.Inlines.Add(new Run(m.Name + theme.Separator) { Foreground = ChatView.Paint(theme.Accent), FontWeight = FontWeight.Bold });
                 text.Inlines.Add(new Run(m.Text)); text.IsVisible = m.Text != "" || m.Picture == null; body.Children.Add(text);
-                if (m.Picture != null) { image = new Image { Stretch = Stretch.Uniform }; body.Children.Add(soft ? new Border { Child = image, CornerRadius = new CornerRadius(theme.Corner - 4), ClipToBounds = true } : (Control)image); Load(loader); }
+                if (m.Picture != null) { image = new Smooth { Stretch = Stretch.Uniform }; body.Children.Add(soft ? new Border { Child = image, CornerRadius = new CornerRadius(theme.Corner - 4), ClipToBounds = true } : (Control)image); Load(loader); }
                 root.Child = body; close.Margin = new Thickness(0, 5, 5, 0); show.Margin = new Thickness(0, 5, 33, 0); veil = Key("100%", "fade", null); veil.Tag = null; veil.Height = 26; veil.Background = ChatView.Paint(theme.Panel ?? theme.Plate ?? "#281C27"); veil.HorizontalAlignment = HorizontalAlignment.Left; veil.VerticalAlignment = VerticalAlignment.Bottom; veil.Margin = new Thickness(5); veil.IsVisible = false;
                 whole = new Panel { Children = { root, show, close, veil } }; Content = whole; FadeTo(pin.Fade); Fit(); return;
             }
@@ -324,7 +324,7 @@ namespace GameChat
     {
         public Viewer(Picture p, PixelRect screen, double scale, Task<Bitmap> small, Func<Task<Bitmap>> full) : base("Sidequip picture")
         {
-            Scale = scale; var image = new Image { Stretch = Stretch.Uniform }; var root = new Border { Child = image, Background = Brushes.Black, Padding = new Thickness(2) }; Content = root;
+            Scale = scale; var image = new Smooth { Stretch = Stretch.Uniform }; var root = new Border { Child = image, Background = Brushes.Black, Padding = new Thickness(2) }; Content = root;
             Action<Bitmap> show = b =>
             {
                 image.Source = b; double w = p.W >= 1 && p.H >= 1 ? p.W : b.Size.Width, h = w * b.Size.Height / b.Size.Width, by = Math.Min(2 / scale, Math.Min(.75 * screen.Width / scale / w, .75 * screen.Height / scale / h));

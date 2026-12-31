@@ -72,6 +72,7 @@ namespace GameChat
         bool Media(string what, string player);                // blocking; playpause, next or previous. False when that player doesn't
         Song[] Songs();                                        // blocking; one for each open player
         Load Load(IntPtr window);                              // blocking; frames are those of this window
+        Player Play(string file, bool video);                  // starts by itself
         void Chime();
         void Recycle(string file);                             // to the recycle bin
         Shot Capture(PixelRect area, IntPtr[] without);        // blocking; leaves our own windows out

@@ -300,6 +300,7 @@ namespace GameChat.Mac
         public bool Media(string what, string player) { return Desk.Media(what, player); }
         public Song[] Songs() { return Desk.Songs(); }
         public Load Load(IntPtr window) { return Desk.Load(); }
+        public Player Play(string file, bool video) { return new MacPlayer().Start(file, video); }
         public void Chime() { ThreadPool.QueueUserWorkItem(_ => Desk.Chime()); }
         public void Recycle(string file) { Desk.Recycle(file); }
         public string ReadText(Shot s) { return Desk.ReadText(s); }

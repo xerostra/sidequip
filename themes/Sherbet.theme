@@ -12,6 +12,8 @@ notice=#D9C3CF
 own=#FF9DAC
 // Colors for other people. Each person keeps the same one.
 people=#8ED6FF, #FFC38F, #9FE8B6, #D5B8FF, #FFE38A, #86E3DA
+// The 16 colors to pick from for notes
+colors=#FF8FA0, #FFB08A, #FFC38F, #FFE38A, #D9EE92, #9FE8B6, #86E3DA, #8ED6FF, #A3B8FF, #D5B8FF, #F5B5EA, #FFF4EE, #D9C3CF, #7A5470, #45304A, #281C27
 
 // The plate behind each message while you play, and its outline
 plate=#DB281C27

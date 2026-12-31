@@ -13,6 +13,7 @@ namespace GameChat
         public string Font = "Segoe UI";
         public string Text = "#F4F7F5", Notice = "#C4D0D6", Own = "#FFC857", Plate = "#BF101B23", Edge, Panel = "#D9172430", PanelEdge, Field = "#F20D161D", Accent = "#FFC857";
         public string[] People = { "#7FD1FF", "#FF9E8A", "#9BE28F", "#D6B0FF", "#FFB3D9", "#6FE3D2" };
+        public string[] Colors;   // the 16 to pick from for notes; null = made from the other colors
         public double Corner = 3;
         public bool Shadow, BoldNames = true, BoldText, Faces;
 
@@ -20,8 +21,16 @@ namespace GameChat
         public const string Start = "Sherbet";
         public static Theme Default()
         {
-            return new Theme { Name = Start, Font = "Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans", Text = "#FFF4EE", Notice = "#D9C3CF", Own = "#FF9DAC", People = new[] { "#8ED6FF", "#FFC38F", "#9FE8B6", "#D5B8FF", "#FFE38A", "#86E3DA" },
+            return new Theme { Name = Start, Font = "Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans", Text = "#FFF4EE", Notice = "#D9C3CF", Own = "#FF9DAC", People = new[] { "#8ED6FF", "#FFC38F", "#9FE8B6", "#D5B8FF", "#FFE38A", "#86E3DA" }, Colors = "#FF8FA0 #FFB08A #FFC38F #FFE38A #D9EE92 #9FE8B6 #86E3DA #8ED6FF #A3B8FF #D5B8FF #F5B5EA #FFF4EE #D9C3CF #7A5470 #45304A #281C27".Split(' '),
                 Plate = "#DB281C27", Panel = "#F0281C27", Field = "#FF1B121A", Accent = "#FF8FA0", Corner = 13, Separator = "  ", Motion = "slide", Faces = true };
+        }
+
+        // What the theme gives, filled up with the colors it has anyway, their darker sisters, and then plain ones.
+        public string[] Sixteen()
+        {
+            Func<string, string> solid = c => "#" + c.Substring(c.Length - 6).ToUpperInvariant(); Func<string, string> dark = c => "#" + string.Concat(Enumerable.Range(0, 3).Select(i => (System.Convert.ToInt32(c.Substring(c.Length - 6 + i * 2, 2), 16) * 55 / 100).ToString("X2")));
+            var own = new[] { Accent, Own }.Concat(People).ToArray(); return (Colors ?? new string[0]).Concat(own).Concat(new[] { Text, Notice, Panel ?? Plate }).Where(c => c != null).Select(solid).Concat(own.Select(dark))
+                .Concat("#FFFFFF #F2706B #FFB45C #FFE38A #9BE28F #6FE3D2 #7FD1FF #9AA8FF #D6B0FF #FFB3D9 #C4C4C4 #8A8A8A #5A5A5A #3A3A3A #1E1E1E #000000".Split(' ')).Distinct().Take(16).ToArray();
         }
 
         static string ParseColor(string v, string key)
@@ -59,6 +68,7 @@ namespace GameChat
                     case "panel": t.Panel = ParseColor(v, k); break;
                     case "paneledge": t.PanelEdge = ParseColor(v, k); break;
                     case "people": var p = v.Split(',').Select(c => ParseColor(c.Trim(), k)).Where(c => c != null).Take(24).ToArray(); if (p.Length > 0) t.People = p; break;
+                    case "colors": t.Colors = v.Split(',').Select(c => ParseColor(c.Trim(), k)).Where(c => c != null).Take(16).ToArray(); if (t.Colors.Length == 0) t.Colors = null; break;
                     case "corner": double d; if (!double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) || !(d >= 0 && d <= 30)) throw new Exception("corner must be from 0 to 30"); t.Corner = d; break;
                     case "separator": v = v.Trim('"'); t.Separator = v.Length > 5 ? v.Substring(0, 5) : v; break;
                     case "motion": v = v.ToLowerInvariant(); if (v != "none" && v != "fade" && v != "slide") throw new Exception("motion must be none, fade or slide"); t.Motion = v; break;
