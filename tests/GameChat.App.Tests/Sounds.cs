@@ -4,19 +4,34 @@ using System; using System.Collections.Generic; using System.Diagnostics; using 
 // The real platform with a made-up mixer.
 public class Quiet : DispatchProxy
 {
-  IPlatform real; public readonly List<string> Set = new List<string>(); public Sound[] All; public bool Full;   // as if a fullscreen game were in front
+  IPlatform real; public readonly List<string> Set = new List<string>(); public Sound[] All; public bool? Muted = false; public readonly List<string> Pressed = new List<string>(); public bool Full;   // as if a fullscreen game were in front
   public static IPlatform Over(IPlatform real, out Quiet q) { var p = Create<IPlatform, Quiet>(); q = (Quiet)(object)p; q.real = real; return p; }
   protected override object Invoke(MethodInfo m, object[] a)
   {
     if (m.Name == "Sounds") lock (Set) return All.Select(s => new Sound { Id = s.Id, Name = s.Name, Level = s.Level, Muted = s.Muted, Game = s.Game, Playing = true }).ToArray();
     if (m.Name == "SetSound") { lock (Set) { var s = All.First(x => x.Id == (string)a[0]); s.Level = (double)a[1]; s.Muted = (bool)a[2]; Set.Add(s.Id); } return null; }
+    if (m.Name == "Mic") return Muted; if (m.Name == "SetMic") { Muted = (bool)a[0]; return null; } if (m.Name == "Media") { lock (Pressed) Pressed.Add((string)a[0]); return null; } if (m.Name == "Load") return new Load { Frames = 60, Graphics = .5, Processor = .25, Memory = 8, MemoryAll = 16 }; if (m.Name == "Chime") return null;
     var r = m.Invoke(real, a); if (Full && r is GameWindow g) g.Fullscreen = true; return r;
   }
 }
 
-static class RealMixer {
+static unsafe class RealMixer {
+  [DllImport("d3d11.dll")] static extern int D3D11CreateDeviceAndSwapChain(IntPtr adapter, int driver, IntPtr sw, int flags, IntPtr levels, int n, int sdk, byte* how, out IntPtr chain, out IntPtr device, IntPtr level, IntPtr context);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string cls, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p); [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+  // Draws into a window that is never shown, and compares the count with what Windows reports.
+  static void Drawn() {
+    var h = CreateWindowExW(0, "STATIC", "", 0, 0, 0, 64, 64, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); var d = stackalloc byte[72]; new Span<byte>(d, 72).Clear(); int* i = (int*)d; i[0] = i[1] = 64; i[4] = 28; i[7] = 1; i[9] = 0x20; i[10] = 1; *(IntPtr*)(d + 48) = h; i[14] = 1;
+    IntPtr chain, device; int e = D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 5 /* drawn by the processor */, IntPtr.Zero, 0, IntPtr.Zero, 0, 7, d, out chain, out device, IntPtr.Zero, IntPtr.Zero); if (e != 0) { DestroyWindow(h); Console.WriteLine("SKIPPED  no DirectX: " + e.ToString("X")); return; }
+    var present = (delegate* unmanaged[Stdcall]<IntPtr, int, int, int>)(*(void***)chain)[8]; var me = (uint)Environment.ProcessId; Frames.Of(me); double? got = null; int n = 0; var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < 4000) { present(chain, 0, 0); n++; Thread.Sleep(12); if (n % 20 == 0) got = Frames.Of(me) ?? got; }
+    double real = n / w.Elapsed.TotalSeconds; Marshal.Release(chain); Marshal.Release(device); DestroyWindow(h); T.Check("frames per second match what was drawn", got != null && Math.Abs(got.Value - real) < real * .15, got + " instead of " + real); Console.WriteLine("note: " + Math.Round(real) + " drawn, " + (got == null ? "none" : Math.Round(got.Value).ToString()) + " counted"); T.Check("another program's frames aren't mixed in", Frames.Of(4) == null);
+  }
+
   [DllImport("winmm.dll")] static extern bool PlaySound(IntPtr wav, IntPtr m, int flags);
   public static void Run() {
+    var g = Stopwatch.StartNew(); Meter.Read(IntPtr.Zero); long first = g.ElapsedMilliseconds; Thread.Sleep(1100); var cost = Process.GetCurrentProcess().TotalProcessorTime; g.Restart(); var load = Meter.Read(IntPtr.Zero); long next = g.ElapsedMilliseconds; cost = Process.GetCurrentProcess().TotalProcessorTime - cost;
+    T.Check("processor, graphics and memory are measured", load.Processor >= 0 && load.Processor <= 1 && load.Memory > 0 && load.Memory < load.MemoryAll && (load.Graphics == null || load.Graphics >= 0 && load.Graphics <= 1), load.Processor + " " + load.Graphics + " " + load.Memory); Console.WriteLine("note: graphics " + (load.Graphics == null ? "unknown" : Math.Round(load.Graphics.Value * 100) + "%") + ", first look " + first + " ms, next " + next + " ms, " + cost.TotalMilliseconds + " ms of processor; microphone " + (Mixer.Mic() == null ? "none" : "found") + "; frames " + (load.FramesRefused ? "refused" : "allowed"));
+    if (load.FramesRefused) Console.WriteLine("SKIPPED  frames, this account may not listen"); else Drawn();
+    Frames.Stop();
     var w = Stopwatch.StartNew(); var all = Mixer.List("no such game"); w.Stop(); if (all.Length == 0) { Console.WriteLine("SKIPPED  no sound device"); return; }
     T.Check("the mixer can be read", all[0].Id == "" && all.All(s => s.Level >= 0 && s.Level <= 1 && s.Name != ""), string.Join(", ", all.Select(s => s.Level))); Console.WriteLine("note: " + all.Length + " sliders in " + w.ElapsedMilliseconds + " ms");
     int n = 8000 * 8; var ms = new MemoryStream(); var b = new BinaryWriter(ms); b.Write("RIFF"u8); b.Write(36 + n * 2); b.Write("WAVEfmt "u8); b.Write(16); b.Write((short)1); b.Write((short)1); b.Write(8000); b.Write(16000); b.Write((short)2); b.Write((short)16); b.Write("data"u8); b.Write(n * 2); b.Write(new byte[n * 2]);

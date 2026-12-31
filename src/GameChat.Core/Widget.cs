@@ -13,14 +13,18 @@ namespace GameChat
     public static class Widget
     {
         public const int Most = 999999999; const double Longest = 359999;   // 99:59:59
-        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "clock", "volume", "note" };
+        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "note", "clock", "reset", "break", "volume", "microphone", "music", "performance" };
         // Useful in whatever you play, so they aren't tied to one game.
-        public static bool Everywhere(string kind) { return kind == "clock" || kind == "volume"; }
+        public static bool Everywhere(string kind) { return kind == "clock" || kind == "plan" || Single(kind); }
+        // A second one would show the same.
+        public static bool Single(string kind) { return kind == "break" || Bare(kind); }
+        // Nothing to fill in, except keys.
+        public static bool Bare(string kind) { return kind == "volume" || kind == "microphone" || kind == "music" || kind == "performance"; }
         public static bool Counts(Pin p) { return p.Kind == "counter" || p.Kind == "goal"; }
 
         public static Pin Make(string kind, string text)
         {
-            var p = new Pin { Kind = kind, Message = new Message { Old = true }, Goal = 10, Length = kind == "countdown" ? 300 : 0 };
+            var p = new Pin { Kind = kind, Message = new Message { Old = true }, Goal = 10, Length = kind == "countdown" ? 300 : kind == "break" ? 3600 : 0 }; if (kind == "reset") { p.At = 0; p.Utc = true; }
             if (kind == "note") AddLines(p, text); else Set(p, text); return p;
         }
 
@@ -32,15 +36,16 @@ namespace GameChat
             text = Clean(text); Match m;
             if (p.Kind == "counter" && (m = Regex.Match(text, @"^(.*?)(?:^|\s)(\d{1,12})$")).Success) { p.Count = Number(m.Groups[2].Value); text = m.Groups[1].Value; }
             else if (p.Kind == "goal" && (m = Regex.Match(text, @"^(.*?)(?:^|\s)(?:(\d{1,12})\s*/\s*)?(\d{1,12})$")).Success) { if (m.Groups[2].Success) p.Count = Number(m.Groups[2].Value); p.Goal = Math.Max(1, Number(m.Groups[3].Value)); text = m.Groups[1].Value; }
-            else if (p.Kind == "countdown")
+            else if (p.Kind == "countdown" || p.Kind == "break")
             {
                 double t = -1;
                 if ((m = Regex.Match(text, @"^(.*?)(?:^|\s)(?:(\d{1,3}):)?(\d{1,5}):([0-5]\d)$")).Success) t = (m.Groups[2].Success ? Number(m.Groups[2].Value) * 3600.0 : 0) + Number(m.Groups[3].Value) * 60.0 + Number(m.Groups[4].Value);
                 else if ((m = Regex.Match(text, @"^(.*?)(?:^|\s)(?=\d)(?:(\d{1,3})\s*h)?\s*(?:(\d{1,5})\s*m(?:in)?)?\s*(?:(\d{1,6})\s*s(?:ec)?)?$", RegexOptions.IgnoreCase)).Success) t = (m.Groups[2].Success ? Number(m.Groups[2].Value) * 3600.0 : 0) + (m.Groups[3].Success ? Number(m.Groups[3].Value) * 60.0 : 0) + (m.Groups[4].Success ? Number(m.Groups[4].Value) : 0);
                 else if ((m = Regex.Match(text, @"^(.*?)(?:^|\s)(\d{1,5})$")).Success) t = Number(m.Groups[2].Value) * 60.0;   // a plain number is minutes
-                if (t > 0) { p.Length = Math.Min(Longest, t); Reset(p); text = m.Groups[1].Value; }
+                if (t > 0) { p.Length = Math.Max(p.Kind == "break" ? 60 : 0, Math.Min(Longest, t)); Reset(p); text = m.Groups[1].Value; }
             }
             else if (p.Kind == "clock") { int at = TimeOfDay(text, out text); if (at >= 0) p.At = at; }
+            else if (p.Kind == "reset") ResetTime(p, text, out text);
             p.Message.Text = text.Trim();
         }
 
@@ -59,7 +64,7 @@ namespace GameChat
         // Until it is that time again, for a clock on the wall.
         public static TimeSpan Left(Pin p, DateTime local) { var d = local.Date.AddMinutes(p.At) - local; return d <= TimeSpan.Zero ? d + TimeSpan.FromDays(1) : d; }
         public static string LeftText(TimeSpan t) { return "in " + Long((int)Math.Ceiling(t.TotalMinutes)); }
-        public static string Long(int m) { return m >= 60 ? m / 60 + " h" + (m % 60 == 0 ? "" : " " + m % 60 + " min") : m + " min"; }
+        public static string Long(int m) { return m >= 1440 ? m / 1440 + " d" + (m % 1440 < 60 ? "" : " " + m % 1440 / 60 + " h") : m >= 60 ? m / 60 + " h" + (m % 60 == 0 ? "" : " " + m % 60 + " min") : m + " min"; }
         // Once, when that time went by since the last look. Not hours later, after the PC slept.
         public static bool Passed(Pin p, DateTime from, DateTime to)
         {
@@ -78,6 +83,8 @@ namespace GameChat
             {
                 var none = ""; int at = string.IsNullOrWhiteSpace(time) ? -1 : TimeOfDay(Clean(time), out none); if (at < 0 && !string.IsNullOrWhiteSpace(time) || none != "") return "Write the time as 23:00 or 11 pm, or leave it empty."; p.At = at;
             }
+            if (p.Kind == "break") { t.Kind = "countdown"; Set(t, time); if (t.Length < 60 || t.Message.Text != "") return "Write how long as 45 min or 1 h 30 min."; if (p.Length != t.Length) { p.Length = t.Length; Reset(p); } }
+            if (p.Kind == "reset") { var rest = ""; var r = new Pin(); if (!ResetTime(r, Clean(time), out rest) || rest != "") return "Write the time as 15:00, 15:00 UTC or Tue 15:00 UTC."; p.At = r.At; p.Day = r.Day; p.Utc = r.Utc; }
             p.Message.Text = Clean(name); if (p.Kind == "counter" || p.Kind == "goal") p.Count = n; if (p.Kind == "goal") p.Goal = g;
             if (p.Kind == "countdown" && p.Length != t.Length) { p.Length = t.Length; Reset(p); }   // a new name leaves it running
             return null;
@@ -103,6 +110,28 @@ namespace GameChat
 
         // A countdown shows 0:01 until it is really over.
         public static string Clock(double seconds, bool up = false) { int s = (int)(up ? Math.Ceiling(seconds) : seconds + 1e-6), h = s / 3600; return h > 0 ? h + ":" + (s / 60 % 60).ToString("00") + ":" + (s % 60).ToString("00") : s / 60 + ":" + (s % 60).ToString("00"); }
+
+        // ---- When a game starts its day or week over, such as "Weekly Tue 15:00 UTC"
+
+        static readonly string[] days = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+        static bool ResetTime(Pin p, string text, out string before)
+        {
+            before = text; bool utc = false; int day = -1; var t = Regex.Replace(text, @"(?<=[\d\spm])\s*(utc|gmt)$", m => { utc = true; return ""; }, RegexOptions.IgnoreCase); string rest; int at = TimeOfDay(t, out rest); if (at < 0) return false;
+            var d = Regex.Match(rest, @"^(.*?)(?:^|\s)(sun|mon|tue|wed|thu|fri|sat)(?:day|sday|nesday|rsday|urday|s|rs)?$", RegexOptions.IgnoreCase); if (d.Success) { day = Array.FindIndex(days, x => x.Equals(d.Groups[2].Value, StringComparison.OrdinalIgnoreCase)); rest = d.Groups[1].Value; }
+            p.At = at; p.Day = day; p.Utc = utc; before = rest; return true;
+        }
+        public static string ResetTyped(Pin p) { return (p.Day < 0 ? "" : days[p.Day] + " ") + (p.At / 60).ToString("00") + ":" + (p.At % 60).ToString("00") + (p.Utc ? " UTC" : ""); }
+        public static DateTime NextReset(Pin p, DateTime utc)
+        {
+            var here = p.Utc ? utc : utc.ToLocalTime(); var d = here.Date.AddMinutes(p.At); if (p.Day >= 0) d = d.AddDays((p.Day - (int)d.DayOfWeek + 7) % 7); if (d <= here) d = d.AddDays(p.Day >= 0 ? 7 : 1); return p.Utc ? d : d.ToUniversalTime();
+        }
+        public static string ResetText(Pin p, DateTime utc) { var l = NextReset(p, utc).ToLocalTime(); return (p.Day < 0 ? "Every day" : "Every " + l.ToString("dddd")) + " at " + l.ToString("t"); }
+
+        // ---- Plans: something to do together, announced in the room
+
+        public static bool Crossed(DateTime when, DateTime from, DateTime to) { return when > from && when <= to && (to - when).TotalMinutes < 10; }
+        public static string When(DateTime utc) { var l = utc.ToLocalTime(); int n = (l.Date - DateTime.Today).Days; return (n == 0 ? "today" : n == 1 ? "tomorrow" : n > 1 && n < 7 ? l.ToString("dddd") : l.ToString("D")) + " at " + l.ToString("t"); }
+        public static void Tell(Message m, string what, DateTime utc) { m.Plan = what; m.At = utc; m.Text = "Let's play! " + what + ", " + When(utc); }
 
         // ---- Notes
 

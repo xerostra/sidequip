@@ -310,12 +310,13 @@ namespace GameChat
 
         public string Room { get { var s = session; return s == null ? null : s.Room; } }
 
-        public void Send(string text, Picture picture = null)
+        public void Send(string text, Picture picture = null, DateTime? plan = null)
         {
             var s = session;
             if (s == null || s.Room == null) { Note("Not sent. Open Game chat to " + (s == null ? "sign in." : "join a room.")); return; }
             text = Emoji.Expand(text);
             var o = new Outgoing { Room = s.Room, Txn = Guid.NewGuid().ToString("N"), Message = new Message { Name = NameOf(s.User), Text = text, Picture = picture, Own = true }, Epoch = epoch };
+            if (plan != null) Widget.Tell(o.Message, text, plan.Value);
             lock (gate) sent.Add(o.Txn);
             Raise(o.Message);
             outbox.Add(o);
@@ -335,6 +336,8 @@ namespace GameChat
                     try
                     {
                         var p = o.Message.Picture; var content = new Json { { "msgtype", "m.text" }, { "body", o.Message.Text } };
+                        // Readable in every Matrix app; ours also understands the time and shows it in your own.
+                        if (o.Message.Plan != null) { var at = o.Message.At.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture); content["body"] = o.Message.Plan + ": " + at + " UTC"; content["gamechat.plan"] = new Json { { "name", o.Message.Plan }, { "time", at } }; }
                         if (p != null)
                         {
                             if (p.Url == null) p.Url = Upload(s, p);   // kept, so a retry doesn't upload it twice
@@ -437,6 +440,8 @@ namespace GameChat
                 m.Picture = new Picture { Url = url, Video = video, Name = Clean(file ?? body, 80), W = Num(size, "w"), H = Num(size, "h") };
                 m.Text = file != null && file != body ? Clean(body, 600) : "";   // a caption, when there is one
             }
+            var plan = Obj(c, "gamechat.plan"); DateTime when; var what = Clean(Str(plan, "name") ?? "", 60);
+            if (what != "" && DateTime.TryParseExact(Str(plan, "time"), "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out when) && when > DateTime.UtcNow && when < DateTime.UtcNow.AddDays(30)) Widget.Tell(m, what, when);
             return m.Text == "" && m.Picture == null ? null : m;
         }
 

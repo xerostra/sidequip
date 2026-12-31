@@ -16,7 +16,13 @@ namespace GameChat
             new Command { Kind = "countdown", Also = new[] { "timer" }, Takes = "name time +key", Example = "Such as /countdown Boss 5:00 +F8. It starts right away, and F8 pauses it." },
             new Command { Kind = "stopwatch", Takes = "name +key", Example = "Such as /stopwatch Lap +F8. It starts right away, and F8 pauses it." },
             new Command { Kind = "clock", Also = new[] { "alarm", "remind" }, Takes = "name time", Example = "Such as /clock Bed 23:00, to be reminded at 23:00. It shows in every game." },
+            new Command { Kind = "plan", Also = new[] { "together" }, Takes = "what time", Example = "Such as /plan Raid 21:00. Everyone in the room sees it in their own time and is reminded." },
+            new Command { Kind = "reset", Takes = "name time", Example = "Such as /reset Weekly Tue 15:00 UTC, to see how long until this game starts its week over." },
+            new Command { Kind = "break", Also = new[] { "rest" }, Takes = "time", Example = "Such as /break 1h, to be reminded to rest after every hour of playing." },
             new Command { Kind = "volume", Also = new[] { "sound" }, Takes = "+key -key", Example = "Such as /volume +PgUp -PgDn, to turn the game up and down while you play." },
+            new Command { Kind = "microphone", Also = new[] { "mic", "mute" }, Takes = "+key", Example = "Such as /mic +F9, to mute and unmute your microphone while you play, and see which it is." },
+            new Command { Kind = "music", Also = new[] { "song" }, Takes = "+key -key", Example = "Such as /music +F10 -F11, to pause with F10 and go to the next song with F11." },
+            new Command { Kind = "performance", Also = new[] { "fps" }, Takes = "", Example = "Frames per second, and how busy your PC is." },
             new Command { Kind = "note", Also = new[] { "todo" }, Takes = "line; another line", Example = "Such as /note Sell the relics; Find the key." } };
 
         static readonly Regex shape = new Regex(@"^/(?:([a-z]+)(?:\s+(.*))?)?$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
@@ -47,14 +53,16 @@ namespace GameChat
             var m = shape.Match(text); var word = m.Groups[1].Value.ToLowerInvariant(); var c = All.FirstOrDefault(x => x.Kind == word || x.Also.Contains(word));
             if (c == null) return new Order { Trouble = word == "" ? "Pick one of these, or keep typing." : "There is no /" + word + ". To send it as a message, start with two slashes." };
             var o = new Order { Kind = c.Kind, Text = m.Groups[2].Value.Trim() }; if (c.Kind == "note") { o.Text = Regex.Replace(o.Text, @"\s*;\s*", "\n"); return o; }
-            bool timed = c.Kind == "countdown" || c.Kind == "stopwatch";
+            if (c.Kind == "plan") { var p = Widget.Make("clock", o.Text); if (p.At < 0 || p.Message.Text == "") o.Trouble = "Write what and when, such as /plan Raid 21:00."; return o; }
+            bool timed = c.Kind == "countdown" || c.Kind == "stopwatch" || c.Kind == "microphone";
             o.Text = Regex.Replace(o.Text, @"(?<=^|\s)([+-])(\S+)", k =>
             {
                 var key = Hotkey.Read(k.Groups[2].Value); if (key == null) return k.Value;   // part of the name
                 if (key == "") { o.Trouble = k.Groups[2].Value.ToUpperInvariant() + " can't be used by itself, because games need it. Try " + k.Groups[1].Value + "Ctrl+" + Regex.Replace(k.Groups[2].Value, @"^.*\+(?=.)", "").ToUpperInvariant() + " or " + k.Groups[1].Value + "F6."; return ""; }
                 if (k.Groups[1].Value == "+" || timed) o.Up = key; else o.Down = key; return "";
             }).Trim();
-            if (c.Kind == "volume" && o.Text != "" && o.Trouble == null) o.Trouble = "Write only the keys, such as /volume +PgUp -PgDn.";
+            if (Widget.Bare(c.Kind) && o.Text != "" && o.Trouble == null) o.Trouble = c.Kind == "performance" ? "Write just /performance." : "Write only the keys. " + c.Example;
+            if (c.Kind == "break" && o.Text != "" && o.Trouble == null && Widget.Fill(Widget.Make("break", ""), "", "", "", o.Text) != null) o.Trouble = "Write how long, such as /break 1h or /break 45 min.";
             if (o.Up != null && o.Up == o.Down) o.Trouble = "Use two different keys for up and down.";
             return o;
         }

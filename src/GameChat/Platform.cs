@@ -9,6 +9,9 @@ namespace GameChat
     // One slider of the system's volume mixer. Id "" is everything together.
     public class Sound { public string Id, Name; public double Level; public bool Muted, Game, Playing; }
 
+    // How busy the PC is, from 0 to 1, and memory in GB. Null when it isn't known.
+    public class Load { public double? Processor, Graphics, Frames; public double Memory, MemoryAll; public bool FramesRefused; }
+
     // Everything that differs between Windows, Linux and macOS. Events may come from any thread.
     public interface IPlatform
     {
@@ -47,6 +50,10 @@ namespace GameChat
 
         Sound[] Sounds(string game);                           // blocking, a few milliseconds; empty without a sound device
         void SetSound(string id, double level, bool muted);    // blocking
+        bool? Mic();                                           // blocking; whether it is muted, null without one
+        void SetMic(bool muted);                               // blocking
+        void Media(string what);                               // playpause, next or previous
+        Load Load(IntPtr window);                              // blocking; frames are those of this window
         void Chime();
         void Recycle(string file);                             // to the recycle bin
         Shot Capture(PixelRect area, IntPtr[] without);        // blocking; leaves our own windows out

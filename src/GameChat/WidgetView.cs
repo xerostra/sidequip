@@ -31,12 +31,12 @@ namespace GameChat
             this.theme = theme; soft = Style.Soft(theme); kind = pin.Kind; this.pin = pin; this.item = item; Padding = new Thickness(14, 12, 14, 13); BorderThickness = new Thickness(2); BorderBrush = Ink(theme.Accent); CornerRadius = new CornerRadius(theme.Corner);
             var paper = kind == "note" && soft ? Style.ColorOf(theme, pin.Items.Count == 0 ? "note" : pin.Items[0].Text) : null; ink = paper == null ? Ink(theme.Text) : Style.On(paper); var c = Color.Parse(paper ?? theme.Panel ?? theme.Plate ?? "#281C27"); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable();
             TextElement.SetFontFamily(this, new FontFamily(theme.Font)); Child = all; up = pin.Up; down = pin.Down;
-            said["name"] = pin.Message.Text; said["now"] = pin.Count.ToString(); said["goal"] = pin.Goal.ToString(); said["time"] = kind == "clock" ? Widget.TimeTyped(pin.At) : Widget.Clock(pin.Length); said["line"] = item == null ? "" : item.Text; if (kind == "volume") Build(); else Begin(kind == "note" ? "line" : "name");
+            said["name"] = pin.Message.Text; said["now"] = pin.Count.ToString(); said["goal"] = pin.Goal.ToString(); said["time"] = kind == "clock" ? Widget.TimeTyped(pin.At) : kind == "reset" ? Widget.ResetTyped(pin) : kind == "break" ? Widget.Long((int)pin.Length / 60) : Widget.Clock(pin.Length); said["line"] = item == null ? "" : item.Text; if (Widget.Bare(kind)) Build(); else Begin(Fields[0]);
         }
 
         static IBrush Ink(string c) { return ChatView.Paint(c); }
         IBrush Tint(double how) { var c = ((ISolidColorBrush)ink).Color; return new SolidColorBrush(new Color((byte)(255 * how), c.R, c.G, c.B)).ToImmutable(); }
-        string[] Fields { get { return kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "clock" ? new[] { "name", "time" } : kind == "note" ? new[] { "line" } : kind == "volume" ? new string[0] : new[] { "name" }; } }
+        string[] Fields { get { return kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "clock" || kind == "reset" ? new[] { "name", "time" } : kind == "break" ? new[] { "time" } : kind == "note" ? new[] { "line" } : Widget.Bare(kind) ? new string[0] : new[] { "name" }; } }
         bool Timed { get { return kind == "countdown" || kind == "stopwatch"; } }
         public string Kind { get { return kind; } }
         public string Typing { get { return edit.Text; } }
@@ -77,11 +77,11 @@ namespace GameChat
                 foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; all.Children.Add(t); }
                 if (!put) all.Children.Add(Box("line", 236, 15, pin.Items.Count == 0 ? "Come back to the locked door" : "Next line"));
             }
-            else if (kind == "volume") { var t = Words("Volume of the game", 15); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(1, 0, 0, 2); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(t); KeyRow("up", "plus", "turns it up"); KeyRow("down", "minus", "turns it down"); }
-            else if (kind == "clock")
+            else if (Widget.Bare(kind)) { var t = Words(kind == "volume" ? "Volume of the game" : kind == "music" ? "Music" : "Microphone", 15); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(1, 0, 0, 2); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(t); if (kind == "volume") { KeyRow("up", "plus", "turns it up"); KeyRow("down", "minus", "turns it down"); } else if (kind == "music") { KeyRow("up", "play", "plays and pauses"); KeyRow("down", "next", "goes to the next song"); } else KeyRow("up", "micoff", "mutes and unmutes"); }
+            else if (kind == "clock" || kind == "reset" || kind == "break")
             {
-                var name = Box("name", 214, 15, "Name it"); name.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(name); var ask = Words("Remind me every day at", 13); ask.Margin = new Thickness(1, 8, 0, 3); ask.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(ask);
-                var time = Box("time", 214, 32, Widget.TimeTyped(23 * 60)); time.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(time);
+                if (kind != "break") { var name = Box("name", 214, 15, "Name it"); name.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(name); } var ask = Words(kind == "clock" ? "Remind me every day at" : kind == "reset" ? "It starts over at" : "Remind me to rest after", 13); ask.Margin = new Thickness(1, 8, 0, 3); ask.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(ask);
+                var time = Box("time", 214, kind == "reset" ? 22 : 32, kind == "clock" ? Widget.TimeTyped(23 * 60) : kind == "reset" ? "Tue 15:00 UTC" : "1 h"); time.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(time);
             }
             else
             {
@@ -91,7 +91,7 @@ namespace GameChat
                 all.Children.Add(row); if (Timed) KeyRow("up", "play", "starts and pauses it"); else { KeyRow("up", "plus", "adds one"); KeyRow("down", "minus", "takes one away"); }
             }
             if (trouble != "") { var t = Words(trouble, 13); t.FontWeight = FontWeight.SemiBold; t.MaxWidth = 236; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
-            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : "Enter goes to the next line"  : kind == "clock" ? "You also hear about it 10 minutes before. Leave the time empty for just a clock." : "Keys work while you are playing", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
+            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : "Enter goes to the next line"  : kind == "clock" ? "You also hear about it 10 minutes before. Leave the time empty for just a clock." : kind == "reset" ? "Put a day in front for a weekly one. UTC is world time; without it, it's your own." : kind == "break" ? "Counts only while a game is on" : "Keys work while you are playing", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
             var done = Chip("Done", true, Finish); done.HorizontalAlignment = HorizontalAlignment.Left; done.Margin = new Thickness(0, 8, 0, 0); all.Children.Add(done); if (Grown != null) Grown();
         }
 
@@ -99,7 +99,7 @@ namespace GameChat
 
         void Close() { if (Closed != null) Closed(); }
         void Keep() { if (at != null) said[at] = edit.Text; }
-        void Begin(string f) { Keep(); at = f; edit.Max = f == "line" ? 200 : f == "name" ? 60 : 12; edit.Set(said[f]); edit.SelectAll(); Push(); Build(); }
+        void Begin(string f) { Keep(); at = f; edit.Max = f == "line" ? 200 : f == "name" ? 60 : 14; edit.Set(said[f]); edit.SelectAll(); Push(); Build(); }
 
         // Also when clicking somewhere else. It stays open when something needs another look.
         public void Finish()
@@ -111,7 +111,7 @@ namespace GameChat
                 Changed(pin); Close(); return;
             }
             trouble = Widget.Fill(pin, Emoji.Expand(said["name"]), said["now"], said["goal"], said["time"]) ?? ""; if (trouble != "") { Build(); return; }
-            pin.Up = up; pin.Down = Timed ? null : down; Changed(pin); Close();
+            pin.Up = up; pin.Down = Timed || kind == "microphone" ? null : down; Changed(pin); Close();
         }
 
         // Line after line, or a whole pasted list.
@@ -209,13 +209,13 @@ namespace GameChat
 
         public Tray(Theme t, double scale, PixelRect screen, int left, int top) : base("Game chat widgets")
         {
-            Scale = scale; theme = t; bool soft = Style.Soft(t); var now = DateTime.UtcNow; double most = screen.Width / scale - 32;
+            Scale = scale; theme = t; bool soft = Style.Soft(t); var now = DateTime.UtcNow; double most = Math.Min(1240, screen.Width / scale - 32);
             Func<string, double, bool, TextBlock> words = (s, size, strong) => new TextBlock { Text = s, FontSize = size, FontWeight = strong ? FontWeight.SemiBold : FontWeight.Normal, Foreground = ChatView.Paint(strong ? t.Text : t.Notice), TextWrapping = TextWrapping.Wrap };
-            var row = new WrapPanel(); var texts = new[] { "Deaths 12", "Titanium 26/40", "Boss 5:00", "Lap", "Bed 23:00", "", "Find the wall jump\nSell the relics" };
+            var row = new WrapPanel(); var texts = new[] { "Deaths 12", "Titanium 26/40", "Boss 5:00", "Lap", "Find the wall jump\nSell the relics", "Bed 23:00", "Weekly Tue 15:00 UTC", "", "", "", "", "" };
             for (int i = 0; i < Widget.Kinds.Length; i++)
             {
-                var kind = Widget.Kinds[i]; var p = Widget.Make(kind, texts[i]); p.Scale = .85; if (Widget.Timed(p)) p.Started = now.AddSeconds(-83); if (kind == "note") p.Items[0].Done = true;
-                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); if (kind == "volume") c.Sounds = new[] { new Sound { Id = "a", Name = "This game", Level = .7, Game = true }, new Sound { Id = "b", Name = "Voice chat", Level = .9, Game = true } }; var look = (Control)c.Content; c.Content = null; look.VerticalAlignment = VerticalAlignment.Center; look.HorizontalAlignment = HorizontalAlignment.Center;
+                var kind = Widget.Kinds[i]; var p = Widget.Make(kind, texts[i]); p.Scale = kind == "performance" ? .72 : .85; if (Widget.Timed(p)) p.Started = now.AddSeconds(-83); if (kind == "note") p.Items[0].Done = true;
+                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); if (kind == "break") { p.Started = now.AddMinutes(-37); c.Draw(); } if (kind == "microphone") c.Mic = "on"; if (kind == "performance") c.Load0 = new Load { Frames = 143, Graphics = .88, Processor = .34, Memory = 11.2, MemoryAll = 32 }; if (kind == "volume") c.Sounds = new[] { new Sound { Id = "a", Name = "This game", Level = .7, Game = true }, new Sound { Id = "b", Name = "Voice chat", Level = .9, Game = true } }; var look = (Control)c.Content; c.Content = null; look.VerticalAlignment = VerticalAlignment.Center; look.HorizontalAlignment = HorizontalAlignment.Center;
                 var name = words(char.ToUpperInvariant(kind[0]) + kind.Substring(1), 13, true); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, 8, 0, 0); DockPanel.SetDock(name, Dock.Bottom);
                 var tile = new Border { Child = new DockPanel { Children = { name, look } }, Height = 140, MinWidth = 104, Padding = new Thickness(12, 10), Margin = new Thickness(0, 0, 8, 8), CornerRadius = Style.Round(t, 14), Tag = kind }; tiles.Add(tile); row.Children.Add(tile);
             }

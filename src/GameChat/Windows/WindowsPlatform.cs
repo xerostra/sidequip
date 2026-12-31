@@ -239,6 +239,12 @@ namespace GameChat.Windows
         static readonly string self = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
         public Sound[] Sounds(string game) { return Mixer.List(game).Where(s => s.Id != self).ToArray(); }
         public void SetSound(string id, double level, bool muted) { Mixer.Set(id, level, muted); }
+        public bool? Mic() { return Mixer.Mic(); }
+        public void SetMic(bool muted) { Mixer.SetMic(muted); }
+        [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+        // The same as the media keys on a keyboard, so it works with every player.
+        public void Media(string what) { byte k = (byte)(what == "next" ? 0xB0 : what == "previous" ? 0xB1 : 0xB3); keybd_event(k, 0, 1, IntPtr.Zero); keybd_event(k, 0, 3, IntPtr.Zero); }
+        public Load Load(IntPtr window) { return Meter.Read(window); }
         public void Chime() { MessageBeep(0x40); }
         public void HoldKeys(bool on) { catcher.Hold = on; }
 

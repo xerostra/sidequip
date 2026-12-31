@@ -49,10 +49,19 @@ namespace GameChat
                 if (m.Name != null) text.Inlines.Add(new Run(m.Name + theme.Separator) { Foreground = ChatView.Paint(theme.Accent), FontWeight = FontWeight.Bold });
                 text.Inlines.Add(new Run(m.Text)); text.IsVisible = m.Text != "" || m.Picture == null; body.Children.Add(text);
                 if (m.Picture != null) { image = new Image { Stretch = Stretch.Uniform }; body.Children.Add(soft ? new Border { Child = image, CornerRadius = new CornerRadius(theme.Corner - 4), ClipToBounds = true } : (Control)image); Load(loader); }
-                root.Child = new Panel { Children = { body, close } }; Content = root; Fit(); return;
+                root.Child = body; close.Margin = new Thickness(0, 5, 5, 0); veil = Key("100%", "eye", null); veil.Tag = null; veil.Height = 26; veil.Background = ChatView.Paint(theme.Panel ?? theme.Plate ?? "#281C27"); veil.HorizontalAlignment = HorizontalAlignment.Left; veil.VerticalAlignment = VerticalAlignment.Bottom; veil.Margin = new Thickness(5); veil.IsVisible = false;
+                whole = new Panel { Children = { root, close, veil } }; Content = whole; FadeTo(pin.Fade); Fit(); return;
             }
             zoom = new LayoutTransformControl { Child = root }; root.Child = new Panel { Children = { body, close } }; Content = zoom; Draw();
         }
+
+        // ---- See-through, for a map or guide you play behind
+
+        Border veil; Panel whole;
+        public void FadeTo(double f) { Pin.Fade = Math.Max(.15, Math.Min(1, Math.Round(f, 2))); root.Opacity = Pin.Fade; ((TextBlock)((StackPanel)veil.Child).Children[1]).Text = Math.Round(Pin.Fade * 100) + "%"; }
+        public bool OnFade(PixelPoint p) { if (veil == null || !veil.IsVisible) return false; var o = veil.TranslatePoint(default(Point), whole); return o != null && new Rect(o.Value, veil.Bounds.Size).Contains(new Point((p.X - Position.X) / Scale, (p.Y - Position.Y) / Scale)); }
+        // Each click makes it fainter, and after the faintest it is solid again.
+        public void NextFade() { FadeTo(Pin.Fade > .7 ? .7 : Pin.Fade > .45 ? .45 : Pin.Fade > .25 ? .25 : 1); }
 
         async void Load(Func<Pin, Task<Bitmap>> loader)
         {
@@ -75,18 +84,19 @@ namespace GameChat
         {
             if (Pin.Kind == null) return;
             body.Children.Clear(); rows.Clear(); big = under = null; fill = null; shown = null; lit = null; var now = DateTime.UtcNow; bool note = Pin.Kind == "note", soft = Style.Soft(Look); root.Padding = new Thickness(14, 10, 14, 11);
-            if (note) { DrawNote(soft); Fit(); return; } if (Pin.Kind == "volume") { DrawVolume(); Fit(); return; } bool clock = Pin.Kind == "clock";
-            var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open ? 30 : 0, 2); if (open && !name.IsVisible) { name.Text = Heading; name.IsVisible = true; } body.Children.Add(name);
+            if (note) { DrawNote(soft); Fit(); return; } if (Pin.Kind == "volume") { DrawVolume(); Fit(); return; } if (Pin.Kind == "microphone") { DrawMic(); Fit(); return; } if (Pin.Kind == "music") { DrawMusic(); Fit(); return; } if (Pin.Kind == "performance") { DrawLoad(); Fit(); return; }
+            bool clock = Pin.Kind == "clock", plan = Pin.Kind == "plan", rest = Pin.Kind == "break", told = clock || plan || Pin.Kind == "reset";
+            var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open ? 30 : 0, 2); if ((open || rest) && !name.IsVisible) { name.Text = Heading; name.IsVisible = true; } body.Children.Add(name);
             big = Words("", 32, false); big.FontWeight = FontWeight.Bold; big.TextWrapping = TextWrapping.NoWrap; body.Children.Add(big);
-            if (clock) { under = Words("", 13, true); under.HorizontalAlignment = HorizontalAlignment.Left; under.Margin = new Thickness(1, 0, 0, 1); body.Children.Add(under); }
-            if (Pin.Kind == "goal" || Pin.Kind == "countdown") { fill = new Border { Height = 7, CornerRadius = new CornerRadius(3.5), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left }; body.Children.Add(new Border { Width = Bar, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Style.Tint(Look, .16), Child = fill, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 3) }); }
+            if (told) { under = Words("", 13, true); under.HorizontalAlignment = HorizontalAlignment.Left; under.Margin = new Thickness(1, 0, 0, 1); body.Children.Add(under); }
+            if (Pin.Kind == "goal" || Pin.Kind == "countdown" || rest) { fill = new Border { Height = 7, CornerRadius = new CornerRadius(3.5), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left }; body.Children.Add(new Border { Width = Bar, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Style.Tint(Look, .16), Child = fill, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 3) }); }
             if (open)
             {
                 var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 7, 0, 0) };
                 if (Widget.Timed(Pin)) { bool on = Widget.Running(Pin); keys.Children.Add(Key(on ? "Pause" : "Start", on ? "pause" : "play", "toggle")); keys.Children.Add(Key("Reset", null, "reset")); }
-                else if (!clock) { keys.Children.Add(Key(null, "minus", "minus")); keys.Children.Add(Key(null, "plus", "plus")); }
-                keys.Children.Add(Key("Edit", "edit", "edit")); body.Children.Add(keys);
-                var tip = clock ? "Shows in every game" : Widget.Timed(Pin) ? Pin.Up != null ? Hotkey.Label(Pin.Up) + " starts and pauses it" : quick ? "Alt and the chat key starts and pauses it" : "" : Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " adds one, " + Hotkey.Label(Pin.Down) + " takes one away" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " adds one" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " takes one away" : quick ? "Alt and the chat key adds one" : "";
+                else if (rest) keys.Children.Add(Key("Took one", "check", "reset")); else if (!told) { keys.Children.Add(Key(null, "minus", "minus")); keys.Children.Add(Key(null, "plus", "plus")); }
+                if (!plan) { keys.Children.Add(Key("Edit", "edit", "edit")); body.Children.Add(keys); }
+                var tip = plan ? "From " + (Pin.Message.Name ?? "a friend") + ". The cross takes it off your screen only." : clock ? "Shows in every game" : rest ? "Counts while a game is on. Five minutes away starts it over." : told ? "" : Widget.Timed(Pin) ? Pin.Up != null ? Hotkey.Label(Pin.Up) + " starts and pauses it" : quick ? "Alt and the chat key starts and pauses it" : "" : Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " adds one, " + Hotkey.Label(Pin.Down) + " takes one away" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " adds one" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " takes one away" : quick ? "Alt and the chat key adds one" : "";
                 if (tip != "") { var q = Words(tip, 12, true); q.Margin = new Thickness(1, 7, 0, 0); q.MaxWidth = 190; q.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(q); }
             }
             Tick(now); Fit();
@@ -161,8 +171,11 @@ namespace GameChat
         // Keeps numbers and time current. Nothing is redrawn while they look the same.
         public void Tick(DateTime now)
         {
-            if (big == null) return;
-            if (Pin.Kind == "clock") { TickClock(now.ToLocalTime()); return; } bool down = Pin.Kind == "countdown"; double left = Widget.Timed(Pin) ? Widget.Shown(Pin, now) : 0; bool over = down && left <= 0, met = Pin.Kind == "goal" && Pin.Count >= Pin.Goal;
+            if (big == null || Pin.Kind == "performance") return;
+            if (Pin.Kind == "clock") { TickClock(now.ToLocalTime()); return; }
+            if (Pin.Kind == "plan") { var to = Pin.Started.Value - now; Say(Pin.Started.Value.ToLocalTime().ToString("t"), to <= TimeSpan.Zero ? "With friends, now" : "With friends " + Widget.When(Pin.Started.Value).Split(new[] { " at " }, StringSplitOptions.None)[0] + ", " + Widget.LeftText(to), to.TotalMinutes <= 10); return; }
+            if (Pin.Kind == "reset") { var to = Widget.NextReset(Pin, now) - now; Say(Widget.Long((int)Math.Ceiling(to.TotalMinutes)), Widget.ResetText(Pin, now), to.TotalMinutes <= 60); return; }
+            if (Pin.Kind == "break") { double gone = Widget.Elapsed(Pin, now), left0 = Math.Max(0, Pin.Length - gone); fill.Width = Bar * Math.Min(1, gone / Math.Max(1, Pin.Length)); Say(Widget.LeftText(TimeSpan.FromSeconds(Math.Max(1, left0))), "", left0 <= 60); return; } bool down = Pin.Kind == "countdown"; double left = Widget.Timed(Pin) ? Widget.Shown(Pin, now) : 0; bool over = down && left <= 0, met = Pin.Kind == "goal" && Pin.Count >= Pin.Goal;
             var s = Pin.Kind == "counter" ? Pin.Count.ToString("N0") : Pin.Kind == "goal" ? Pin.Count.ToString("N0") + " / " + Pin.Goal.ToString("N0") : over ? "Time's up" : Widget.Clock(left, down);
             if (s == shown) return; int before = shown == null ? 0 : shown.Length; shown = s; big.Text = s; big.Foreground = ChatView.Paint(over || met ? Look.Accent : Look.Text);
             if (fill != null) fill.Width = Bar * Math.Max(0, Math.Min(1, down ? Pin.Length <= 0 ? 0 : left / Pin.Length : (double)Pin.Count / Math.Max(1, Pin.Goal)));
@@ -174,8 +187,61 @@ namespace GameChat
         void TickClock(DateTime local)
         {
             var lines = new List<string>(); if (Pin.At >= 0) lines.Add("Reminder at " + Widget.TimeText(Pin.At) + (Widget.JustPassed(Pin, local) ? ", that's now" : ", " + Widget.LeftText(Widget.Left(Pin, local)))); if (Since != null) { int m = (int)(local.ToUniversalTime() - Since.Value).TotalMinutes; if (m > 0) lines.Add("Playing for " + Widget.Long(m)); }
-            var t = local.ToString("t"); var u = string.Join("\n", lines); if (t + u == shown) return; bool first = shown == null; shown = t + u; big.Text = t; under.Text = u; under.IsVisible = u != "";
-            big.Foreground = ChatView.Paint(Pin.At >= 0 && (Widget.JustPassed(Pin, local) || Widget.Left(Pin, local).TotalMinutes <= 10) ? Look.Accent : Look.Text); if (!first) Fit();
+            Say(local.ToString("t"), string.Join("\n", lines), Pin.At >= 0 && (Widget.JustPassed(Pin, local) || Widget.Left(Pin, local).TotalMinutes <= 10));
+        }
+
+        void Say(string t, string u, bool soon)
+        {
+            if (t + u + soon == shown) return; bool first = shown == null; shown = t + u + soon; big.Text = t; if (under != null) { under.Text = u; under.IsVisible = u != ""; } big.Foreground = ChatView.Paint(soon ? Look.Accent : Look.Text); if (!first) Fit();
+        }
+
+        // ---- Microphone, music and how busy the PC is
+
+        string mic;   // on, muted or none; null until it is known
+        public string Mic { get { return mic; } set { if (mic == value) return; mic = value; Draw(); } }
+
+        // Its name with room for the cross, and what its keys do.
+        void Head(bool room) { var n = Words(Heading, 14, true); n.HorizontalAlignment = HorizontalAlignment.Left; n.Margin = new Thickness(0, 0, room ? 30 : 0, 5); body.Children.Add(n); }
+        void Foot(string both, string onlyUp, string onlyDown, string none)
+        {
+            var keys = Key("Choose keys", "edit", "edit"); keys.HorizontalAlignment = HorizontalAlignment.Left; keys.Margin = new Thickness(0, 7, 0, 0); body.Children.Add(keys); var up = Hotkey.Label(Pin.Up ?? ""); var down = Hotkey.Label(Pin.Down ?? "");
+            var tip = Words(Pin.Up != null && Pin.Down != null ? string.Format(both, up, down) : Pin.Up != null ? up + " " + onlyUp : Pin.Down != null ? down + " " + onlyDown : none, 12, true); tip.Margin = new Thickness(1, 7, 0, 0); tip.MaxWidth = 215; tip.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(tip);
+        }
+
+        void DrawMic()
+        {
+            if (open) Head(true); bool off = mic == "muted"; var ink = ChatView.Paint(off ? Look.Accent : Look.Text); var i = Style.Icon(off ? "micoff" : "mic", ink, 18); i.HorizontalAlignment = HorizontalAlignment.Center; var b = new Border { Child = i, Width = 32, Height = 32, CornerRadius = Style.Round(Look, 10), Background = Style.Tint(Look, .14) }; if (mic == "on" || off) b.Tag = (Action)(() => { if (Did != null) Did("mute", null); });
+            var w = Words(mic == null ? "Looking for it" : mic == "none" ? "No microphone found" : off ? "Muted" : "On", 15, false, ink); w.FontWeight = FontWeight.SemiBold; body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { b, w } });
+            if (open) Foot("", "mutes and unmutes it", "", "A key can mute it while you play");
+        }
+
+        void DrawMusic()
+        {
+            if (open) Head(true); body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Children = { Key(null, "previous", "previous"), Key(null, "play", "playpause"), Key(null, "next", "next") } });
+            if (open) Foot("{0} plays and pauses, {1} goes to the next song", "plays and pauses", "goes to the next song", "Keys can pause and skip while you play");
+        }
+
+        Load load; readonly List<TextBlock> values = new List<TextBlock>();
+        static string Part(double? v) { return v == null ? "?" : Math.Round(v.Value * 100) + "%"; }
+        string[] Values { get { return new[] { Part(load.Graphics), Part(load.Processor), load.Memory.ToString("0.0") + " of " + Math.Round(load.MemoryAll) + " GB" }; } }
+        public Load Load0
+        {
+            set
+            {
+                bool same = load != null && (load.Frames == null) == (value.Frames == null) && load.FramesRefused == value.FramesRefused; load = value; if (!same) { Draw(); return; }
+                var v = Values; for (int i = 0; i < values.Count; i++) if (values[i].Text != v[i]) { values[i].Text = v[i]; values[i].Foreground = Hot(i); }
+                if (load.Frames != null) { var f = Math.Round(load.Frames.Value).ToString(); int n = big.Text.Length; if (big.Text != f) big.Text = f; if (n != f.Length) Fit(); }
+            }
+        }
+        IBrush Hot(int i) { return ChatView.Paint((i == 0 ? load.Graphics : i == 1 ? load.Processor : load.Memory / Math.Max(1, load.MemoryAll)) > .95 ? Look.Accent : Look.Text); }
+
+        void DrawLoad()
+        {
+            values.Clear(); if (open) Head(true); if (load == null) { body.Children.Add(Words("Measuring", 14, false)); return; }
+            if (load.Frames != null) { big = Words(Math.Round(load.Frames.Value).ToString(), 32, false); big.FontWeight = FontWeight.Bold; var u = Words("frames per second", 12, true); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(0, 0, 0, 7); body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { big, u } }); }
+            var names = new[] { "Graphics", "Processor", "Memory" }; var v = Values;
+            for (int i = 0; i < 3; i++) { var n = Words(names[i], 13, true); n.HorizontalAlignment = HorizontalAlignment.Left; var t = Words(v[i], 13, false, Hot(i)); t.FontWeight = FontWeight.SemiBold; t.HorizontalAlignment = HorizontalAlignment.Right; values.Add(t); body.Children.Add(new Panel { Width = 176, Margin = new Thickness(0, 1), Children = { n, t } }); }
+            if (!open || load.Frames != null) return; var tip = Words(load.FramesRefused ? "To see frames per second, add your Windows account to the group \"Performance Log Users\", then sign in to Windows again." : "Frames per second show while a DirectX game is drawing.", 12, true); tip.MaxWidth = 176; tip.HorizontalAlignment = HorizontalAlignment.Left; tip.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(tip);
         }
 
         public bool Quick { set { if (quick == value) return; quick = value; if (open) Draw(); } }
@@ -210,7 +276,7 @@ namespace GameChat
                 image.Width = w * by; image.Height = h * by; wide = Math.Max(120, image.Width); text.FontSize = Math.Max(10, Math.Min(18, 13 * s));
             }
             text.MaxWidth = Math.Min(wide, screen.Width / Scale - 60); bool round = Style.Soft(Look); root.Padding = image == null ? round ? new Thickness(13, 8, 13, 9) : new Thickness(9, 4, 9, 6) : new Thickness(round ? 6 : 4); if (round && image != null) text.Margin = new Thickness(5, 1, 5, 5);
-            Measured(root); Put();
+            Measured(whole); Put();
         }
 
         double FreeX { get { return Math.Max(0, screen.Width - (Width0 + 2 * Edge) * Scale); } }
@@ -228,7 +294,7 @@ namespace GameChat
             Pin.X = FreeX < 1 ? 0 : Math.Max(0, Math.Min(1, (x - screen.X - Edge * Scale) / FreeX)); Pin.Y = FreeY < 1 ? 0 : Math.Max(0, Math.Min(1, (y - screen.Y - Edge * Scale) / FreeY)); Put();
         }
 
-        public bool Open { set { if (open == value) return; open = value; close.IsVisible = open; if (zoom != null) Draw(); else Fit(); } }
+        public bool Open { set { if (open == value) return; open = value; close.IsVisible = open; if (veil != null) veil.IsVisible = open && image != null /* it would cover a few words */; if (zoom != null) Draw(); else Fit(); } }
         public bool OnClose(PixelPoint p) { var a = Area; double r = 34 * Scale * (zoom == null ? 1 : Pin.Scale); return open && p.X >= a.Right - r && p.Y <= a.Y + r; }
     }
 

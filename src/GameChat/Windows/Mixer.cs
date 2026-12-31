@@ -28,9 +28,9 @@ namespace GameChat.Windows
         static T Open<T>(IDevice d) { var id = typeof(T).GUID; object o; d.Activate(ref id, 23, IntPtr.Zero, out o); return (T)o; }
         static void Free(object o) { if (o != null) Marshal.ReleaseComObject(o); }
 
-        static void Master(Action<IMaster> use)
+        static bool Master(Action<IMaster> use, int flow = 0, int role = 0)
         {
-            var all = (IDevices)new DeviceEnumerator(); IDevice d = null; IMaster m = null; try { if (all.GetDefaultAudioEndpoint(0, 0, out d) != 0) return; m = Open<IMaster>(d); use(m); } finally { Free(m); Free(d); Free(all); }
+            var all = (IDevices)new DeviceEnumerator(); IDevice d = null; IMaster m = null; try { if (all.GetDefaultAudioEndpoint(flow, role, out d) != 0) return false; m = Open<IMaster>(d); use(m); return true; } finally { Free(m); Free(d); Free(all); }
         }
 
         // Every program that can make sound, on every output: voice chat is often on a headset of its own.
@@ -84,6 +84,10 @@ namespace GameChat.Windows
             if (id == "") Master(m => { m.SetMasterVolumeLevelScalar(v, ref who); m.SetMute(on, ref who); });
             else Each((name, pid, playing, l) => { if (!string.Equals(name, id, StringComparison.OrdinalIgnoreCase)) return; l.SetMasterVolume(v, ref who); l.SetMute(on, ref who); });
         }
+
+        // Windows can have one microphone for calls and another for the rest. It only counts as muted when both are. Null without one.
+        public static bool? Mic() { bool any = false, live = false; foreach (var role in new[] { 0, 2 }) any |= Master(m => { int on; m.GetMute(out on); live |= on == 0; }, 1, role); return any ? !live : (bool?)null; }
+        public static void SetMic(bool muted) { var who = Guid.Empty; foreach (var role in new[] { 0, 2 }) Master(m => m.SetMute(muted ? 1 : 0, ref who), 1, role); }
 
         // "Spotify" instead of a file name, where the program says so.
         static readonly Dictionary<string, string> titles = new Dictionary<string, string>();
