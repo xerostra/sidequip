@@ -20,8 +20,10 @@ static class GnomeLive {
   public static void Run() {
     hands = Process.Start(new ProcessStartInfo("python3", Environment.GetEnvironmentVariable("GAMECHAT_HANDS")) { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false }); Console.WriteLine("hands: " + hands.StandardOutput.ReadLine());
     Tap(1); Thread.Sleep(1500);   // GNOME starts with its overview open
+    // Before any other X program: GNOME only starts its X part for the first one, and its keyboard and mouse come a little later
+    var p = new X11Platform(); T.Check("started first, it knows this is Wayland", Get<bool>(p, "wayland"));
     var game = Process.Start(new ProcessStartInfo(Environment.ProcessPath, "gnome-game") { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false }); game.OutputDataReceived += (o, e) => { if (e.Data != null) lock (seen) seen.Add(e.Data); }; game.BeginOutputReadLine();
-    AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting(); var p = new X11Platform(); ChatView.Still = true; Quiet mixer; string said = "";
+    AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting(); ChatView.Still = true; Quiet mixer; string said = "";
     var cfg = new Config { Key = "Oem3", Everywhere = new Spot { X = 0, Y = 0 }, FadeSeconds = 30 }; var chat = new LocalEcho(); var stop = new CancellationTokenSource(); Overlay o = null;
     new Thread(() => { try { T.Check("the pretend game covers the screen", Until(() => p.Front().Fullscreen, 20), p.Front().Name + " " + p.Front().Handle); Shot("0-game"); Dispatcher.UIThread.Invoke(() => { o = new Overlay(cfg, chat, new ThemeStore(Path.Combine(AppContext.BaseDirectory, "themes")), Quiet.Over(p, out mixer), new PinStore(temp), new Gallery(temp + "-gallery")); o.Problem += t => said += t; }); Go(o, chat, p, cfg); }
       catch (Exception e) { T.Check("no crash", false, e.ToString()); } finally { try { game.Kill(); hands.Kill(); } catch (Exception) { } foreach (var f in new[] { temp, temp + "-gallery" }) if (Directory.Exists(f)) Directory.Delete(f, true); stop.Cancel(); } }) { IsBackground = true }.Start();
