@@ -16,8 +16,6 @@ namespace GameChat.Linux
         [DllImport(G)] static extern int gst_element_query_position(IntPtr e, int format, out long at);
         [DllImport(G)] static extern int gst_element_query_duration(IntPtr e, int format, out long length);
         [DllImport(G)] static extern int gst_element_seek_simple(IntPtr e, int format, int how, long to);
-        [DllImport(G)] static extern IntPtr gst_event_new_step(int format, ulong many, double rate, int flush, int within);
-        [DllImport(G)] static extern int gst_element_send_event(IntPtr e, IntPtr what);
         [DllImport(G)] static extern IntPtr gst_element_get_bus(IntPtr e);
         [DllImport(G)] static extern IntPtr gst_bus_pop_filtered(IntPtr bus, int kinds);
         [DllImport(G)] static extern void gst_mini_object_unref(IntPtr o);
@@ -37,7 +35,7 @@ namespace GameChat.Linux
         [StructLayout(LayoutKind.Sequential)] struct Value { public IntPtr Type; public long A, B; }
         const int Time = 3; const long Second = 1000000000;
 
-        IntPtr play, bus, sink; bool shown, stale; long last; DateTime since = DateTime.UtcNow;
+        IntPtr play, bus, sink; bool shown; long last; DateTime since = DateTime.UtcNow;
 
         void Put(string name, IntPtr v, bool text) { var x = new Value(); g_value_init(ref x, (IntPtr)((text ? 16 : 20) << 2)); if (text) g_value_set_string(ref x, v); else g_value_set_object(ref x, v); g_object_set_property(play, name, ref x); }
 
@@ -57,13 +55,13 @@ namespace GameChat.Linux
             m = gst_bus_pop_filtered(bus, 1); if (m != IntPtr.Zero) { gst_mini_object_unref(m); ended = true; }
             long at, length; if (gst_element_query_position(play, Time, out at) == 0) at = 0; if (gst_element_query_duration(play, Time, out length) == 0) length = 0; if (at != last || paused) { last = at; since = DateTime.UtcNow; } else if (length > 0 && at > length - Second / 5 && DateTime.UtcNow - since > TimeSpan.FromSeconds(.4)) ended = true;   // some sound outputs never say that they are done
             Now(ended && length > 0 ? (double)length / Second : (double)at / Second, (double)length / Second);
-            if (sink == IntPtr.Zero) return; var s = gst_app_sink_try_pull_sample(sink, 0); if (s == IntPtr.Zero && (paused || !shown) /* after moving a paused one, the new picture takes a moment */) s = gst_app_sink_try_pull_preroll(sink, 0); if (s == IntPtr.Zero) return;
-            if (stale) { stale = false; if (paused) { gst_mini_object_unref(s); gst_element_send_event(sink, gst_event_new_step(4, 2, 1, 1, 0)); return; } }   // after a jump, some decoders first hand out a picture from before it
+            if (sink == IntPtr.Zero) return; // While it stands still there is only this one, and asking for the next picture first would throw it away.
+            var s = paused || !shown ? gst_app_sink_try_pull_preroll(sink, 0) : IntPtr.Zero; if (s == IntPtr.Zero) s = gst_app_sink_try_pull_sample(sink, 0); if (s == IntPtr.Zero) return;
             int w, h; var c = gst_caps_get_structure(gst_sample_get_caps(s), 0); if (gst_structure_get_int(c, "width", out w) != 0 && gst_structure_get_int(c, "height", out h) != 0 && w > 0 && h > 0 && w <= 1280 && h <= 1280) { var f = new byte[w * h * 4]; fixed (byte* p = f) gst_buffer_extract(gst_sample_get_buffer(s), UIntPtr.Zero, p, (UIntPtr)f.Length); shown = true; Show(f, w, h); }
             gst_mini_object_unref(s);
         }
         protected override void Set(bool on) { gst_element_set_state(play, on ? 3 : 4); }
-        protected override void Jump(double to) { gst_element_seek_simple(play, Time, 1 | 4 /* right away, to the nearest whole picture */, (long)(to * Second)); shown = false; stale = true; }
+        protected override void Jump(double to) { gst_element_seek_simple(play, Time, 1 | 4 /* right away, to the nearest whole picture */, (long)(to * Second)); shown = false; }
         protected override void End() { if (sink != IntPtr.Zero) gst_object_unref(sink); if (bus != IntPtr.Zero) gst_object_unref(bus); if (play != IntPtr.Zero) { gst_element_set_state(play, 1); gst_object_unref(play); } sink = bus = play = IntPtr.Zero; }
     }
 }

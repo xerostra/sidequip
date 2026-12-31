@@ -29,7 +29,7 @@ namespace GameChat.Mac
         static readonly bool old = RuntimeInformation.ProcessArchitecture == Architecture.X64;
         static When Asked(IntPtr o, string s) { When r; if (!old) return AskWhen(o, sel_registerName(s)); AskWhenOld(out r, o, sel_registerName(s)); return r; }
 
-        IntPtr player, item, output; int turn = -1;
+        IntPtr player, item, output; int turn = -1; DateTime jumping;
 
         protected override void Open(string file, bool video)
         {
@@ -50,7 +50,9 @@ namespace GameChat.Mac
             M.Pool(() =>
             {
                 if ((long)M.Call(item, "status") == 2) throw new Exception("This Mac can't play this kind of file");
-                var now = Asked(player, "currentTime"); double length = Asked(item, "duration").Seconds; Now(now.Seconds, length); if (length > 0 && now.Seconds >= length - .03) ended = true;
+                var now = Asked(player, "currentTime"); double length = Asked(item, "duration").Seconds; Now(now.Seconds, length); bool done = length > 0 && now.Seconds >= length - .03;
+                // Jumping back takes a moment. Until then it still stands at its end, and stops again when told to play.
+                if (DateTime.UtcNow < jumping) { if (!paused) M.Call(player, "play"); } else if (done) ended = true;
                 if (output == IntPtr.Zero || Fresh(output, sel_registerName("hasNewPixelBufferForItemTime:"), now) == 0) return 0;
                 var b = Copy(output, sel_registerName("copyPixelBufferForItemTime:itemTimeForDisplay:"), now, IntPtr.Zero); if (b == IntPtr.Zero) return 0; if (turn < 0) turn = Way();
                 try { CVPixelBufferLockBaseAddress(b, 1); try { Draw(CVPixelBufferGetBaseAddress(b), (int)CVPixelBufferGetWidth(b), (int)CVPixelBufferGetHeight(b), (int)CVPixelBufferGetBytesPerRow(b)); } finally { CVPixelBufferUnlockBaseAddress(b, 1); } } finally { CVPixelBufferRelease(b); }
@@ -71,7 +73,7 @@ namespace GameChat.Mac
             fixed (byte* p = f) { var to = (int*)p; for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) { int sx = turn == 0 ? x : turn == 1 ? y : turn == 2 ? a - 1 - x : a - 1 - y, sy = turn == 0 ? y : turn == 1 ? b - 1 - x : turn == 2 ? b - 1 - y : x; to[y * tw + x] = *(int*)(from + (long)sy * step * line + sx * step * 4); } } Show(f, tw, th);
         }
         protected override void Set(bool on) { M.Call(player, on ? "pause" : "play"); }
-        protected override void Jump(double to) { TellWhen(player, sel_registerName("seekToTime:"), new When { Value = (long)(to * 600), Scale = 600, Flags = 1 }); }
+        protected override void Jump(double to) { jumping = DateTime.UtcNow.AddSeconds(.7); TellWhen(player, sel_registerName("seekToTime:"), new When { Value = (long)(to * 600), Scale = 600, Flags = 1 }); }
         protected override void End() { if (player == IntPtr.Zero) return; M.Call(player, "pause"); if (output != IntPtr.Zero) { M.Call(item, "removeOutput:", output); M.Call(output, "release"); } M.Call(player, "release"); M.Call(item, "release"); player = item = output = IntPtr.Zero; }
     }
 }
