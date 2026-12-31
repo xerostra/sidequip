@@ -243,14 +243,14 @@ namespace GameChat
 
         // ---- Pictures: a reduced copy from our own server, so senders never see who looked.
 
-        const int MaxPicture = 10 * 1024 * 1024;
+        const int MaxPicture = 10 * 1024 * 1024, MaxClip = 100 * 1024 * 1024;
 
         public byte[] Fetch(Picture p, bool full)
         {
             if (p.Data != null) return p.Data;
-            var m = Regex.Match(p.Url ?? "", @"^mxc://([A-Za-z0-9\[][A-Za-z0-9.:\-\[\]]{0,254})/([A-Za-z0-9_\-]{1,255})$"); var s = session;
-            if (!m.Success || s == null) throw new Exception("not a picture this app can load");
-            var id = Uri.EscapeDataString(m.Groups[1].Value) + "/" + m.Groups[2].Value; const string size = "?width=800&height=600&method=scale";
+            var id = MediaId(p.Url); var s = session;
+            if (id == null || s == null) throw new Exception("not a picture this app can load");
+            const string size = "?width=800&height=600&method=scale";
             // Newer servers want a login for pictures, older ones only know the second address. Some can't shrink every format.
             var urls = new[] { "/_matrix/client/v1/media/thumbnail/" + id + size, "/_matrix/media/v3/thumbnail/" + id + size, "/_matrix/client/v1/media/download/" + id };   // reversed when the full picture is wanted, so the others are the fallback
             if (full) Array.Reverse(urls);
@@ -272,12 +272,21 @@ namespace GameChat
             throw last;
         }
 
-        class TooBig : Exception { public TooBig() : base("the picture is too big") { } }
+        // A video or a sound, whole. Only when someone asked to play it.
+        public byte[] Fetch(Clip c)
+        {
+            if (c.Data != null) return c.Data; var id = MediaId(c.Url); var s = session; if (id == null || s == null) throw new Exception("not something this app can load");
+            try { return Download(s, "/_matrix/client/v1/media/download/" + id, MaxClip, 300000); }
+            catch (MatrixError e) when (e.Status == 400 || e.Status == 404) { return Download(s, "/_matrix/media/v3/download/" + id, MaxClip, 300000); }
+        }
+        static string MediaId(string url) { var m = Regex.Match(url ?? "", @"^mxc://([A-Za-z0-9\[][A-Za-z0-9.:\-\[\]]{0,254})/([A-Za-z0-9_\-]{1,255})$"); return m.Success ? Uri.EscapeDataString(m.Groups[1].Value) + "/" + m.Groups[2].Value : null; }
 
-        byte[] Download(Session s, string url)
+        class TooBig : Exception { public TooBig() : base("it is too big") { } }
+
+        byte[] Download(Session s, string url, int most = MaxPicture, int ms = 60000)
         {
             var req = new HttpRequestMessage(HttpMethod.Get, s.Server + url); req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + s.Token);
-            using var limit = new CancellationTokenSource(60000);   // for all of it, so a trickle can't go on forever
+            using var limit = new CancellationTokenSource(ms);   // for all of it, so a trickle can't go on forever
             var r = http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, limit.Token).GetAwaiter().GetResult();
             try
             {
@@ -291,7 +300,7 @@ namespace GameChat
                 using (var from = r.Content.ReadAsStream()) using (var to = new MemoryStream())
                 {
                     var part = new byte[65536]; int n;
-                    while ((n = from.ReadAsync(part, 0, part.Length, limit.Token).GetAwaiter().GetResult()) > 0) { to.Write(part, 0, n); if (to.Length > MaxPicture) throw new TooBig(); }
+                    while ((n = from.ReadAsync(part, 0, part.Length, limit.Token).GetAwaiter().GetResult()) > 0) { to.Write(part, 0, n); if (to.Length > most) throw new TooBig(); }
                     return to.ToArray();
                 }
             }
@@ -635,6 +644,10 @@ namespace GameChat
                 var size = video && Obj(info, "thumbnail_info").Count > 0 ? Obj(info, "thumbnail_info") : info; var file = Str(c, "filename"); var body = Str(c, "body") ?? "";
                 m.Picture = new Picture { Url = url, Video = video, Name = Clean(file ?? body, 80), W = Num(size, "w"), H = Num(size, "h") };
                 m.Text = file != null && file != body ? Clean(body, 600) : "";   // a caption, when there is one
+            }
+            var mime = (Str(info, "mimetype") ?? "").ToLowerInvariant(); if (Str(c, "url") != null && (video || kind == "m.audio" || kind == "m.file" && (mime.StartsWith("audio/") || mime.StartsWith("video/"))))
+            {
+                var named = Str(c, "filename"); var said = Str(c, "body") ?? ""; m.Clip = new Clip { Url = Str(c, "url"), Video = video || mime.StartsWith("video/"), Mime = mime, Length = Math.Max(0, Math.Min(86400, Num(info, "duration") / 1000)), Name = c.ContainsKey("org.matrix.msc3245.voice") ? "Voice message" : Clean(named ?? said, 80), Said = named != null && named != said ? Clean(said, 600) : "" };
             }
             var bundle = c.ContainsKey("gamechat.gallery") ? ReadBundle(Obj(c, "gamechat.gallery")) : null; if (bundle != null) { Bundle.Tell(m, bundle); return m; }
             var plan = Obj(c, "gamechat.plan"); DateTime when; var what = Clean(Str(plan, "name") ?? "", 60);

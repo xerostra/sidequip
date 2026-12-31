@@ -23,7 +23,7 @@ namespace GameChat
     // What the chat looks like. Used both over the game and in the settings preview.
     public class ChatView : Border
     {
-        class Line { public Message Message; public Border Plate, Frame, Face; public bool Follows; public Image Image; public TextBlock Text, Wait; public Run Who, Gap; public bool Own, Asked, Failed; public DateTime Until, Fading = DateTime.MaxValue; }
+        class Line { public Message Message; public Border Plate, Frame, Face, Strip, Disc, Track, Played; public TextBlock Time, Title; public string Sign; public bool Follows; public Image Image; public TextBlock Text, Wait; public Run Who, Gap; public bool Own, Asked, Failed; public DateTime Until, Fading = DateTime.MaxValue; }
 
         const int MaxLines = 100, MaxWhilePlaying = 6, FadeMs = 450;
         public static bool Still;   // the system asks for less motion
@@ -33,7 +33,7 @@ namespace GameChat
         public Func<Picture, Task<Bitmap>> Loader;   // null = pictures are shown as text
         public event Action Idle;            // nothing left to show
         public event Action<string> Picked;  // an emoji suggestion was clicked
-        public event Action<Message> CopyAsked, PinAsked, SaveAsked, ViewAsked, WhisperAsked, IgnoreAsked;
+        public event Action<Message> CopyAsked, PinAsked, SaveAsked, ViewAsked, WhisperAsked, IgnoreAsked, PlayAsked; public event Action<Message, double> SeekAsked;   // to a part of it, from 0 to 1
         public event Action PasteAsked, SnipAsked, DetachAsked, PinAttachedAsked, GalleryAsked, WhoAsked;
         public event Action<string> CommandPicked;
         public event Action<string> SaveAttachedAsked;   // into this tab
@@ -104,7 +104,7 @@ namespace GameChat
             else if (soft) l.Plate.Padding = new Thickness(size * .6, size * .25, size * .6, size * .28);
             // Someone going on talking reads as one block. A picture without words needs no empty line above it.
             if (soft && open && l.Follows) l.Plate.Padding = new Thickness(l.Plate.Padding.Left, size * .02, size * .6, size * .06);
-            l.Text.IsVisible = l.Frame == null || !Same(l) || l.Message.Text != "" || l.Message.Picture.Video;
+            l.Text.IsVisible = l.Frame == null && l.Strip == null || !Same(l) || Words(l.Message, l.Frame != null) != ""; if (l.Message.Clip != null) DressClip(l);
             if (l.Frame == null) return;
             l.Wait.FontSize = size * .8; l.Frame.Margin = new Thickness(0, size * .15, 0, size * .25);
             if (l.Failed) { l.Frame.Width = l.Frame.Height = double.NaN; l.Frame.Padding = new Thickness(size * .4, size * .15); return; }
@@ -165,20 +165,46 @@ namespace GameChat
             var l = new Line { Message = m, Text = t, Own = own, Plate = new Border { Child = t, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 1) } };
             if (m.Name == null) t.FontStyle = FontStyle.Italic;
             else { l.Who = new Run(Said(m)); l.Gap = new Run(); t.Inlines.Add(l.Who); t.Inlines.Add(l.Gap); }
-            var p = m.Picture; bool show = p != null && Loader != null; string kind = p == null ? "" : (p.Video ? "[video] " : "[image] ") + p.Name;
-            t.Inlines.Add(new Run(p == null || show && !p.Video ? m.Text : (kind + " " + m.Text).Trim()));
+            var p = m.Picture; bool show = p != null && Loader != null; t.Inlines.Add(new Run(Words(m, show)));
             if (show)
             {
                 l.Image = new Smooth { Stretch = Stretch.Uniform }; l.Wait = new TextBlock { Text = "Loading picture", TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                 l.Frame = new Border { HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = new Panel { Children = { l.Wait, l.Image } } };
+                if (m.Clip != null) ((Panel)l.Frame.Child).Children.Add(new Panel { Children = { Disc(l, 44), Pill(l) } });
                 l.Plate.Child = null; l.Plate.Child = new StackPanel { Children = { t, l.Frame } };
             }
+            else if (m.Clip != null) { l.Plate.Child = null; l.Plate.Child = new StackPanel { Children = { t, Strip(l) } }; }
             if (m.Name != null)
             {
                 var inside = l.Plate.Child; l.Plate.Child = null; l.Face = Style.Face(m.Name, theme.Accent, size, true); l.Face.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(l.Face, Dock.Left);
                 t.VerticalAlignment = VerticalAlignment.Center; l.Plate.Child = new DockPanel { Children = { l.Face, inside } };
             }
             Dress(l); return l;
+        }
+
+        static string Words(Message m, bool shown) { return m.Clip != null ? m.Picture != null ? m.Text : m.Clip.Said : m.Picture == null || shown ? m.Text : ("[image] " + m.Picture.Name + " " + m.Text).Trim(); }
+
+        // ---- Videos and sounds: a disc to play them, and for a sound how far it is
+
+        Border Disc(Line l, double across) { return l.Disc = new Border { Width = across, Height = across, CornerRadius = new CornerRadius(across / 2), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; }
+        Border Pill(Line l) { l.Time = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White }; return new Border { Child = l.Time, Background = new SolidColorBrush(Color.Parse("#B0000000")), CornerRadius = new CornerRadius(7), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsVisible = l.Message.Clip.Length > 0 }; }
+        Border Strip(Line l)
+        {
+            l.Title = new TextBlock { Text = l.Message.Clip.Name == "" ? l.Message.Clip.Video ? "Video" : "Sound" : l.Message.Clip.Name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis }; l.Time = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis }; l.Played = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; l.Track = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), Child = l.Played, Margin = new Thickness(0, 5, 0, 4), IsVisible = !l.Message.Clip.Video };
+            var row = new DockPanel(); var d = Disc(l, 36); d.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(d, Dock.Left); row.Children.Add(d); row.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { l.Title, l.Track, l.Time } }); return l.Strip = new Border { Child = row, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 7, 12, 7) };
+        }
+
+        void DressClip(Line l)
+        {
+            if (l.Sign == null) { l.Sign = "play"; l.Time.Text = l.Message.Clip.Length > 0 ? Widget.Clock(l.Message.Clip.Length) : l.Message.Clip.Video ? "Video" : "Sound"; } l.Disc.Background = Paint(theme.Accent); var i = Style.Icon(l.Sign, Style.On(theme.Accent), l.Disc.Width * .5); i.HorizontalAlignment = HorizontalAlignment.Center; if (l.Sign == "play") { i.Fill = i.Stroke; i.Margin = new Thickness(l.Disc.Width * .07, 0, 0, 0); } l.Disc.Child = i;
+            if (l.Strip == null) return; l.Strip.Width = Math.Max(140, Math.Min(size * 17, Width - 60 - (l.Face != null && theme.Faces ? size * 1.8 : 0))); l.Strip.CornerRadius = Style.Round(theme, 12); l.Strip.Background = Style.Tint(theme, .1); l.Strip.Margin = new Thickness(0, size * .15, 0, size * .2); l.Title.Foreground = Paint(theme.Text); l.Time.Foreground = Paint(theme.Notice); l.Title.FontSize = size * .82; l.Time.FontSize = size * .72; l.Track.Background = Style.Tint(theme, .22); l.Played.Background = Paint(theme.Accent);
+        }
+
+        // Where the one that is playing is now. Said replaces the time, such as when it can't be played.
+        public void Progress(Message m, double at, double length, bool on, string said = null)
+        {
+            var l = lines.LastOrDefault(x => x.Message == m); if (l == null || l.Disc == null) return; var sign = on ? "pause" : "play"; if (l.Sign != sign) { l.Sign = sign; DressClip(l); } if (length <= 0) length = m.Clip.Length;
+            if (l.Strip != null) { l.Time.Text = said ?? (at > 0 || on ? Widget.Clock(at) + (length > 0 ? " of " + Widget.Clock(length) : "") : length > 0 ? Widget.Clock(length) : "Sound"); double w = l.Track.Bounds.Width; l.Played.Width = length > 0 ? w * Math.Min(1, at / length) : 0; } if (on && l.Until < DateTime.UtcNow.AddSeconds(2) && !m.Old) l.Until = DateTime.UtcNow.AddSeconds(2);
         }
 
         // While open, only pictures that are in view or about to be.
@@ -362,9 +388,11 @@ namespace GameChat
         public bool Click(Point p)
         {
             var b = ButtonAt(p); if (b != null) { ((Action)b.Tag)(); return true; }
-            var l = Over(scroll, p) ? lines.FirstOrDefault(x => x.Frame != null && x.Image.Source != null && Over(x.Frame, p)) : null;
+            var l = Over(scroll, p) ? lines.FirstOrDefault(x => x.Frame != null && (x.Image.Source != null || x.Message.Clip != null) && Over(x.Frame, p)) : null;
+            var s = Over(scroll, p) ? lines.FirstOrDefault(x => x.Strip != null && Over(x.Strip, p)) : null;
+            if (s != null) { var t = s.Track.TranslatePoint(default(Point), this); if (s.Sign == "pause" && s.Track.IsVisible && t != null && p.X >= t.Value.X && Math.Abs(p.Y - t.Value.Y - 2) < 8) { if (SeekAsked != null) SeekAsked(s.Message, (p.X - t.Value.X) / s.Track.Bounds.Width); } else if (PlayAsked != null) PlayAsked(s.Message); return true; }
             if (l == null) return false;
-            if (ViewAsked != null) ViewAsked(l.Message); return true;
+            var asked = l.Message.Clip != null ? PlayAsked : ViewAsked; if (asked != null) asked(l.Message); return true;
         }
 
         // The place in the typed text under the pointer.

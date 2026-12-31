@@ -55,7 +55,7 @@ namespace GameChat
             platform.MouseMoved += Moved;
             platform.MouseButton += (b, down) => After(() => Button(b, down));
             platform.MouseWheel += n => After(() => Wheel(n));
-            view.CopyAsked += Copy; view.PinAsked += PinIt; view.ViewAsked += View; view.PasteAsked += Paste; view.SnipAsked += StartSnip; view.DetachAsked += () => Attach(null, ""); view.SaveAsked += SaveMessage; view.GalleryAsked += OpenGallery; view.WhoAsked += SwitchWho; view.WhisperAsked += m => { var t = Input ?? ""; Put("/w " + (m.Whisper ?? m.Name) + " " + (Command.Is(t) ? "" : t)); }; view.IgnoreAsked += m => { var t = (Input ?? "").Trim(); if (t != "" && !Command.Is(t)) Remember(t); var n = transport.NameOf(m.From); Put("/ignore " + (transport.People.Contains(n) ? n : m.From)); };   // Enter does it; what you were typing comes back with Up
+            view.CopyAsked += Copy; view.PinAsked += PinIt; view.ViewAsked += View; view.PlayAsked += PlayIt; view.SeekAsked += (m, to) => { if (m == playing && player != null) player.Seek(to * player.Length); }; film.Tick += delegate { Roll(); }; view.PasteAsked += Paste; view.SnipAsked += StartSnip; view.DetachAsked += () => Attach(null, ""); view.SaveAsked += SaveMessage; view.GalleryAsked += OpenGallery; view.WhoAsked += SwitchWho; view.WhisperAsked += m => { var t = Input ?? ""; Put("/w " + (m.Whisper ?? m.Name) + " " + (Command.Is(t) ? "" : t)); }; view.IgnoreAsked += m => { var t = (Input ?? "").Trim(); if (t != "" && !Command.Is(t)) Remember(t); var n = transport.NameOf(m.From); Put("/ignore " + (transport.People.Contains(n) ? n : m.From)); };   // Enter does it; what you were typing comes back with Up
             view.SaveAttachedAsked += t => { var p = attachment; var words = Input; if (!Keep(words, p, null, t, true)) return; Attach(null, ""); Clear(); };
             view.PinAttachedAsked += () => { var p = attachment; var c = caption; Attach(null, ""); PinIt(new Message { Name = transport.Self ?? "You", Text = c, Picture = p }); };
             watch.Tick += delegate { Watch(); };
@@ -206,7 +206,7 @@ namespace GameChat
             if (panel != null) { if (button == 0) { if (down && !sheet.Area.Contains(At)) panel.Finish(); else if (down) panel.Press(In(sheet)); else panel.Release(In(sheet)); } return; }
             if (!down) { if (button == 0) { foreach (var c in cards) c.LetGo(); if (dragged != null) Safely(pins.Save); dragged = null; selecting = false; if (born != null) Drop(); } return; }
             if (tray != null) { var kind = born != null || button != 0 ? null : tray.KindAt(At); if (kind != null) Grab(kind); else if (born == null) EndTray(); return; }
-            if (viewer != null) { EndView(); return; }
+            if (viewer != null) { var f = viewer as Film; if (f != null && f.Area.Contains(At)) { double to; var act = f.Press(At, out to); if (button == 0) { if (act == Film.Act.Close) EndView(); else if (act == Film.Act.Seek && player != null) player.Seek(to * player.Length); else if (act == Film.Act.Toggle) Toggle(); } return; } EndView(); return; }
             if (OnBar) { if (button == 0) OpenTray(); return; }
             var card = CardAt();
             if (card != null)
@@ -453,7 +453,27 @@ namespace GameChat
         {
             EndView(); viewer = new Viewer(m.Picture, game.Screen, Scale, Load(m.Picture), () => Task.Run(() => Pictures.Decode(transport.Fetch(m.Picture, true), 2560))); view.Hover(null); viewer.Present(platform); platform.Raise(pointer);
         }
-        void EndView() { if (viewer != null) viewer.Close(); viewer = null; }
+        void EndView() { if (viewer is Film) EndPlay(); if (viewer != null) viewer.Close(); viewer = null; }
+
+        // ---- Playing a video or a sound. A sound goes on when the chat closes, a video ends with it.
+
+        Player player; Message playing; string playFile; readonly DispatcherTimer film = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(15) };
+        void Toggle() { if (player != null && player.Trouble == null) player.Pause(!player.Ended && !player.Paused); }
+        async void PlayIt(Message m)
+        {
+            if (m == playing) { if (player != null && player.Trouble == null || player == null) { Toggle(); return; } } EndView(); EndPlay(); playing = m; var c = m.Clip; string file = null, no = null;
+            if (c.Video) { viewer = new Film(themes.Get(cfg.ThemeFor(game.Name)), game.Screen, Scale, m.Picture == null ? 0 : m.Picture.W, m.Picture == null ? 0 : m.Picture.H, m.Picture == null ? null : Load(m.Picture)); view.Hover(null); viewer.Present(platform); platform.Raise(pointer); } else view.Progress(m, 0, 0, true, "Loading");
+            try { file = await Task.Run(() => { var data = transport.Fetch(c); var f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sidequip-" + Guid.NewGuid().ToString("N") + c.Ending); System.IO.File.WriteAllBytes(f, data); return f; }); } catch (Exception e) { no = "Couldn't load it: " + e.Message; }
+            if (playing != m) { if (file != null) Forget(file); return; } if (no != null) { var v = viewer as Film; if (v != null) v.Tell(0, 0, false, no); else view.Progress(m, 0, 0, false, no); playing = null; return; }
+            playFile = file; player = platform.Play(file, c.Video); film.Start();
+        }
+        void Roll()
+        {
+            var p = player; if (p == null) return; var v = viewer as Film; byte[] f; int w, h; if (v != null && p.Take(out f, out w, out h)) v.Frame(f, w, h); bool on = !p.Paused && !p.Ended; var no = p.Trouble;
+            if (v != null) v.Tell(p.At, p.Length, on && no == null, no ?? (p.Length <= 0 && p.At <= 0 ? "Loading video" : null)); else if (no != null) { var m = playing; EndPlay(); view.Progress(m, 0, 0, false, no); } else if (p.Ended) EndPlay(); else view.Progress(playing, p.At, p.Length, on);
+        }
+        public void EndPlay() { film.Stop(); var p = player; var f = playFile; var m = playing; player = null; playFile = null; playing = null; if (m != null) view.Progress(m, 0, 0, false); if (p != null) Task.Run(() => { p.Dispose(); Forget(f); }); }
+        static void Forget(string file) { try { System.IO.File.Delete(file); } catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { } }
 
         // ---- Pins: only on this screen, only for the game they were made in.
 

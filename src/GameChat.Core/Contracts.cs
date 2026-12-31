@@ -7,6 +7,15 @@ namespace GameChat
     // A picture, or the still of a video. Url belongs to the chat service; only Fetch can turn it into bytes.
     public class Picture { public string Url, Name; public bool Video; public double W, H; public byte[] Data; public string Mime; }   // Data: known already, such as a snip
 
+    // A video or a sound someone sent. Said is what they wrote with it.
+    public class Clip
+    {
+        public string Url, Name = "", Said = "", Mime = ""; public bool Video; public double Length; public byte[] Data;   // Length in seconds, 0 when it isn't known
+        static readonly string[] kinds = { "video/mp4", ".mp4", "video/quicktime", ".mov", "video/webm", ".webm", "video/x-matroska", ".mkv", "audio/ogg", ".ogg", "audio/opus", ".ogg", "audio/mpeg", ".mp3", "audio/mp3", ".mp3", "audio/mp4", ".m4a", "audio/x-m4a", ".m4a", "audio/aac", ".aac", "audio/wav", ".wav", "audio/x-wav", ".wav", "audio/wave", ".wav", "audio/flac", ".flac", "audio/x-flac", ".flac", "audio/webm", ".webm" };
+        // Never the ending of the sent name, so nothing else can be passed off as a video.
+        public string Ending { get { var m = (Mime ?? "").Split(';')[0].Trim().ToLowerInvariant(); int i = Array.IndexOf(kinds, m); return i >= 0 ? kinds[i + 1] : Video ? ".mp4" : ".ogg"; } }
+    }
+
     public class Message
     {
         public volatile string Id;   // null until the server has it
@@ -16,6 +25,7 @@ namespace GameChat
         public bool Own;             // written by you; names alone can be copied
         public bool Old;             // history from before the chat was opened
         public Picture Picture;
+        public Clip Clip;            // Picture is then its still, if it has one
         public string Whisper;       // the other person, when only the two of you can see it
         public string Plan; public DateTime At;   // something to do together, and when (UTC)
         public Bundle Bundle;        // things from a gallery, to keep
@@ -49,6 +59,7 @@ namespace GameChat
         string Ignore(string who, bool on);   // a name or an account; the account, or null when there is nobody like that
         string NameOf(string account);
         byte[] Fetch(Picture p, bool full);   // blocking; throws when it can't be loaded. Otherwise a smaller copy
+        byte[] Fetch(Clip c);             // blocking; throws when it can't be loaded
         string Room { get; }              // null when not in one
         string Self { get; }              // your own display name
         string Hint { get; }              // shown in the empty text box
@@ -73,6 +84,7 @@ namespace GameChat
         public void Share(Bundle b) { foreach (var p in b.Posts) if (p.Open != null) p.Picture = p.Open(); var m = new Message { Id = Guid.NewGuid().ToString(), Name = "Me", Own = true }; Bundle.Tell(m, b); if (Received != null) Received(m); }
         public string Room { get { return "local"; } }
         public byte[] Fetch(Picture p, bool full) { if (p.Data != null) return p.Data; throw new Exception("no pictures here"); }
+        public byte[] Fetch(Clip c) { if (c.Data != null) return c.Data; throw new Exception("nothing to play here"); }
         public string Self { get { return "Me"; } }
         public string Hint { get { return "Type a message"; } }
     }

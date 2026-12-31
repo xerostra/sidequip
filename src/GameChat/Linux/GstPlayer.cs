@@ -35,7 +35,7 @@ namespace GameChat.Linux
         [StructLayout(LayoutKind.Sequential)] struct Value { public IntPtr Type; public long A, B; }
         const int Time = 3; const long Second = 1000000000;
 
-        IntPtr play, bus, sink; bool shown;
+        IntPtr play, bus, sink; bool shown; long last; DateTime since = DateTime.UtcNow;
 
         void Put(string name, IntPtr v, bool text) { var x = new Value(); g_value_init(ref x, (IntPtr)((text ? 16 : 20) << 2)); if (text) g_value_set_string(ref x, v); else g_value_set_object(ref x, v); g_object_set_property(play, name, ref x); }
 
@@ -53,7 +53,8 @@ namespace GameChat.Linux
         {
             var m = gst_bus_pop_filtered(bus, 2); if (m != IntPtr.Zero) { gst_mini_object_unref(m); throw new Exception("This PC can't play this kind of file"); }
             m = gst_bus_pop_filtered(bus, 1); if (m != IntPtr.Zero) { gst_mini_object_unref(m); ended = true; }
-            long at, length; if (gst_element_query_position(play, Time, out at) == 0) at = 0; if (gst_element_query_duration(play, Time, out length) == 0) length = 0; Now(ended && length > 0 ? (double)length / Second : (double)at / Second, (double)length / Second);
+            long at, length; if (gst_element_query_position(play, Time, out at) == 0) at = 0; if (gst_element_query_duration(play, Time, out length) == 0) length = 0; if (at != last || paused) { last = at; since = DateTime.UtcNow; } else if (length > 0 && at > length - Second / 5 && DateTime.UtcNow - since > TimeSpan.FromSeconds(.4)) ended = true;   // some sound outputs never say that they are done
+            Now(ended && length > 0 ? (double)length / Second : (double)at / Second, (double)length / Second);
             if (sink == IntPtr.Zero) return; var s = gst_app_sink_try_pull_sample(sink, 0); if (s == IntPtr.Zero && !shown) s = gst_app_sink_try_pull_preroll(sink, 0); if (s == IntPtr.Zero) return;
             int w, h; var c = gst_caps_get_structure(gst_sample_get_caps(s), 0); if (gst_structure_get_int(c, "width", out w) != 0 && gst_structure_get_int(c, "height", out h) != 0 && w > 0 && h > 0 && w <= 1280 && h <= 1280) { var f = new byte[w * h * 4]; fixed (byte* p = f) gst_buffer_extract(gst_sample_get_buffer(s), UIntPtr.Zero, p, (UIntPtr)f.Length); shown = true; Show(f, w, h); }
             gst_mini_object_unref(s);

@@ -322,6 +322,7 @@ namespace GameChat
     // A picture from the chat, big, until the next click.
     public class Viewer : Glass
     {
+        protected Viewer(string title) : base(title) { }
         public Viewer(Picture p, PixelRect screen, double scale, Task<Bitmap> small, Func<Task<Bitmap>> full) : base("Sidequip picture")
         {
             Scale = scale; var image = new Smooth { Stretch = Stretch.Uniform }; var root = new Border { Child = image, Background = Brushes.Black, Padding = new Thickness(2) }; Content = root;
@@ -334,6 +335,46 @@ namespace GameChat
         }
 
         static async void Load(Action<Bitmap> show, Task<Bitmap> small, Func<Task<Bitmap>> full) { try { show(await small); show(await full()); } catch (Exception) { } }   // the small one is good enough
+    }
+
+    // A video over the game, with a bar to pause it and move through it.
+    public class Film : Viewer
+    {
+        public enum Act { None, Toggle, Seek, Close }
+        const double High = 46; readonly PixelRect screen; readonly Smooth image = new Smooth { Stretch = Stretch.Uniform }; readonly TextBlock note, time; readonly Border toggle, close, track, played, root; readonly Theme look; string sign; WriteableBitmap paper; double shape;
+
+        public Film(Theme t, PixelRect screen, double scale, double w, double h, Task<Bitmap> still) : base("Sidequip video")
+        {
+            this.screen = screen; Scale = scale; look = t; Func<double, TextBlock> words = s => new TextBlock { FontSize = s, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }; note = words(15); note.HorizontalAlignment = HorizontalAlignment.Center; note.TextAlignment = TextAlignment.Center; note.Margin = new Thickness(20); time = words(13); time.TextWrapping = TextWrapping.NoWrap; time.Margin = new Thickness(12, 0, 6, 0);
+            Func<Border> button = () => new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = ChatView.Paint(t.Accent), VerticalAlignment = VerticalAlignment.Center }; toggle = button(); close = button(); var x = Style.Icon("close", Style.On(t.Accent), 15); x.HorizontalAlignment = HorizontalAlignment.Center; close.Child = x;
+            played = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = ChatView.Paint(t.Accent), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.Parse("#50FFFFFF")), Child = played, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var bar = new DockPanel { Height = High, Margin = new Thickness(8, 0) }; DockPanel.SetDock(toggle, Dock.Left); DockPanel.SetDock(close, Dock.Right); DockPanel.SetDock(time, Dock.Right); foreach (var c in new Control[] { toggle, close, time, track }) bar.Children.Add(c);
+            var whole = new StackPanel { Children = { new Panel { Children = { image, new Border { Child = note, Background = new SolidColorBrush(Color.Parse("#90000000")), CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } } }, bar } }; TextElement.SetFontFamily(whole, new FontFamily(t.Font));
+            root = new Border { Child = whole, Background = Brushes.Black, CornerRadius = new CornerRadius(Math.Min(t.Corner, 12)), ClipToBounds = true }; Content = root; Fit(w >= 1 && h >= 1 ? w / h : 16 / 9.0); Tell(0, 0, true, "Loading video"); First(still);
+        }
+        async void First(Task<Bitmap> still) { try { if (still != null) { var b = await still; if (paper == null) image.Source = b; } } catch (Exception) { } }
+
+        void Fit(double wide)
+        {
+            shape = Math.Max(.2, Math.Min(5, wide)); double w = .7 * screen.Width / Scale, h = w / shape, most = .72 * screen.Height / Scale; if (h > most) { h = most; w = h * shape; } image.Width = Math.Max(w, 1); image.Height = h; root.Width = Math.Max(w, 320);
+            Measured(root); Position = new PixelPoint(screen.X + (screen.Width - Area.Width) / 2, screen.Y + (screen.Height - Area.Height) / 2);
+        }
+        public void Frame(byte[] f, int w, int h)
+        {
+            if (paper == null || paper.PixelSize.Width != w || paper.PixelSize.Height != h) { paper = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Opaque); image.Source = paper; if (Math.Abs((double)w / h - shape) > .02) Fit((double)w / h); }
+            using (var l = paper.Lock()) for (int y = 0; y < h; y++) System.Runtime.InteropServices.Marshal.Copy(f, y * w * 4, l.Address + y * l.RowBytes, w * 4); image.InvalidateVisual();
+        }
+        public void Tell(double at, double length, bool on, string said)
+        {
+            note.Text = said ?? ""; ((Control)note.Parent).IsVisible = said != null; time.Text = Widget.Clock(at) + (length > 0 ? " / " + Widget.Clock(length) : ""); played.Width = length > 0 ? track.Bounds.Width * Math.Min(1, at / length) : 0;
+            var s = on ? "pause" : "play"; if (s == sign) return; sign = s; var i = Style.Icon(s, Style.On(look.Accent), 16); i.HorizontalAlignment = HorizontalAlignment.Center; if (!on) i.Fill = i.Stroke; toggle.Child = i;
+        }
+
+        public Act Press(PixelPoint p, out double part)
+        {
+            part = 0; var q = new Point((p.X - Position.X) / Scale, (p.Y - Position.Y) / Scale); Func<Control, double, bool> on = (c, more) => { var o = c.TranslatePoint(default(Point), this); return o != null && new Rect(o.Value, c.Bounds.Size).Inflate(more).Contains(q); };
+            if (on(close, 3)) return Act.Close; if (on(track, 10)) { part = Math.Max(0, Math.Min(1, (q.X - track.TranslatePoint(default(Point), this).Value.X) / Math.Max(1, track.Bounds.Width))); return Act.Seek; } return on(toggle, 3) || q.Y < image.Height ? Act.Toggle : Act.None;
+        }
     }
 
     // Our own mouse pointer: the game may hide, lock or recenter the real one.
