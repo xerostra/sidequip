@@ -20,6 +20,15 @@ namespace GameChat
         public string Paper, Ink;   // a note's own colors, or null for the usual ones
         public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>();
         public double X = 1, Y = 0, Scale = 1;   // place as a part of the free screen, like Spot
+
+        // As it was before changes that may be undone.
+        public Pin Copy() { return new Pin { Message = new Message() }.Set(this); }
+        public Pin Set(Pin o)
+        {
+            Game = o.Game; File = o.File; Kind = o.Kind; At = o.At; Day = o.Day; Utc = o.Utc; Count = o.Count; Goal = o.Goal; Length = o.Length; Before = o.Before; Started = o.Started; Paper = o.Paper; Ink = o.Ink; Message.Text = o.Message.Text;
+            Items.Clear(); foreach (var i in o.Items) Items.Add(new Item { Text = i.Text, Done = i.Done }); return Look(o);
+        }
+        public Pin Look(Pin o) { X = o.X; Y = o.Y; Scale = o.Scale; Fade = o.Fade; Hide = o.Hide; Up = o.Up; Down = o.Down; return this; }
     }
 
     // Pins and their pictures, saved on this PC so they survive restarts and never depend on the server.

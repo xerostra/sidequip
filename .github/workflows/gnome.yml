@@ -12,7 +12,7 @@ jobs:
     env: { DOTNET_CLI_TELEMETRY_OPTOUT: 1, AVALONIA_TELEMETRY_OPTOUT: 1, DOTNET_NOLOGO: 1 }
     steps:
       - run: dnf -y -q --setopt=install_weak_deps=False install git libicu gnome-shell xorg-x11-server-Xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk python3-dbusmock python3-gobject dbus-daemon mesa-dri-drivers libX11 libXi libXtst libXrandr libXfixes libXcursor libXcomposite libSM libICE fontconfig google-noto-sans-vf-fonts glib2 procps-ng pipewire pipewire-utils pipewire-gstreamer wireplumber gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav pulseaudio-libs dotnet-sdk-10.0
-      - run: dnf -y -q --enablerepo=fedora-cisco-openh264 --allowerasing install openh264 gstreamer1-plugin-openh264
+      - run: dnf -y -q --enablerepo=fedora-cisco-openh264 install --allowerasing openh264 gstreamer1-plugin-openh264
       - uses: actions/checkout@v4
       - run: dotnet publish tests/GameChat.App.Tests -c Debug -r linux-x64 --self-contained -o /tmp/app -v q
       - name: Sound, with only what Fedora comes with

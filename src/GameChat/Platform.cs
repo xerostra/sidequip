@@ -16,6 +16,11 @@ namespace GameChat
     public class Song
     {
         public string Id, Player = "", Title = "", Artist = ""; public bool Playing;
+        // In seconds: how long it is, 0 when the player doesn't say, and how far it was at that moment.
+        public double Length, Was, Rate = 1; public DateTime Seen = DateTime.UtcNow;
+        public double At(DateTime now) { return Math.Max(0, Math.Min(Length, Was + (Playing ? Math.Max(0, (now - Seen).TotalSeconds) * Rate : 0))); }
+        // Some players only tell whole seconds. A little off isn't a jump, so the bar keeps going smoothly.
+        public void Follow(Song old, DateTime now) { if (old != null && old.Id == Id && old.Title == Title && old.Artist == Artist && old.Length == Length && old.Playing && Playing && old.Rate == Rate && Math.Abs(old.At(now) - At(now)) < 1.5) { Was = old.Was; Seen = old.Seen; } }
         static readonly string[] known = { "spotify", "Spotify", "chrome", "Chrome", "msedge", "Edge", "microsoftedge", "Edge", "firefox", "Firefox", "308046B0AF4A39CB", "Firefox", "brave", "Brave", "opera", "Opera", "vivaldi", "Vivaldi", "zunemusic", "Media Player", "applemusic", "Apple Music", "vlc", "VLC", "tidal", "TIDAL", "deezer", "Deezer", "foobar2000", "foobar2000", "musicbee", "MusicBee" };
         // Systems only know a technical name, such as "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify".
         public static string Named(string id)

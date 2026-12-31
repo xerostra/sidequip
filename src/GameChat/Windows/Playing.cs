@@ -21,6 +21,19 @@ namespace GameChat.Windows
         // The numbers are places in Windows.Media.Control's interfaces, as listed in Windows' own description of them.
         internal static IntPtr Get(IntPtr o, int place) { IntPtr r; Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)(*(void***)o)[place])(o, &r)); return r; }
         static int Number(IntPtr o, int place) { int r; Check(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)(*(void***)o)[place])(o, &r)); return r; }
+        static long Big(IntPtr o, int place) { long r; Check(((delegate* unmanaged[Stdcall]<IntPtr, long*, int>)(*(void***)o)[place])(o, &r)); return r; }
+        // Players only tell where they are now and then, so Windows also keeps when that was.
+        static void Times(IntPtr player, IntPtr state, Song s)
+        {
+            IntPtr line = IntPtr.Zero, rate = IntPtr.Zero;
+            try
+            {
+                line = Get(player, 8); if (line == IntPtr.Zero) return; double from = Big(line, 6) / 1e7, length = Big(line, 7) / 1e7 - from; if (length < 1 || length > 360000) return; s.Was = Big(line, 10) / 1e7 - from; s.Length = length;
+                var now = DateTime.UtcNow; long told = Big(line, 11); var at = told > 0 && told < now.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(told) : now; s.Seen = now - at < TimeSpan.FromDays(1) ? at : now;
+                if (state != IntPtr.Zero && (rate = Get(state, 10)) != IntPtr.Zero) { double r; Check(((delegate* unmanaged[Stdcall]<IntPtr, double*, int>)(*(void***)rate)[6])(rate, &r)); if (r > 0 && r <= 16) s.Rate = r; }
+            }
+            catch (Exception) { s.Length = 0; } finally { Free(rate); Free(line); }
+        }
         internal static string Text(IntPtr o, int place) { var h = Get(o, place); if (h == IntPtr.Zero) return ""; int n; var p = WindowsGetStringRawBuffer(h, out n); var s = Marshal.PtrToStringUni(p, n); WindowsDeleteString(h); return s; }
         internal static void Check(int e) { if (e < 0) Marshal.ThrowExceptionForHR(e); }
         internal static void Free(IntPtr o) { if (o != IntPtr.Zero) Marshal.Release(o); }
@@ -68,7 +81,7 @@ namespace GameChat.Windows
                 Each((id, player) =>
                 {
                     IntPtr about = IntPtr.Zero, state = IntPtr.Zero;
-                    try { state = Get(player, 9); var s = new Song { Id = id, Player = Song.Named(id), Playing = state != IntPtr.Zero && Number(state, 7) == 4 }; about = Answer(Get(player, 7)); if (about != IntPtr.Zero) { s.Title = Tidy(Text(about, 6)); s.Artist = Tidy(Text(about, 9)); } all.Add(s); }
+                    try { state = Get(player, 9); var s = new Song { Id = id, Player = Song.Named(id), Playing = state != IntPtr.Zero && Number(state, 7) == 4 }; Times(player, state, s); about = Answer(Get(player, 7)); if (about != IntPtr.Zero) { s.Title = Tidy(Text(about, 6)); s.Artist = Tidy(Text(about, 9)); } all.Add(s); }
                     finally { Free(state); Free(about); } return false;
                 });
                 return all.OrderBy(s => s.Id != front).ToArray();

@@ -104,7 +104,7 @@ namespace GameChat
             if (kind == "note")
             {
                 all.Spacing = 2; bool put = false;
-                foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.Foreground = letters; t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; all.Children.Add(t); }
+                foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.Foreground = letters; t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; var to = i; all.Children.Add(new Border { Child = t, CornerRadius = Style.Round(theme, 8), Background = Brushes.Transparent, Tag = new Act { Click = () => Go(to) } }); }
                 if (!put) all.Children.Add(Box("line", 236, 15, pin.Items.Count == 0 ? "Come back to the locked door" : "Next line")); DrawColors();
             }
             else if (Widget.Bare(kind)) { var t = Words(kind == "volume" ? "Volume of the game" : kind == "music" ? "Music" : "Microphone", 15); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(1, 0, 0, 2); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(t); if (kind == "volume") { KeyRow("up", "plus", "turns it up"); KeyRow("down", "minus", "turns it down"); } else if (kind == "music") { KeyRow("up", "play", "plays and pauses"); KeyRow("down", "next", "goes to the next song"); } else KeyRow("up", "micoff", "mutes and unmutes"); }
@@ -121,7 +121,7 @@ namespace GameChat
                 all.Children.Add(row); if (Timed) KeyRow("up", "play", "starts and pauses it"); else { KeyRow("up", "plus", "adds one"); KeyRow("down", "minus", "takes one away"); }
             }
             if (trouble != "") { var t = Words(trouble, 13); t.FontWeight = FontWeight.SemiBold; t.MaxWidth = 236; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
-            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : "Enter goes to the next line"  : kind == "clock" ? "You also hear about it 10 minutes before. Leave the time empty for just a clock." : kind == "reset" ? "Put a day in front for a weekly one. UTC is world time; without it, it's your own." : kind == "break" ? "Counts only while a game is on" : "Keys work while you are playing", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
+            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : pin.Items.Count > 0 ? "Click a line to change it" : "Enter goes to the next line"  : kind == "clock" ? "You also hear about it 10 minutes before. Leave the time empty for just a clock." : kind == "reset" ? "Put a day in front for a weekly one. UTC is world time; without it, it's your own." : kind == "break" ? "Counts only while a game is on" : "Keys work while you are playing", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
             var done = Chip("Done", true, Finish); done.HorizontalAlignment = HorizontalAlignment.Left; done.Margin = new Thickness(0, 8, 0, 0); all.Children.Add(done); if (Grown != null) Grown();
         }
 
@@ -152,6 +152,13 @@ namespace GameChat
             trouble = Widget.AddLines(pin, Emoji.Expand(text)) == 0 ? "A note can have 50 lines. Clear some first." : ""; Changed(pin); if (trouble == "") { said["line"] = ""; at = null; } Begin("line");
         }
 
+        // To another line of the note, with this one kept.
+        void Go(Item to)
+        {
+            Keep(); var t = Emoji.Expand(said["line"].Trim()); if (item == null) { if (t != "") Widget.AddLines(pin, t); } else if (t == "") pin.Items.Remove(item); else item.Text = t;
+            Changed(pin); item = to; said["line"] = to.Text; at = null; Begin("line");
+        }
+
         // The key that was pressed after "Choose a key": null for none after all, "" when it can't be used.
         public void Chosen(string key)
         {
@@ -178,6 +185,21 @@ namespace GameChat
         }
         void Typed() { foreach (var l in this.GetVisualDescendants().OfType<TypeLine>().Where(l => l.Live)) { l.Text = edit.Text; l.Caret = edit.Caret; l.Anchor = edit.Anchor; l.InvalidateVisual(); } }
         public void Type(string s) { if (asking != null) return; if (engine != null) { engine.SelectedText = s; return; } edit.Insert(s); Typed(); }
+
+        public void Paste(string t) { if (string.IsNullOrEmpty(t)) return; if (kind == "note" && t.Trim().Contains('\n')) Lines(t); else Type(t.Replace("\r", "").Replace("\n", " ")); }
+
+        // For a window that has the real keyboard. True when the key should do nothing else until it's let go.
+        public bool Hear(KeyEventArgs e, Action paste)
+        {
+            bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            if (Asking)
+            {
+                e.Handled = true; if (e.Key >= Key.LeftShift && e.Key <= Key.RightAlt || e.Key == Key.LWin || e.Key == Key.RWin) return false;
+                Chosen(e.Key == Key.Escape ? null : Hotkey.From(Hotkey.Names.FirstOrDefault(n => { Key x; return Enum.TryParse(n, out x) && x == e.Key; }), ctrl, alt, shift)); return true;
+            }
+            var k = GalleryView.KeyOf(e); if (k == EditKey.Paste) { e.Handled = true; paste(); } else if (k != EditKey.Copy && k != EditKey.Left && k != EditKey.Right && Keys(k, shift, ctrl)) e.Handled = true;
+            return k == EditKey.Enter || k == EditKey.Esc;
+        }
 
         // True when it was used up here.
         public bool Keys(EditKey k, bool shift, bool ctrl)
@@ -220,20 +242,6 @@ namespace GameChat
         void Fit() { Measured(view); int e = (int)(16 * Scale); var a = Area; Position = new PixelPoint(Math.Max(screen.X, Math.Min(from.X, screen.Right - e - a.Width)), Math.Max(screen.Y, Math.Min(from.Y, screen.Bottom - e - a.Height))); }
     }
 
-    // The button for it, on the screen next to the chat instead of in it.
-    public class AddBar : Glass
-    {
-        readonly Border root; readonly Theme look;
-        public AddBar(Theme t, double scale) : base("Sidequip add widget")
-        {
-            Scale = scale; look = t; bool soft = Style.Soft(t); var words = new TextBlock { Text = "Add widget", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = ChatView.Paint(t.Text), VerticalAlignment = VerticalAlignment.Center }; TextElement.SetFontFamily(words, new FontFamily(t.Font));
-            root = new Border { Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Style.Icon("plus", ChatView.Paint(t.Accent), 16), words } }, Padding = new Thickness(14, 8, 16, 9), CornerRadius = new CornerRadius(t.Corner), Background = ChatView.Paint(t.Panel ?? t.Plate ?? "#281C27"), BorderThickness = new Thickness(soft ? 0 : 1), BorderBrush = ChatView.Paint(t.PanelEdge ?? t.Accent) };
-            Content = root; Measured(root);
-        }
-        public Theme Look { get { return look; } }
-        public bool Lit { set { root.Opacity = value ? .8 : 1; } }
-    }
-
     // One of each, already running. Drag one out onto the screen, or click it.
     public class Tray : Glass
     {
@@ -247,7 +255,7 @@ namespace GameChat
             for (int i = 0; i < Widget.Kinds.Length; i++)
             {
                 var kind = Widget.Kinds[i]; var p = Widget.Make(kind, texts[i]); p.Scale = kind == "performance" ? .72 : .85; if (Widget.Timed(p)) p.Started = now.AddSeconds(-83); if (kind == "note") p.Items[0].Done = true;
-                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); if (kind == "break") { p.Started = now.AddMinutes(-37); c.Draw(); } if (kind == "microphone") c.Mic = "on"; if (kind == "music") { c.Sample = true; c.Song0 = new Song { Title = "Night Drive", Artist = "Rin and the Hosts", Playing = true }; } if (kind == "performance") c.Load0 = new Load { Frames = 143, Graphics = .88, Processor = .34, Memory = 11.2, MemoryAll = 32 }; if (kind == "volume") c.Sounds = new[] { new Sound { Id = "a", Name = "This game", Level = .7, Game = true }, new Sound { Id = "b", Name = "Voice chat", Level = .9, Game = true } }; var look = (Control)c.Content; c.Content = null; look.VerticalAlignment = VerticalAlignment.Center; look.HorizontalAlignment = HorizontalAlignment.Center;
+                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); if (kind == "break") { p.Started = now.AddMinutes(-37); c.Draw(); } if (kind == "microphone") c.Mic = "on"; if (kind == "music") { c.Sample = true; c.Song0 = new Song { Title = "Night Drive", Artist = "Rin and the Hosts", Playing = true, Length = 214, Was = 83 }; } if (kind == "performance") c.Load0 = new Load { Frames = 143, Graphics = .88, Processor = .34, Memory = 11.2, MemoryAll = 32 }; if (kind == "volume") c.Sounds = new[] { new Sound { Id = "a", Name = "This game", Level = .7, Game = true }, new Sound { Id = "b", Name = "Voice chat", Level = .9, Game = true } }; var look = (Control)c.Content; c.Content = null; look.VerticalAlignment = VerticalAlignment.Center; look.HorizontalAlignment = HorizontalAlignment.Center;
                 var name = words(char.ToUpperInvariant(kind[0]) + kind.Substring(1), 13, true); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, 8, 0, 0); DockPanel.SetDock(name, Dock.Bottom);
                 var tile = new Border { Child = new DockPanel { Children = { name, look } }, Height = 140, MinWidth = 104, Padding = new Thickness(12, 10), Margin = new Thickness(0, 0, 8, 8), CornerRadius = Style.Round(t, 14), Tag = kind }; tiles.Add(tile); row.Children.Add(tile);
             }

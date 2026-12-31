@@ -85,7 +85,8 @@ namespace GameChat.Linux
             foreach (var id in ids)
             {
                 var o = Call(id, path, "org.freedesktop.DBus.Properties", "GetAll", "s", "org.mpris.MediaPlayer2.Player"); if (o == null) continue; Func<object, string> tidy = s => { var t = Regex.Replace(s as string ?? "", @"[\p{Cc}\p{Cf}]+", " ").Trim(); return t.Length > 120 ? t.Substring(0, 120) : t; };
-                all.Add(new Song { Id = id, Player = Song.Named(Regex.Replace(id.Substring(prefix.Length), @"\.instance.*$", "")), Playing = At(o, "PlaybackStatus", "data") as string == "Playing", Title = tidy(At(o, "Metadata", "data", "xesam:title", "data")), Artist = tidy(string.Join(", ", Items(At(o, "Metadata", "data", "xesam:artist", "data")).OfType<string>())) });
+                Func<object, double> number = v => v is int ? (int)v : v is double ? (double)v : 0; double length = number(At(o, "Metadata", "data", "mpris:length", "data")) / 1e6, rate = number(At(o, "Rate", "data")); if (length < 1 || length > 360000 || At(o, "Position", "data") == null) length = 0;
+                all.Add(new Song { Length = length, Was = number(At(o, "Position", "data")) / 1e6, Rate = rate > 0 && rate <= 16 ? rate : 1, Id = id, Player = Song.Named(Regex.Replace(id.Substring(prefix.Length), @"\.instance.*$", "")), Playing = At(o, "PlaybackStatus", "data") as string == "Playing", Title = tidy(At(o, "Metadata", "data", "xesam:title", "data")), Artist = tidy(string.Join(", ", Items(At(o, "Metadata", "data", "xesam:artist", "data")).OfType<string>())) });
             }
             return all.OrderBy(s => !s.Playing).ToArray();
         }

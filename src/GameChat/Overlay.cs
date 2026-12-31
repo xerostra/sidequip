@@ -17,18 +17,18 @@ using Avalonia.Threading;
 namespace GameChat
 {
     // The chat that sits on top of the game.
-    public class Overlay
+    public class Overlay : ICards
     {
         readonly Config cfg; readonly ITransport transport; readonly ThemeStore themes; readonly IPlatform platform;
         readonly ChatView view = new ChatView();
         readonly TextEdit edit = new TextEdit();
         readonly Window window;
         readonly PinStore pins; readonly Gallery store; GalleryView gallery; GalleryGlass glass; string draft; Picture unsaved; Avalonia.Input.Key usedKey; readonly List<PinCard> cards = new List<PinCard>(); readonly Pointer pointer = new Pointer();
-        Viewer viewer; SnipWindow snip; PinCard dragged; Picture attachment; string caption = ""; bool selecting, snipping, mouse; double px, py, dragX, dragY;
+        Viewer viewer; SnipWindow snip; Picture attachment; string caption = ""; bool selecting, snipping, mouse; double px, py;
         readonly List<string> typed = new List<string>();
         readonly HashSet<string> warned = new HashSet<string>();
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        GameWindow game; int recall; string claimed, shownFor; bool resized, paused, keyFailed, open, closing, fullBlock;
+        GameWindow game; int recall; string claimed, shownFor; bool paused, keyFailed, open, closing, fullBlock;
         public event Action<string> Problem, GameSeen; public event Action SettingsChanged;
         public event Action<GameWindow> PlaceAsked;   // F2 while chatting
 
@@ -71,19 +71,32 @@ namespace GameChat
         // Out of the way while the position is being chosen.
         public void Pause(bool on) { paused = on; if (on) { if (open) Close(false); window.Hide(); shownFor = null; ShowCards(null); } Watch(); }
 
-        // What you pinned and your widgets, also those hidden while playing, to be moved together with the chat.
-        bool arranging; Dictionary<Pin, double[]> before;
-        public PinCard[] Arrange(string name, PixelRect screen) { arranging = true; ShowCards(new GameWindow { Name = name, Screen = screen }); before = cards.ToDictionary(c => c.Pin, c => new[] { c.Pin.X, c.Pin.Y, c.Pin.Scale }); return cards.ToArray(); }
+        // Everything about widgets and pins but using them happens on the F2 screen: adding, changing, moving and taking off. Nothing of it is final until it's kept.
+        bool arranging; Dictionary<Pin, Pin> before; readonly List<Pin> fresh = new List<Pin>(), gone = new List<Pin>(), edited = new List<Pin>();
+        public ICards Arrange(string name, PixelRect screen, IntPtr handle = default(IntPtr)) { arranging = true; fresh.Clear(); gone.Clear(); edited.Clear(); before = pins.All.ToDictionary(p => p, p => p.Copy()); game = new GameWindow { Name = name, Screen = screen, Handle = handle }; ShowCards(game); return this; }
         public void Arranged(bool keep)
         {
-            if (!arranging) return; arranging = false; if (keep) Safely(pins.Save); else foreach (var b in before) { b.Key.X = b.Value[0]; b.Key.Y = b.Value[1]; b.Key.Scale = b.Value[2]; }
-            ShowCards(null);
+            if (!arranging) return; arranging = false;
+            Safely(() =>
+            {
+                if (keep) foreach (var p in gone) if (p.Kind == "plan") p.Count = 1; else pins.Remove(p);
+                if (!keep) { foreach (var p in fresh) pins.Remove(p); foreach (var b in before) if (edited.Contains(b.Key)) b.Key.Set(b.Value); else b.Key.Look(b.Value); }
+                pins.Save();
+            });
+            gone.Clear(); ShowCards(null);
         }
+
+        IEnumerable<PinCard> ICards.All { get { return cards; } }
+        Theme ICards.Look { get { return themes.Get(cfg.ThemeFor(game.Name)); } }
+        bool ICards.WhilePlaying { get { return cfg.PinsWhilePlaying; } }
+        PinCard ICards.Add(string kind) { var had = pins.All; var c = Add(kind); if (c != null && !had.Contains(c.Pin)) fresh.Add(c.Pin); return c; }
+        void ICards.Remove(PinCard c) { gone.Add(c.Pin); cards.Remove(c); c.Close(); }
+        WidgetView ICards.Edit(PinCard c, Item i) { edited.Add(c.Pin); return Editor(c, i); }
 
         void Watch()
         {
-            RunClocks(); if (resized) { resized = false; Safely(pins.Save); }   // once for a whole turn of the wheel
-            if (paused) { if (claimed != null) { platform.ReleaseKey(); claimed = null; } SetKeys(game); return; }
+            RunClocks();
+            if (paused) { if (arranging) { Measure(); if (cards.Any(c => c.Pin.Kind == "volume") && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); } if (claimed != null) { platform.ReleaseKey(); claimed = null; } SetKeys(game); return; }
             var front = platform.Front();
             if (open && !fullBlock && front.Handle != game.Handle) Close(false);
             if (!open)
@@ -123,14 +136,14 @@ namespace GameChat
             ShowWho(); view.SetOpen(true); if (unsaved != null) { Attach(unsaved, ""); unsaved = null; }
             Place(game, fullBlock); Style.Pop(view); ShowCards(game);
             // Ours starts where the game's pointer is, or where you left it when the game hides its own. It shows once you move the mouse.
-            if (mouse) { if (showing || before == null || before.Handle != game.Handle || px == 0 && py == 0) { px = real.X; py = real.Y; } aimed = showing; pointer.Scale = Scale; Clip(); ShowBar(); }
+            if (mouse) { if (showing || before == null || before.Handle != game.Handle || px == 0 && py == 0) { px = real.X; py = real.Y; } aimed = showing; pointer.Scale = Scale; Clip(); }
             if (!fullBlock) { view.Show(edit); return; }
             platform.Focus(window.TryGetPlatformHandle().Handle); window.Activate(); view.Input.Focus();
         }
 
         void Close(bool returnToGame)
         {
-            open = closing = selecting = false; dragged = null; EndSnip(); EndGallery(); EndTray(); EndPanel(); if (bar != null) bar.Hide(); born = null; EndView(); pointer.Hide(); platform.StopMouse(); Attach(null, ""); foreach (var c in cards.ToArray()) if (!Wanted(c.Pin)) { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = false;
+            open = closing = selecting = false; EndSnip(); EndGallery(); EndPanel(); EndView(); pointer.Hide(); platform.StopMouse(); Attach(null, ""); foreach (var c in cards.ToArray()) if (!Wanted(c.Pin)) { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = c.Chat = false;
             if (!fullBlock) platform.StopCatching();
             if (fullBlock) view.Input.Text = "";
             view.SetOpen(false); platform.HideShield(); platform.Dress(window, false);
@@ -179,18 +192,22 @@ namespace GameChat
         {
             px += dx; py += dy; Clip();
             if (snip != null) { snip.View.Move(OnShot); return; }
-            ShowPointer(); if (bar != null) bar.Lit = OnBar; if (gallery == null && panel == null && tray == null && dragged == null && viewer == null) { var over = CardAt(); foreach (var c in cards) c.Hover(c == over ? At : (PixelPoint?)null); }
+            ShowPointer(); PointAt();
             if (gallery != null) { gallery.Move(In(glass)); return; }
             if (panel != null) { panel.Move(In(sheet)); return; }
-            if (tray != null && born == null) { tray.Hover(At); return; }
             var slid = cards.FirstOrDefault(c => c.Sliding); if (slid != null) { slid.SlideTo(At); return; }
-            if (dragged != null) dragged.MoveTo((int)(px - dragX), (int)(py - dragY));
-            else if (selecting) SelectTo(view.TextAt(In(window), true), true);
-            else view.Hover(viewer != null || OnBar || CardAt() != null ? (Point?)null : In(window));
+            if (selecting) SelectTo(view.TextAt(In(window), true), true);
+            else view.Hover(viewer != null || CardAt() != null ? (Point?)null : In(window));
         }
 
-        bool OnBar { get { return bar != null && bar.IsVisible && bar.Area.Contains(At); } }
-        PinCard CardAt() { return cards.LastOrDefault(c => c.Area.Contains(At)); }
+        PinCard CardAt() { return cards.FirstOrDefault(c => c.Open && c.Area.Contains(At)) ?? cards.LastOrDefault(c => c.Area.Contains(At)); }
+
+        // Only the widget under the pointer shows its buttons. The others stay as they are while you play.
+        void PointAt()
+        {
+            if (cards.Any(c => c.Sliding)) return; var over = gallery == null && panel == null && viewer == null && !selecting ? CardAt() : null; foreach (var c in cards) if (c != over) { c.Hover(null); c.Open = false; }
+            if (over == null) return; if (!over.Open) { over.Open = true; if (cards.Any(c => c != over && c.Area.Intersects(over.Area))) { platform.Raise(over); platform.Raise(pointer); } } over.Hover(At);
+        }
 
         void Button(int button, bool down)
         {
@@ -204,19 +221,14 @@ namespace GameChat
             if (!pointer.IsVisible) { if (down) ShowPointer(); if (!aimed) return; }   // first show where it is
             if (gallery != null) { if (button == 0) { if (down) gallery.Press(In(glass)); else gallery.Release(In(glass)); } return; }
             if (panel != null) { if (button == 0) { if (down && !sheet.Area.Contains(At)) panel.Finish(); else if (down) panel.Press(In(sheet)); else panel.Release(In(sheet)); } return; }
-            if (!down) { if (button == 0) { foreach (var c in cards) c.LetGo(); if (dragged != null) Safely(pins.Save); dragged = null; selecting = false; if (born != null) Drop(); } return; }
-            if (tray != null) { var kind = born != null || button != 0 ? null : tray.KindAt(At); if (kind != null) Grab(kind); else if (born == null) EndTray(); return; }
+            if (!down) { if (button == 0) { foreach (var c in cards) c.LetGo(); selecting = false; } return; }
             if (viewer != null) { var f = viewer as Film; if (f != null && f.Area.Contains(At)) { double to; var act = f.Press(At, out to); if (button == 0) { if (act == Film.Act.Close) EndView(); else if (act == Film.Act.Seek && player != null) player.Seek(to * player.Length); else if (act == Film.Act.Toggle) Toggle(); } return; } EndView(); return; }
-            if (OnBar) { if (button == 0) OpenTray(); return; }
             var card = CardAt();
             if (card != null)
             {
-                if (button != 0) { var i = card.ItemAt(At); if (i != null) OpenPanel(card, i); return; }
-                if (card.OnClose(At)) { if (card.Pin.Kind == "plan") { card.Pin.Count = 1; Safely(pins.Save); } else Safely(() => pins.Remove(card.Pin)); ShowCards(game); return; }
-                if (card.OnShow(At)) { card.NextShow(); Safely(pins.Save); view.Tell(card.Pin.Hide ? "Unpinned. It only shows while chat is open." : cfg.PinsWhilePlaying ? "Pinned. It stays on the screen while you play." : "Pinned, but pins while playing are turned off in the Sidequip window."); return; }
-                if (card.OnFade(At)) { card.NextFade(); Safely(pins.Save); return; }
-                if (card.Click(At) || card.TakeSlider(At)) return;
-                dragged = card; dragX = px - card.Position.X; dragY = py - card.Position.Y; return;
+                if (button != 0) return; PointAt();
+                if (card.OnClose(At)) { card.Pin.Count = 1; Safely(pins.Save); ShowCards(game); return; }   // a plan, only off your own screen
+                if (!card.Click(At)) card.TakeSlider(At); return;
             }
             var p = In(window); var at = view.TextAt(p, false);
             if (button == 1) { if (at != null) { if (Selected != "") Edit(EditKey.Copy, false, true); else Paste(); } return; }
@@ -226,9 +238,9 @@ namespace GameChat
 
         void Wheel(int notches)
         {
-            if (snip != null || viewer != null || panel != null || tray != null) return;
+            if (snip != null || viewer != null || panel != null) return;
             if (gallery != null) { gallery.Wheel(notches, In(glass)); return; }
-            var card = pointer.IsVisible ? CardAt() : null; if (card != null) { if (card.WheelSlider(At, notches)) return; if (card.OnFade(At)) { card.FadeTo(card.Pin.Fade + notches * .05); resized = true; return; } card.Resize(notches); resized = true; } else view.Wheel(notches);
+            var card = pointer.IsVisible ? CardAt() : null; if (card != null) card.WheelSlider(At, notches); else view.Wheel(notches);
         }
 
         string Selected { get { return fullBlock ? view.Input.SelectedText ?? "" : edit.Selected; } }
@@ -256,7 +268,7 @@ namespace GameChat
             try
             {
                 var t = await window.Clipboard.TryGetTextAsync();
-                if (panel != null) { if (string.IsNullOrEmpty(t)) return; if (panel.Kind == "note" && t.Trim().Contains('\n')) panel.Lines(t); else panel.Type(t.Replace("\r", "").Replace("\n", " ")); return; }
+                if (panel != null) { panel.Paste(t); return; }
                 if (!string.IsNullOrEmpty(t)) { if (open) Insert(t.Replace("\r", "").Replace("\n", " ")); return; }
                 var b = await window.Clipboard.TryGetBitmapAsync(); if (b != null && open) Attach(await Task.Run(() => Pictures.From(b, "picture")), "");
             }
@@ -274,7 +286,7 @@ namespace GameChat
             try
             {
                 // Taken before chat opens or takes focus, so the item under the mouse is still showing.
-                EndTray(); EndPanel(); EndGallery(); EndView(); var g = open ? game : platform.Front(); var ours = new Window[] { window }.Concat(cards).Where(w => w.IsVisible).ToArray(); var hide = ours.Select(w => w.TryGetPlatformHandle().Handle).ToList(); foreach (var w in new Window[] { pointer, bar }) if (w != null && w.IsVisible) hide.Add(w.TryGetPlatformHandle().Handle);
+                EndPanel(); EndGallery(); EndView(); var g = open ? game : platform.Front(); var ours = new Window[] { window }.Concat(cards).Where(w => w.IsVisible).ToArray(); var hide = ours.Select(w => w.TryGetPlatformHandle().Handle).ToList(); foreach (var w in new Window[] { pointer }) if (w.IsVisible) hide.Add(w.TryGetPlatformHandle().Handle);
                 var taking = Task.Run(() => platform.Capture(g.Screen, hide.ToArray()));
                 // Our own windows are painted back into the same frame, instead of taking a second, later one.
                 var layers = ours.Where(w => w != window || open || view.ShownLines > 0).Select(w => Layer.Of((Control)w.Content, w.Position - new PixelVector(g.Screen.X, g.Screen.Y), w.DesktopScaling)).ToArray();
@@ -349,7 +361,7 @@ namespace GameChat
         async void Here(string words)
         {
             var g = game; var area = CoordsOn(g.Screen.Width, g.Screen.Height); if (area == null) { view.Tell("First show where this game has its coordinates: click Snip, then Mark coordinates."); return; }
-            var hide = new Window[] { window, pointer, bar }.Concat(cards).Where(w => w != null && w.IsVisible).Select(w => w.TryGetPlatformHandle().Handle).ToArray(); var r = new PixelRect(g.Screen.X + area.Value.X, g.Screen.Y + area.Value.Y, area.Value.Width, area.Value.Height); var before = Input;
+            var hide = new Window[] { window, pointer }.Concat(cards).Where(w => w != null && w.IsVisible).Select(w => w.TryGetPlatformHandle().Handle).ToArray(); var r = new PixelRect(g.Screen.X + area.Value.X, g.Screen.Y + area.Value.Y, area.Value.Width, area.Value.Height); var before = Input;
             string t; try { var s = await Task.Run(() => platform.Capture(r, hide)); t = await ReadCoords(s); } catch (Exception) { t = null; } if (!open || game != g || Input != before) return;
             if (string.IsNullOrEmpty(t)) { view.Tell("Couldn't read any coordinates there. A snip would show them as a picture."); return; }
             PutBefore(words, t); view.Tell("Check the numbers, then press Enter to send.");
@@ -426,18 +438,18 @@ namespace GameChat
         {
             if (gallery != null || snip != null || snipping || !open) return;
             if (!mouse) { view.Tell("The gallery needs the mouse, and another program is holding on to it."); return; }
-            EndTray(); EndPanel(); EndView(); var here = Here(); double w = game.Screen.Width / Scale, h = game.Screen.Height / Scale;
+            EndPanel(); EndView(); var here = Here(); double w = game.Screen.Width / Scale, h = game.Screen.Height / Scale;
             gallery = new GalleryView(store, themes.Get(cfg.ThemeFor(game.Name)), Math.Max(14, Math.Min(20, cfg.SpotFor(game.Name).TextSize)), here, false) { Width = Math.Round(Math.Min(1500, w * .86)), Height = Math.Round(Math.Min(960, h * .84)), Recycle = platform.Recycle };
             gallery.Closed += EndGallery; gallery.PinAsked += PinEntry; gallery.Share = es => GalleryView.ShareWith(transport, store, es);
             glass = new GalleryGlass(gallery, Scale) { Position = new PixelPoint(game.Screen.X + (int)((w - gallery.Width) / 2 * Scale), game.Screen.Y + (int)((h - gallery.Height) / 2 * Scale)) };
-            view.Hover(null); view.Opacity = 0; draft = view.Input.Text; Hold(); if (bar != null) bar.Hide(); if (fullBlock) gallery.Engine = view.Input;
+            view.Hover(null); view.Opacity = 0; draft = view.Input.Text; Hold(); if (fullBlock) gallery.Engine = view.Input;
             glass.Present(platform); Style.Pop(gallery); platform.Raise(pointer);
         }
 
         void EndGallery()
         {
             if (gallery == null) return;
-            var g = gallery; gallery = null; g.Leave(); glass.Close(); glass = null; view.Opacity = 1; Hold(); if (open) ShowBar();
+            var g = gallery; gallery = null; g.Leave(); glass.Close(); glass = null; view.Opacity = 1; Hold();
             if (fullBlock) { view.Input.Text = draft; view.Input.CaretIndex = (draft ?? "").Length; } if (open && attachment != null) Attach(attachment, caption);
         }
 
@@ -479,7 +491,7 @@ namespace GameChat
 
         void PinIt(Message m)
         {
-            int n = cards.Count; if (!Safely(() => pins.Add(new Pin { Game = game.Name, Message = m, X = 1, Y = Math.Min(1, n * .16) }))) return; ShowCards(game); view.Tell("Pinned. Drag it anywhere, scroll over it to resize.");
+            int n = cards.Count; if (!Safely(() => pins.Add(new Pin { Game = game.Name, Message = m, X = 1, Y = Math.Min(1, n * .16) }))) return; ShowCards(game); view.Tell("Pinned. Press F2 to move it, resize it or take it off.");
         }
 
         void ShowCards(GameWindow g)
@@ -488,9 +500,9 @@ namespace GameChat
             foreach (var c in cards.Where(c => !want.Contains(c.Pin) || c.On != g.Screen || c.Look != look).ToArray()) { cards.Remove(c); c.Close(); }
             foreach (var p in want.Where(p => cards.All(c => c.Pin != p)))
             {
-                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } cards.Add(c); c.Present(platform); added = true;
+                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } c.Chat = open || arranging; cards.Add(c); c.Present(platform); added = true;
             }
-            foreach (var c in cards) c.Open = open; var q = g == null ? null : QuickPin(g.Name); foreach (var c in cards) c.Quick = c.Pin == q;
+            foreach (var c in cards) c.Chat = open || arranging; var q = g == null ? null : QuickPin(g.Name); foreach (var c in cards) c.Quick = c.Pin == q;
             if (added && open && pointer.IsVisible) platform.Raise(pointer);
         }
 
@@ -501,23 +513,7 @@ namespace GameChat
 
         // ---- Widgets: pins with buttons. Made with their own form or with a slash command, never by what is meant for friends.
 
-        WidgetView panel; WidgetGlass sheet; AddBar bar; string keysNow = "";
-
-        void ShowBar()
-        {
-            if (!mouse) return; var look = themes.Get(cfg.ThemeFor(game.Name)); if (bar == null || bar.Look != look || bar.Scale != Scale) { if (bar != null) bar.Close(); bar = new AddBar(look, Scale); }
-            // Wherever it doesn't cover the chat or a pin.
-            var s = game.Screen; var a = bar.Area; int e = (int)(16 * Scale); var chat = PixelRect.FromRect(new Rect(window.Position.X, window.Position.Y, view.Width * Scale, view.Height * Scale), 1);
-            var spots = from y in new[] { s.Y + e, s.Bottom - e - a.Height } from x in new[] { s.X + (s.Width - a.Width) / 2, s.X + e, s.Right - e - a.Width } select new PixelPoint(x, y);
-            var free = spots.Where(p => { var r = new PixelRect(p, a.Size); return !r.Intersects(chat) && !cards.Any(c => c.Area.Intersects(r)); }).ToArray(); bar.Position = free.Length > 0 ? free[0] : spots.First(); bar.Lit = false; bar.Present(platform);
-        }
-
-        // ---- Taking a widget out of the tray
-
-        Tray tray; PinCard born; double bornX, bornY;
-
-        void OpenTray() { EndPanel(); EndView(); var a = bar.Area; tray = new Tray(themes.Get(cfg.ThemeFor(game.Name)), Scale, game.Screen, a.X + a.Width / 2, a.Y); view.Hover(null); bar.Hide(); tray.Present(platform); platform.Raise(pointer); Hold(); }
-        void EndTray() { if (tray == null) return; tray.End(); tray = null; Hold(); if (open && snip == null && gallery == null && panel == null) ShowBar(); if (pointer.IsVisible) platform.Raise(pointer); }
+        WidgetView panel; WidgetGlass sheet; string keysNow = "";
 
         PinCard Add(string kind)
         {
@@ -525,42 +521,31 @@ namespace GameChat
             var p = Placed(Widget.Make(kind, "")); if (!Safely(() => pins.Add(p))) return null; ShowCards(game); return cards.FirstOrDefault(c => c.Pin == p);
         }
 
-        // It is in your hand right away; letting go puts it down.
-        void Grab(string kind)
-        {
-            born = Add(kind); tray.Hide(); if (born == null) { EndTray(); return; }
-            var a = born.Area; dragged = born; dragX = a.Width / 2; dragY = a.Height / 2; bornX = px; bornY = py; born.MoveTo((int)(px - dragX), (int)(py - dragY));
-        }
-
-        // A click instead of a drag puts it at the side, under the others.
-        void Drop()
-        {
-            var c = born; born = null; if (Math.Abs(px - bornX) + Math.Abs(py - bornY) < 12 * Scale) { c.Pin.X = 1; c.Pin.Y = Math.Min(1, (cards.Count - 1) * .16); c.Draw(); Safely(pins.Save); }
-            EndTray(); if (!Widget.Bare(c.Pin.Kind)) OpenPanel(c, null); else Safely(pins.Save);
-        }
-
         // ---- Changing one, right where it is
 
         PinCard changing;
+        WidgetView Editor(PinCard c, Item i)
+        {
+            var v = new WidgetView(themes.Get(cfg.ThemeFor(game.Name)), c.Pin, i); v.Changed += x => { pins.Settle(x); Changed(c); foreach (var o in cards) if (o != c) o.Draw(); };
+            v.Refuse = k => Hotkey.Base(k) == cfg.Key ? "That's your chat key. Pick another one." : null; return v;
+        }
         void OpenPanel(PinCard c, Item i)
         {
-            EndTray(); EndPanel(); EndView(); if (c == null) return; changing = c; panel = new WidgetView(themes.Get(cfg.ThemeFor(game.Name)), c.Pin, i);
-            panel.Closed += EndPanel; panel.Changed += x => { pins.Settle(x); Changed(c); foreach (var o in cards) if (o != c) o.Draw(); };
-            panel.KeyAsked += on => { if (!fullBlock) platform.AskKey(on); }; panel.Refuse = k => Hotkey.Base(k) == cfg.Key ? "That's your chat key. Pick another one." : null;
-            sheet = new WidgetGlass(panel, Scale, game.Screen, c.Position); view.Hover(null); if (bar != null) bar.Hide(); draft = view.Input.Text; if (fullBlock) panel.Engine = view.Input; Hold(); sheet.Present(platform); c.Hide(); platform.Raise(pointer);
+            EndPanel(); EndView(); if (c == null) return; changing = c; panel = Editor(c, i); panel.Closed += EndPanel; panel.KeyAsked += on => { if (!fullBlock) platform.AskKey(on); };
+            sheet = new WidgetGlass(panel, Scale, game.Screen, c.Position); view.Hover(null); draft = view.Input.Text; if (fullBlock) panel.Engine = view.Input; Hold(); sheet.Present(platform); c.Hide(); platform.Raise(pointer);
         }
 
         void EndPanel()
         {
             if (panel == null) return; var p = panel; var c = changing; panel = null; changing = null; platform.AskKey(false); p.Engine = null; sheet.Close(); sheet = null; if (fullBlock) { view.Input.Text = draft; view.Input.CaretIndex = (draft ?? "").Length; }
             if (c.Pin.Kind == "note" && c.Pin.Items.Count == 0) { Safely(() => pins.Remove(c.Pin)); cards.Remove(c); c.Close(); } else c.Present(platform);   // an empty note is of no use
-            Hold(); if (open) ShowBar(); if (pointer.IsVisible) platform.Raise(pointer);
+            Hold(); if (pointer.IsVisible) platform.Raise(pointer);
         }
 
         Pin Placed(Pin p) { p.Game = game.Name; p.X = 1; p.Y = Math.Min(1, cards.Count * .16); return p; }
 
         // Enter and Esc belong to whatever is on top of the chat, and to a command until it is right.
-        void Hold() { platform.HoldKeys(snip != null || gallery != null || panel != null || tray != null || !fullBlock && attachment == null && Command.Is(edit.Text)); }
+        void Hold() { platform.HoldKeys(snip != null || gallery != null || panel != null || !fullBlock && attachment == null && Command.Is(edit.Text)); }
 
         // True when the chat can close again.
         bool Run(string text)
@@ -623,7 +608,7 @@ namespace GameChat
 
         void Quick()
         {
-            if (paused || snip != null || gallery != null || panel != null || tray != null) return;
+            if (paused || snip != null || gallery != null || panel != null) return;
             var p = QuickPin(open ? game.Name : platform.Front().Name); if (p == null) return;
             Act(p, Widget.Timed(p) ? "toggle" : "plus"); Flash(p); Changed(cards.FirstOrDefault(x => x.Pin == p), p);
         }
@@ -636,7 +621,6 @@ namespace GameChat
 
         void Use(PinCard c, string what, Item item)
         {
-            if (what == "edit" || what == "add") { OpenPanel(c, null); return; }
             if (what == "mute") { Mute(); return; } if (c.Pin.Kind == "music") { Media(what); return; }
             if (what == "tick") item.Done = !item.Done; else Act(c.Pin, what);
             Changed(c);
@@ -653,7 +637,7 @@ namespace GameChat
 
         void RunClocks()
         {
-            var now = DateTime.UtcNow; if (tray != null) tray.Tick(now); foreach (var c in cards) c.Tick(now);
+            var now = DateTime.UtcNow; foreach (var c in cards) c.Tick(now);
             var local = DateTime.Now; var from = looked; looked = local;
             foreach (var p in pins.All)
             {
@@ -679,7 +663,7 @@ namespace GameChat
         // A plan only shows while playing shortly before it starts.
         bool Wanted(Pin p)
         {
-            if (p.Kind == "plan") return p.Count != 1 && (open || arranging || cfg.PinsWhilePlaying && (p.Started.Value - DateTime.UtcNow).TotalMinutes <= 10); if (open || arranging) return true;
+            if (gone.Contains(p)) return false; if (p.Kind == "plan") return p.Count != 1 && (open || arranging || cfg.PinsWhilePlaying && (p.Started.Value - DateTime.UtcNow).TotalMinutes <= 10); if (open || arranging) return true;
             return p == flashed && DateTime.UtcNow < flash || !p.Hide && cfg.PinsWhilePlaying;
         }
 
@@ -699,7 +683,7 @@ namespace GameChat
         async void Measure()
         {
             bool mic = cards.Any(c => c.Pin.Kind == "microphone"), busy = cards.Any(c => c.Pin.Kind == "performance"), music = cards.Any(c => c.Pin.Kind == "music"); if (measuring || !mic && !busy && !music || DateTime.UtcNow - measured < TimeSpan.FromSeconds(.9)) return;
-            measuring = true; measured = DateTime.UtcNow; var h = (open ? game : platform.Front()).Handle;
+            measuring = true; measured = DateTime.UtcNow; var h = (open || arranging ? game : platform.Front()).Handle;
             try { bool? muted = null; Load l = null; Song[] all = null; await Task.Run(() => { if (mic) muted = platform.Mic(); if (busy) l = platform.Load(h); if (music) all = platform.Songs(); }); if (music) Playing(all); if (mic && !muting) MicIs(muted); if (l != null) { loadNow = l; foreach (var c in cards) if (c.Pin.Kind == "performance") c.Load0 = l; } }
             catch (Exception) { } finally { measuring = false; }   // the next look may work
         }
@@ -742,7 +726,7 @@ namespace GameChat
 
         async void Listen()
         {
-            if (listening) return; listening = true; heard = DateTime.UtcNow; int at = turns; var name = (open ? game : platform.Front()).Name;
+            if (listening) return; listening = true; heard = DateTime.UtcNow; int at = turns; var name = (open || arranging ? game : platform.Front()).Name;
             try { var all = await Task.Run(() => platform.Sounds(name)); if (at == turns && !turning) Heard(name, all); } catch (Exception) { if (sounds == null) Heard(name, new Sound[0]); } finally { listening = false; }   // the next look may work
         }
         void Heard(string name, Sound[] all) { sounds = all; soundsOf = name; foreach (var c in cards) if (c.Pin.Kind == "volume" && !c.Sliding) c.Sounds = Copy(all.Take(7).ToArray()); }
@@ -817,7 +801,6 @@ namespace GameChat
             if (gallery != null) { if (k == EditKey.Gallery) EndGallery(); else gallery.Keys(k, shift, ctrl); return; }
             if (k == EditKey.Gallery) { OpenGallery(); return; }
             if (k == EditKey.Quick) { Quick(); return; }
-            if (tray != null) { if (k == EditKey.Esc) { EndTray(); return; } if (k == EditKey.Enter) return; EndTray(); }
             if (panel != null)
             {
                 if (k == EditKey.Paste) { Paste(); return; }
@@ -896,19 +879,7 @@ namespace GameChat
                 else if (gallery.Keys(g, e.KeyModifiers == KeyModifiers.Shift, e.KeyModifiers == KeyModifiers.Control)) e.Handled = true;
                 return;
             }
-            if (tray != null && born == null) { EndTray(); if (e.Key == Key.Escape) { usedKey = e.Key; e.Handled = true; return; } }
-            if (panel != null)
-            {
-                bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control), alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt), shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-                if (panel.Asking)
-                {
-                    e.Handled = true; if (e.Key >= Key.LeftShift && e.Key <= Key.RightAlt || e.Key == Key.LWin || e.Key == Key.RWin) return; usedKey = e.Key;
-                    panel.Chosen(e.Key == Key.Escape ? null : Hotkey.From(Hotkey.Names.FirstOrDefault(n => { Key x; return Enum.TryParse(n, out x) && x == e.Key; }), ctrl, alt, shift)); return;
-                }
-                var k = GalleryView.KeyOf(e); if (k == EditKey.Enter || k == EditKey.Esc) usedKey = e.Key;
-                if (k == EditKey.Paste) { e.Handled = true; Paste(); } else if (k != EditKey.Copy && k != EditKey.Left && k != EditKey.Right && panel.Keys(k, shift, ctrl)) e.Handled = true;
-                return;
-            }
+            if (panel != null) { if (panel.Hear(e, Paste)) usedKey = e.Key; return; }
             if (e.Key == Key.G && e.KeyModifiers == KeyModifiers.Control) { OpenGallery(); e.Handled = true; return; }
             if (e.Key == Key.Enter && attachment == null && Command.Is(view.Input.Text)) { e.Handled = true; usedKey = e.Key; if (Run(view.Input.Text)) { view.Input.Text = ""; closing = true; } }
             else if (e.Key == Key.Enter) { Send(view.Input.Text); view.Input.Text = ""; closing = true; e.Handled = true; }

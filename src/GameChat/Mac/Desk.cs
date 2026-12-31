@@ -38,15 +38,18 @@ namespace GameChat.Mac
         static readonly string[] players = { "com.spotify.client", "Spotify", "com.apple.Music", "Apple Music" }; static readonly HashSet<string> asked = new HashSet<string>();
         static bool Running(string id) { return M.Pool(() => { var s = M.Text(id); try { return M.Call(M.Call(M.Class("NSRunningApplication"), "runningApplicationsWithBundleIdentifier:", s), "count") != IntPtr.Zero; } finally { M.CFRelease(s); } }); }
         // The first time, the Mac asks whether Sidequip may do this, and waits for the answer.
-        static string Tell(string id, string what) { bool first; lock (asked) first = asked.Add(id); return Tool.Run("osascript", first ? 60000 : 2000, "-e", "tell application id \"" + id + "\" to " + what); }
+        static string Tell(string id, string what) { bool first; lock (asked) first = asked.Add(id); return Tool.Run("osascript", first ? 60000 : 2000, "-e", "tell application id \"" + id + "\"" + (what.Contains('\n') ? "\n" + what + "\nend tell" : " to " + what)); }
+        // Radio has no length, so the times may be missing. Whole seconds, because a Mac may write a part with a comma.
+        const string Ask = "set r to (player state as text) & linefeed & (name of current track) & linefeed & (artist of current track)\ntry\nset r to r & linefeed & (player position div 1) & linefeed & (duration of current track div 1)\nend try\nreturn r";
 
         public static Song[] Songs()
         {
-            var all = new List<Song>(); for (int i = 0; i < players.Length; i += 2) if (Running(players[i])) all.Add(Heard(players[i], players[i + 1], Tell(players[i], "return (player state as text) & linefeed & (name of current track) & linefeed & (artist of current track)"))); return all.OrderBy(s => !s.Playing).ToArray();
+            var all = new List<Song>(); for (int i = 0; i < players.Length; i += 2) if (Running(players[i])) all.Add(Heard(players[i], players[i + 1], Tell(players[i], Ask))); return all.OrderBy(s => !s.Playing).ToArray();
         }
         public static Song Heard(string id, string name, string said)
         {
-            var l = (said ?? "").Split('\n'); Func<int, string> line = i => { var t = i < l.Length ? Regex.Replace(l[i], @"[\p{Cc}\p{Cf}]+", " ").Trim() : ""; return t.Length > 120 ? t.Substring(0, 120) : t; }; return new Song { Id = id, Player = name, Playing = line(0) == "playing", Title = line(1), Artist = line(2) };
+            var l = (said ?? "").Split('\n'); Func<int, string> line = i => { var t = i < l.Length ? Regex.Replace(l[i], @"[\p{Cc}\p{Cf}]+", " ").Trim() : ""; return t.Length > 120 ? t.Substring(0, 120) : t; }; double at, length; double.TryParse(line(3), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out at); double.TryParse(line(4), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out length); if (id == "com.spotify.client") length /= 1000; if (!(length >= 1 && length < 360000)) length = 0;
+            return new Song { Was = at, Length = length, Id = id, Player = name, Playing = line(0) == "playing", Title = line(1), Artist = line(2) };
         }
         public static bool Media(string what, string player)
         {
