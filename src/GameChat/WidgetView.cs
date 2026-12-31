@@ -18,7 +18,7 @@ namespace GameChat
     {
         class Act { public Action Click; public Action<Point> Slide; public string Field; public TypeLine Line; }
 
-        readonly Theme theme; readonly bool soft; IBrush ink; readonly TextEdit edit = new TextEdit(); readonly StackPanel all = new StackPanel { MinWidth = 214 };
+        readonly Theme theme; readonly bool soft; IBrush ink, letters; readonly TextEdit edit = new TextEdit(); readonly StackPanel all = new StackPanel { MinWidth = 214 };
         readonly Dictionary<string, string> said = new Dictionary<string, string>();
         readonly Pin pin; Item item; string kind, at, asking, up, down, trouble = ""; Border lit; Act pressed; TextBox engine; bool syncing, selecting;
 
@@ -40,8 +40,8 @@ namespace GameChat
         const double Wide = 236, Tall = 104;
         string Paper { get { return kind != "note" ? null : paper ?? (soft ? Style.ColorOf(theme, pin.Items.Count == 0 ? "note" : pin.Items[0].Text) : null); } }
         static string Hex(Color c) { return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
-        string Picked { get { return Hex(picking == "paper" ? ((ISolidColorBrush)Background).Color : ((ISolidColorBrush)ink).Color); } }
-        void Recolor() { var p = Paper; ink = words != null && kind == "note" ? Ink(words) : p == null ? Ink(theme.Text) : Style.On(p); var c = Color.Parse(p ?? theme.Panel ?? theme.Plate ?? "#281C27"); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable(); }
+        string Picked { get { return Hex(picking == "paper" ? ((ISolidColorBrush)Background).Color : ((ISolidColorBrush)letters).Color); } }
+        void Recolor() { var p = Paper; ink = p == null ? Ink(theme.Text) : Style.On(p); letters = words == null ? ink : Ink(words) /* only the lines, so the buttons can always be read */; var c = Color.Parse(p ?? theme.Panel ?? theme.Plate ?? "#281C27"); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable(); }
         void Aim() { var h = Color.Parse(Picked).ToHsv(); if (h.S > 0 && h.V > 0) hue = h.H; strong = h.S; bright = h.V; said["hex"] = Picked; if (at == "hex") { edit.Set(said["hex"]); Push(); } }   // gray has no hue, so the last one stays
         void Paint(string c) { if (picking == "paper") paper = c; else words = c; Recolor(); }
         void Mix() { Paint(Hex(new HsvColor(1, hue, strong, bright).ToRgb())); said["hex"] = Picked; if (at == "hex") { edit.Set(said["hex"]); Push(); } Build(); }
@@ -50,7 +50,7 @@ namespace GameChat
         void DrawColors()
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) }; all.Children.Add(row);
-            foreach (var w in new[] { "paper", "words" }) { var which = w; var c = Chip(which == "paper" ? "Paper color" : "Text color", picking == which, () => Pick(which)); ((StackPanel)c.Child).Children.Insert(0, new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), BorderBrush = Tint(.5), Background = which == "paper" ? Background : ink, VerticalAlignment = VerticalAlignment.Center }); row.Children.Add(c); }
+            foreach (var w in new[] { "paper", "words" }) { var which = w; var c = Chip(which == "paper" ? "Paper color" : "Text color", picking == which, () => Pick(which)); ((StackPanel)c.Child).Children.Insert(0, new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), BorderBrush = Tint(.5), Background = which == "paper" ? Background : letters, VerticalAlignment = VerticalAlignment.Center }); row.Children.Add(c); }
             if (picking == null) return; Func<double, double, bool, Border> dot = (x, y, light) => new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2.5), BorderBrush = light ? Brushes.White : Ink("#281C27"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(x, y, 0, 0), IsHitTestVisible = false };
             Func<bool, IBrush, IBrush, IBrush> fade = (down, a, b) => new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = down ? new RelativePoint(0, 1, RelativeUnit.Relative) : new RelativePoint(1, 0, RelativeUnit.Relative), GradientStops = { new GradientStop(((ISolidColorBrush)a).Color, 0), new GradientStop(((ISolidColorBrush)b).Color, 1) } };
             var round = Style.Round(theme, 8); var pure = new SolidColorBrush(new HsvColor(1, hue, 1, 1).ToRgb());
@@ -84,7 +84,7 @@ namespace GameChat
         Border Box(string f, double width, double size, string hint)
         {
             bool live = at == f; var c = Color.Parse(theme.Accent);
-            var l = new TypeLine { Text = live ? edit.Text : said[f], Hint = hint, Live = live, Caret = live ? edit.Caret : 0, Anchor = live ? edit.Anchor : 0, Size = size, Weight = size > 20 ? FontWeight.Bold : FontWeight.SemiBold, Font = theme.Font, Ink = ink, Faint = Tint(.55), Mark = ink, Select = new SolidColorBrush(new Color(110, c.R, c.G, c.B)).ToImmutable() };
+            var l = new TypeLine { Text = live ? edit.Text : said[f], Hint = hint, Live = live, Caret = live ? edit.Caret : 0, Anchor = live ? edit.Anchor : 0, Size = size, Weight = size > 20 ? FontWeight.Bold : FontWeight.SemiBold, Font = theme.Font, Ink = f == "line" ? letters : ink, Faint = Tint(.55), Mark = ink, Select = new SolidColorBrush(new Color(110, c.R, c.G, c.B)).ToImmutable() };
             return new Border { Child = l, Width = width, Background = Tint(live ? .17 : .08), CornerRadius = Style.Round(theme, 8), Padding = new Thickness(8, size > 20 ? 0 : 3), Tag = new Act { Line = l, Field = f } };
         }
 
@@ -102,7 +102,7 @@ namespace GameChat
             if (kind == "note")
             {
                 all.Spacing = 2; bool put = false;
-                foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; all.Children.Add(t); }
+                foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.Foreground = letters; t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; all.Children.Add(t); }
                 if (!put) all.Children.Add(Box("line", 236, 15, pin.Items.Count == 0 ? "Come back to the locked door" : "Next line")); DrawColors();
             }
             else if (Widget.Bare(kind)) { var t = Words(kind == "volume" ? "Volume of the game" : kind == "music" ? "Music" : "Microphone", 15); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(1, 0, 0, 2); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(t); if (kind == "volume") { KeyRow("up", "plus", "turns it up"); KeyRow("down", "minus", "turns it down"); } else if (kind == "music") { KeyRow("up", "play", "plays and pauses"); KeyRow("down", "next", "goes to the next song"); } else KeyRow("up", "micoff", "mutes and unmutes"); }
