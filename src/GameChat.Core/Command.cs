@@ -15,6 +15,8 @@ namespace GameChat
             new Command { Kind = "goal", Takes = "name now/goal +key -key", Example = "Such as /goal Titanium 0/40 +F6, to add one with F6 while you play." },
             new Command { Kind = "countdown", Also = new[] { "timer" }, Takes = "name time +key", Example = "Such as /countdown Boss 5:00 +F8. It starts right away, and F8 pauses it." },
             new Command { Kind = "stopwatch", Takes = "name +key", Example = "Such as /stopwatch Lap +F8. It starts right away, and F8 pauses it." },
+            new Command { Kind = "clock", Also = new[] { "alarm", "remind" }, Takes = "name time", Example = "Such as /clock Bed 23:00, to be reminded at 23:00. It shows in every game." },
+            new Command { Kind = "volume", Also = new[] { "sound" }, Takes = "+key -key", Example = "Such as /volume +PgUp -PgDn, to turn the game up and down while you play." },
             new Command { Kind = "note", Also = new[] { "todo" }, Takes = "line; another line", Example = "Such as /note Sell the relics; Find the key." } };
 
         static readonly Regex shape = new Regex(@"^/(?:([a-z]+)(?:\s+(.*))?)?$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
@@ -52,7 +54,8 @@ namespace GameChat
                 if (key == "") { o.Trouble = k.Groups[2].Value.ToUpperInvariant() + " can't be used by itself, because games need it. Try " + k.Groups[1].Value + "Ctrl+" + Regex.Replace(k.Groups[2].Value, @"^.*\+(?=.)", "").ToUpperInvariant() + " or " + k.Groups[1].Value + "F6."; return ""; }
                 if (k.Groups[1].Value == "+" || timed) o.Up = key; else o.Down = key; return "";
             }).Trim();
-            if (o.Up != null && o.Up == o.Down) o.Trouble = "Use two different keys to count up and down.";
+            if (c.Kind == "volume" && o.Text != "" && o.Trouble == null) o.Trouble = "Write only the keys, such as /volume +PgUp -PgDn.";
+            if (o.Up != null && o.Up == o.Down) o.Trouble = "Use two different keys for up and down.";
             return o;
         }
     }

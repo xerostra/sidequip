@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -32,7 +33,7 @@ namespace GameChat
     {
         public readonly Pin Pin; public readonly Theme Look; readonly Border root = new Border(); readonly Border close; readonly PixelRect screen; bool open, quick; public PixelRect On { get { return screen; } }
         readonly Image image; readonly TextBlock text = new TextBlock { TextWrapping = TextWrapping.Wrap }; readonly StackPanel body = new StackPanel();
-        readonly LayoutTransformControl zoom; TextBlock big; Border fill; string shown; Border lit;   // widgets only
+        readonly LayoutTransformControl zoom; TextBlock big; Border fill; string shown; Border lit; TextBlock under; Sound[] sounds; readonly List<Row> rows = new List<Row>();   // widgets only
         const double Edge = 16, Bar = 168;
         public event Action<string, Item> Did;   // a widget's button: plus, minus, toggle, reset, edit, add, tick, line, clear
 
@@ -73,22 +74,76 @@ namespace GameChat
         public void Draw()
         {
             if (Pin.Kind == null) return;
-            body.Children.Clear(); big = null; fill = null; shown = null; lit = null; var now = DateTime.UtcNow; bool note = Pin.Kind == "note", soft = Style.Soft(Look); root.Padding = new Thickness(14, 10, 14, 11);
-            if (note) { DrawNote(soft); Fit(); return; }
-            var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open ? 30 : 0, 2); if (open && !name.IsVisible) { name.Text = Pin.Kind == "counter" ? "Counter" : Pin.Kind == "goal" ? "Goal" : Pin.Kind == "countdown" ? "Countdown" : "Stopwatch"; name.IsVisible = true; } body.Children.Add(name);
+            body.Children.Clear(); rows.Clear(); big = under = null; fill = null; shown = null; lit = null; var now = DateTime.UtcNow; bool note = Pin.Kind == "note", soft = Style.Soft(Look); root.Padding = new Thickness(14, 10, 14, 11);
+            if (note) { DrawNote(soft); Fit(); return; } if (Pin.Kind == "volume") { DrawVolume(); Fit(); return; } bool clock = Pin.Kind == "clock";
+            var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open ? 30 : 0, 2); if (open && !name.IsVisible) { name.Text = Heading; name.IsVisible = true; } body.Children.Add(name);
             big = Words("", 32, false); big.FontWeight = FontWeight.Bold; big.TextWrapping = TextWrapping.NoWrap; body.Children.Add(big);
+            if (clock) { under = Words("", 13, true); under.HorizontalAlignment = HorizontalAlignment.Left; under.Margin = new Thickness(1, 0, 0, 1); body.Children.Add(under); }
             if (Pin.Kind == "goal" || Pin.Kind == "countdown") { fill = new Border { Height = 7, CornerRadius = new CornerRadius(3.5), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left }; body.Children.Add(new Border { Width = Bar, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Style.Tint(Look, .16), Child = fill, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 3) }); }
             if (open)
             {
                 var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 7, 0, 0) };
                 if (Widget.Timed(Pin)) { bool on = Widget.Running(Pin); keys.Children.Add(Key(on ? "Pause" : "Start", on ? "pause" : "play", "toggle")); keys.Children.Add(Key("Reset", null, "reset")); }
-                else { keys.Children.Add(Key(null, "minus", "minus")); keys.Children.Add(Key(null, "plus", "plus")); }
+                else if (!clock) { keys.Children.Add(Key(null, "minus", "minus")); keys.Children.Add(Key(null, "plus", "plus")); }
                 keys.Children.Add(Key("Edit", "edit", "edit")); body.Children.Add(keys);
-                var tip = Widget.Timed(Pin) ? Pin.Up != null ? Hotkey.Label(Pin.Up) + " starts and pauses it" : quick ? "Alt and the chat key starts and pauses it" : "" : Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " adds one, " + Hotkey.Label(Pin.Down) + " takes one away" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " adds one" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " takes one away" : quick ? "Alt and the chat key adds one" : "";
-                if (tip != "") { var q = Words(tip, 12, true); q.Margin = new Thickness(1, 7, 0, 0); q.MaxWidth = 190; body.Children.Add(q); }
+                var tip = clock ? "Shows in every game" : Widget.Timed(Pin) ? Pin.Up != null ? Hotkey.Label(Pin.Up) + " starts and pauses it" : quick ? "Alt and the chat key starts and pauses it" : "" : Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " adds one, " + Hotkey.Label(Pin.Down) + " takes one away" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " adds one" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " takes one away" : quick ? "Alt and the chat key adds one" : "";
+                if (tip != "") { var q = Words(tip, 12, true); q.Margin = new Thickness(1, 7, 0, 0); q.MaxWidth = 190; q.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(q); }
             }
             Tick(now); Fit();
         }
+
+        string Heading { get { return char.ToUpperInvariant(Pin.Kind[0]) + Pin.Kind.Substring(1); } }
+
+        // ---- Volume: a slider for the game and for whatever else is playing
+
+        class Row { public Sound Sound; public Border Whole, Track, Fill, Knob, Mute; public Panel Bar; public TextBlock Percent; public string Icon; }
+        const double Slide = 176, Dot = 14;
+        // While playing, only the game's own slider shows.
+        Sound[] Seen { get { return sounds == null ? new Sound[0] : open ? sounds : sounds.Where(s => s.Game).ToArray(); } }
+
+        public Sound[] Sounds
+        {
+            get { return sounds; }
+            set
+            {
+                var old = Seen.Select(s => s.Id + "/" + s.Name).ToArray(); bool first = sounds == null; var was = first ? new List<string>() : sounds.Select(s => s.Id).ToList();
+                sounds = value.OrderBy(s => { int i = was.IndexOf(s.Id); return i < 0 ? 999 : i; }).ToArray();   // rows don't trade places under the pointer
+                if (first || !Seen.Select(s => s.Id + "/" + s.Name).SequenceEqual(old)) { Draw(); return; }
+                foreach (var r in rows) { r.Sound = sounds.First(s => s.Id == r.Sound.Id); Show(r); }
+            }
+        }
+
+        void DrawVolume()
+        {
+            var name = Words(Heading, 14, true); name.IsVisible = open; name.Margin = new Thickness(0, 0, 30, 4); body.Children.Add(name);
+            foreach (var s in Seen)
+            {
+                var r = new Row { Sound = s }; rows.Add(r); var n = Words(s.Name, 13, false); n.FontWeight = FontWeight.SemiBold; n.MaxWidth = Slide - 44; n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis; n.HorizontalAlignment = HorizontalAlignment.Left;
+                r.Percent = Words("", 13, true); r.Percent.HorizontalAlignment = HorizontalAlignment.Right;
+                r.Track = new Border { Width = Slide, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Style.Tint(Look, .16), VerticalAlignment = VerticalAlignment.Center }; r.Fill = new Border { Height = 7, CornerRadius = new CornerRadius(3.5), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+                r.Knob = new Border { Width = Dot, Height = Dot, CornerRadius = new CornerRadius(Dot / 2), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsVisible = open };
+                r.Bar = new Panel { Width = Slide, Height = 20, Children = { r.Track, r.Fill, r.Knob } }; r.Mute = new Border { Width = 32, Height = 32, CornerRadius = Style.Round(Look, 10), Background = Style.Tint(Look, .14), VerticalAlignment = VerticalAlignment.Center, Tag = (Action)(() => { r.Sound.Muted = !r.Sound.Muted; Show(r); if (Turned != null) Turned(r.Sound); }) };
+                r.Whole = new Border { Margin = new Thickness(0, 2, 0, 2), Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { r.Mute, new StackPanel { Children = { new Panel { Width = Slide, Children = { n, r.Percent } }, r.Bar } } } } }; Show(r); body.Children.Add(r.Whole);
+            }
+            if (rows.Count == 0) body.Children.Add(Words(sounds == null ? "Looking for sound" : sounds.Length == 0 ? "No speakers or headphones found" : "This game isn't making any sound", 14, false));
+            if (!open) return; var keys = Key("Choose keys", "edit", "edit"); keys.HorizontalAlignment = HorizontalAlignment.Left; keys.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(keys);
+            var tip = Words(Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " and " + Hotkey.Label(Pin.Down) + " turn the game up and down" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " turns the game up" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " turns the game down" : "Keys can turn the game up and down while you play", 12, true); tip.Margin = new Thickness(1, 7, 0, 0); tip.MaxWidth = 215; tip.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(tip);
+        }
+
+        void Show(Row r)
+        {
+            var s = r.Sound; double x = Math.Max(0, Math.Min(1, s.Level)) * (Slide - Dot); r.Fill.Width = open ? x + Dot / 2 : s.Level * Slide; r.Knob.Margin = new Thickness(x, 0, 0, 0); r.Bar.Opacity = s.Muted ? .4 : 1; r.Percent.Text = s.Muted ? "Muted" : Math.Round(s.Level * 100) + "%";
+            var icon = s.Muted ? "muted" : "speaker"; if (icon != r.Icon) { r.Icon = icon; var i = Style.Icon(icon, ChatView.Paint(s.Muted ? Look.Accent : Look.Text), 17); i.HorizontalAlignment = HorizontalAlignment.Center; r.Mute.Child = i; }
+        }
+
+        public event Action<Sound> Turned;   // a slider was moved or muted
+        Row holding; public bool Sliding { get { return holding != null; } }
+        Row RowAt(PixelPoint p, bool bar) { return open ? rows.FirstOrDefault(r => Holds(bar ? r.Bar : (Control)r.Whole, p)) : null; }
+        void Turn(Row r, double level) { r.Sound.Level = Math.Max(0, Math.Min(1, Math.Round(level, 2))); r.Sound.Muted = false; Show(r); if (Turned != null) Turned(r.Sound); }
+        public bool TakeSlider(PixelPoint p) { holding = RowAt(p, true); if (holding != null) SlideTo(p); return holding != null; }
+        public void SlideTo(PixelPoint p) { var o = holding.Bar.TranslatePoint(default(Point), zoom); var e = holding.Bar.TranslatePoint(new Point(Slide, 0), zoom); if (o == null || e == null) return; double by = (e.Value.X - o.Value.X) / Slide; Turn(holding, ((p.X - Position.X) / Scale - o.Value.X - Dot / 2 * by) / ((Slide - Dot) * by)); }
+        public void LetGo() { holding = null; }
+        public bool WheelSlider(PixelPoint p, int notches) { var r = RowAt(p, false); if (r != null) Turn(r, r.Sound.Level + notches * .05); return r != null; }
 
         void DrawNote(bool soft)
         {
@@ -107,19 +162,29 @@ namespace GameChat
         public void Tick(DateTime now)
         {
             if (big == null) return;
-            bool down = Pin.Kind == "countdown"; double left = Widget.Timed(Pin) ? Widget.Shown(Pin, now) : 0; bool over = down && left <= 0, met = Pin.Kind == "goal" && Pin.Count >= Pin.Goal;
+            if (Pin.Kind == "clock") { TickClock(now.ToLocalTime()); return; } bool down = Pin.Kind == "countdown"; double left = Widget.Timed(Pin) ? Widget.Shown(Pin, now) : 0; bool over = down && left <= 0, met = Pin.Kind == "goal" && Pin.Count >= Pin.Goal;
             var s = Pin.Kind == "counter" ? Pin.Count.ToString("N0") : Pin.Kind == "goal" ? Pin.Count.ToString("N0") + " / " + Pin.Goal.ToString("N0") : over ? "Time's up" : Widget.Clock(left, down);
             if (s == shown) return; int before = shown == null ? 0 : shown.Length; shown = s; big.Text = s; big.Foreground = ChatView.Paint(over || met ? Look.Accent : Look.Text);
             if (fill != null) fill.Width = Bar * Math.Max(0, Math.Min(1, down ? Pin.Length <= 0 ? 0 : left / Pin.Length : (double)Pin.Count / Math.Max(1, Pin.Goal)));
             if (before != s.Length && before != 0) Fit();
         }
 
+        // Since when you have been playing this game, for the clock.
+        public DateTime? Since;
+        void TickClock(DateTime local)
+        {
+            var lines = new List<string>(); if (Pin.At >= 0) lines.Add("Reminder at " + Widget.TimeText(Pin.At) + (Widget.JustPassed(Pin, local) ? ", that's now" : ", " + Widget.LeftText(Widget.Left(Pin, local)))); if (Since != null) { int m = (int)(local.ToUniversalTime() - Since.Value).TotalMinutes; if (m > 0) lines.Add("Playing for " + Widget.Long(m)); }
+            var t = local.ToString("t"); var u = string.Join("\n", lines); if (t + u == shown) return; bool first = shown == null; shown = t + u; big.Text = t; under.Text = u; under.IsVisible = u != "";
+            big.Foreground = ChatView.Paint(Pin.At >= 0 && (Widget.JustPassed(Pin, local) || Widget.Left(Pin, local).TotalMinutes <= 10) ? Look.Accent : Look.Text); if (!first) Fit();
+        }
+
         public bool Quick { set { if (quick == value) return; quick = value; if (open) Draw(); } }
 
+        bool Holds(Control b, PixelPoint p) { var a = b.TranslatePoint(default(Point), zoom); var z = b.TranslatePoint(new Point(b.Bounds.Width, b.Bounds.Height), zoom); return a != null && z != null && new Rect(a.Value, z.Value).Contains(new Point((p.X - Position.X) / Scale, (p.Y - Position.Y) / Scale)); }
         Border Under(PixelPoint p)
         {
-            if (zoom == null || !open) return null; var at = new Point((p.X - Position.X) / Scale, (p.Y - Position.Y) / Scale);
-            foreach (var b in body.GetVisualDescendants().OfType<Border>().Where(b => b.Tag is Action)) { var a = b.TranslatePoint(default(Point), zoom); var z = b.TranslatePoint(new Point(b.Bounds.Width, b.Bounds.Height), zoom); if (a != null && z != null && new Rect(a.Value, z.Value).Contains(at)) return b; }
+            if (zoom == null || !open) return null;
+            foreach (var b in body.GetVisualDescendants().OfType<Border>().Where(b => b.Tag is Action)) if (Holds(b, p)) return b;
             return null;
         }
         public bool Click(PixelPoint p) { var b = Under(p); if (b == null) return false; ((Action)b.Tag)(); return true; }

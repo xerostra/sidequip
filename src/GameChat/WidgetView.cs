@@ -31,12 +31,12 @@ namespace GameChat
             this.theme = theme; soft = Style.Soft(theme); kind = pin.Kind; this.pin = pin; this.item = item; Padding = new Thickness(14, 12, 14, 13); BorderThickness = new Thickness(2); BorderBrush = Ink(theme.Accent); CornerRadius = new CornerRadius(theme.Corner);
             var paper = kind == "note" && soft ? Style.ColorOf(theme, pin.Items.Count == 0 ? "note" : pin.Items[0].Text) : null; ink = paper == null ? Ink(theme.Text) : Style.On(paper); var c = Color.Parse(paper ?? theme.Panel ?? theme.Plate ?? "#281C27"); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable();
             TextElement.SetFontFamily(this, new FontFamily(theme.Font)); Child = all; up = pin.Up; down = pin.Down;
-            said["name"] = pin.Message.Text; said["now"] = pin.Count.ToString(); said["goal"] = pin.Goal.ToString(); said["time"] = Widget.Clock(pin.Length); said["line"] = item == null ? "" : item.Text; Begin(kind == "note" ? "line" : "name");
+            said["name"] = pin.Message.Text; said["now"] = pin.Count.ToString(); said["goal"] = pin.Goal.ToString(); said["time"] = kind == "clock" ? Widget.TimeTyped(pin.At) : Widget.Clock(pin.Length); said["line"] = item == null ? "" : item.Text; if (kind == "volume") Build(); else Begin(kind == "note" ? "line" : "name");
         }
 
         static IBrush Ink(string c) { return ChatView.Paint(c); }
         IBrush Tint(double how) { var c = ((ISolidColorBrush)ink).Color; return new SolidColorBrush(new Color((byte)(255 * how), c.R, c.G, c.B)).ToImmutable(); }
-        string[] Fields { get { return kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "note" ? new[] { "line" } : new[] { "name" }; } }
+        string[] Fields { get { return kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "clock" ? new[] { "name", "time" } : kind == "note" ? new[] { "line" } : kind == "volume" ? new string[0] : new[] { "name" }; } }
         bool Timed { get { return kind == "countdown" || kind == "stopwatch"; } }
         public string Kind { get { return kind; } }
         public string Typing { get { return edit.Text; } }
@@ -77,6 +77,12 @@ namespace GameChat
                 foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; all.Children.Add(t); }
                 if (!put) all.Children.Add(Box("line", 236, 15, pin.Items.Count == 0 ? "Come back to the locked door" : "Next line"));
             }
+            else if (kind == "volume") { var t = Words("Volume of the game", 15); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(1, 0, 0, 2); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(t); KeyRow("up", "plus", "turns it up"); KeyRow("down", "minus", "turns it down"); }
+            else if (kind == "clock")
+            {
+                var name = Box("name", 214, 15, "Name it"); name.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(name); var ask = Words("Remind me every day at", 13); ask.Margin = new Thickness(1, 8, 0, 3); ask.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(ask);
+                var time = Box("time", 214, 32, Widget.TimeTyped(23 * 60)); time.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(time);
+            }
             else
             {
                 var name = Box("name", 214, 15, "Name it"); name.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(name); var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 5, 0, 0) };
@@ -85,7 +91,7 @@ namespace GameChat
                 all.Children.Add(row); if (Timed) KeyRow("up", "play", "starts and pauses it"); else { KeyRow("up", "plus", "adds one"); KeyRow("down", "minus", "takes one away"); }
             }
             if (trouble != "") { var t = Words(trouble, 13); t.FontWeight = FontWeight.SemiBold; t.MaxWidth = 236; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
-            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : "Enter goes to the next line" : "Keys work while you are playing", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
+            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : "Enter goes to the next line"  : kind == "clock" ? "You also hear about it 10 minutes before. Leave the time empty for just a clock." : "Keys work while you are playing", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
             var done = Chip("Done", true, Finish); done.HorizontalAlignment = HorizontalAlignment.Left; done.Margin = new Thickness(0, 8, 0, 0); all.Children.Add(done); if (Grown != null) Grown();
         }
 
@@ -147,7 +153,7 @@ namespace GameChat
         {
             if (k == EditKey.Esc) { if (asking != null) { asking = null; Tell(false); } else Close(); return true; }
             if (k == EditKey.Enter) { Lines(edit.Text); return true; }
-            if (k == EditKey.Tab || k == EditKey.Up || k == EditKey.Down) { var f = Fields; Begin(f[(Array.IndexOf(f, at) + (k == EditKey.Up || shift ? f.Length - 1 : 1)) % f.Length]); return true; }
+            if (k == EditKey.Tab || k == EditKey.Up || k == EditKey.Down) { var f = Fields; if (f.Length > 0) Begin(f[(Array.IndexOf(f, at) + (k == EditKey.Up || shift ? f.Length - 1 : 1)) % f.Length]); return true; }
             if (engine != null || k == EditKey.None) return false; edit.Apply(k, shift, ctrl); Typed(); return true;
         }
 
@@ -205,11 +211,11 @@ namespace GameChat
         {
             Scale = scale; theme = t; bool soft = Style.Soft(t); var now = DateTime.UtcNow; double most = screen.Width / scale - 32;
             Func<string, double, bool, TextBlock> words = (s, size, strong) => new TextBlock { Text = s, FontSize = size, FontWeight = strong ? FontWeight.SemiBold : FontWeight.Normal, Foreground = ChatView.Paint(strong ? t.Text : t.Notice), TextWrapping = TextWrapping.Wrap };
-            var row = new WrapPanel(); var texts = new[] { "Deaths 12", "Titanium 26/40", "Boss 5:00", "Lap", "Find the wall jump\nSell the relics" };
+            var row = new WrapPanel(); var texts = new[] { "Deaths 12", "Titanium 26/40", "Boss 5:00", "Lap", "Bed 23:00", "", "Find the wall jump\nSell the relics" };
             for (int i = 0; i < Widget.Kinds.Length; i++)
             {
                 var kind = Widget.Kinds[i]; var p = Widget.Make(kind, texts[i]); p.Scale = .85; if (Widget.Timed(p)) p.Started = now.AddSeconds(-83); if (kind == "note") p.Items[0].Done = true;
-                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); var look = (Control)c.Content; c.Content = null; look.VerticalAlignment = VerticalAlignment.Center; look.HorizontalAlignment = HorizontalAlignment.Center;
+                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); if (kind == "volume") c.Sounds = new[] { new Sound { Id = "a", Name = "This game", Level = .7, Game = true }, new Sound { Id = "b", Name = "Voice chat", Level = .9, Game = true } }; var look = (Control)c.Content; c.Content = null; look.VerticalAlignment = VerticalAlignment.Center; look.HorizontalAlignment = HorizontalAlignment.Center;
                 var name = words(char.ToUpperInvariant(kind[0]) + kind.Substring(1), 13, true); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, 8, 0, 0); DockPanel.SetDock(name, Dock.Bottom);
                 var tile = new Border { Child = new DockPanel { Children = { name, look } }, Height = 140, MinWidth = 104, Padding = new Thickness(12, 10), Margin = new Thickness(0, 0, 8, 8), CornerRadius = Style.Round(t, 14), Tag = kind }; tiles.Add(tile); row.Children.Add(tile);
             }

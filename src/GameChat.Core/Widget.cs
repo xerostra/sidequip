@@ -13,7 +13,10 @@ namespace GameChat
     public static class Widget
     {
         public const int Most = 999999999; const double Longest = 359999;   // 99:59:59
-        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "note" };
+        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "clock", "volume", "note" };
+        // Useful in whatever you play, so they aren't tied to one game.
+        public static bool Everywhere(string kind) { return kind == "clock" || kind == "volume"; }
+        public static bool Counts(Pin p) { return p.Kind == "counter" || p.Kind == "goal"; }
 
         public static Pin Make(string kind, string text)
         {
@@ -37,8 +40,32 @@ namespace GameChat
                 else if ((m = Regex.Match(text, @"^(.*?)(?:^|\s)(\d{1,5})$")).Success) t = Number(m.Groups[2].Value) * 60.0;   // a plain number is minutes
                 if (t > 0) { p.Length = Math.Min(Longest, t); Reset(p); text = m.Groups[1].Value; }
             }
+            else if (p.Kind == "clock") { int at = TimeOfDay(text, out text); if (at >= 0) p.At = at; }
             p.Message.Text = text.Trim();
         }
+
+        // ---- The clock, with a time to be reminded of
+
+        // The time at the end, such as "23:00", "22.30" or "7:30 pm", in minutes since midnight. Before is what comes in front of it. -1 when there is none.
+        static int TimeOfDay(string text, out string before)
+        {
+            before = text; var m = Regex.Match(text, @"^(.*?)(?:^|\s)(\d{1,2})(?:[:.]([0-5]\d))?\s*([ap]m)?$", RegexOptions.IgnoreCase); if (!m.Success || !m.Groups[3].Success && !m.Groups[4].Success) return -1;
+            int h = Number(m.Groups[2].Value), min = m.Groups[3].Success ? Number(m.Groups[3].Value) : 0; if (m.Groups[4].Success) { if (h < 1 || h > 12) return -1; h = h % 12 + (char.ToLowerInvariant(m.Groups[4].Value[0]) == 'p' ? 12 : 0); }
+            if (h > 23) return -1; before = m.Groups[1].Value; return h * 60 + min;
+        }
+        public static string TimeText(int at) { return DateTime.Today.AddMinutes(at).ToString("t"); }   // the way this PC writes it
+        // For the editor: the same, unless that couldn't be read back.
+        public static string TimeTyped(int at) { if (at < 0) return ""; string rest; var t = Clean(TimeText(at)); return TimeOfDay(t, out rest) == at && rest == "" ? t : (at / 60).ToString("00") + ":" + (at % 60).ToString("00"); }
+        // Until it is that time again, for a clock on the wall.
+        public static TimeSpan Left(Pin p, DateTime local) { var d = local.Date.AddMinutes(p.At) - local; return d <= TimeSpan.Zero ? d + TimeSpan.FromDays(1) : d; }
+        public static string LeftText(TimeSpan t) { return "in " + Long((int)Math.Ceiling(t.TotalMinutes)); }
+        public static string Long(int m) { return m >= 60 ? m / 60 + " h" + (m % 60 == 0 ? "" : " " + m % 60 + " min") : m + " min"; }
+        // Once, when that time went by since the last look. Not hours later, after the PC slept.
+        public static bool Passed(Pin p, DateTime from, DateTime to)
+        {
+            if (p.Kind != "clock" || p.At < 0) return false; var t = to.Date.AddMinutes(p.At); if (t > to) t = t.AddDays(-1); return t > from && (to - t).TotalMinutes < 10;
+        }
+        public static bool JustPassed(Pin p, DateTime local) { return p.Kind == "clock" && p.At >= 0 && Left(p, local).TotalMinutes > 24 * 60 - 5; }
 
         // From separate fields. Says what is wrong, or null when it's done.
         public static string Fill(Pin p, string name, string now, string goal, string time)
@@ -47,6 +74,10 @@ namespace GameChat
             if (p.Kind == "counter" || p.Kind == "goal") { if (!whole(now)) return "The count has to be a whole number."; n = Number(now.Trim()); }
             if (p.Kind == "goal") { if (!whole(goal) || (g = Number(goal.Trim())) < 1) return "The goal has to be a whole number above 0."; }
             if (p.Kind == "countdown") { Set(t, time); if (t.Length <= 0 || t.Message.Text != "") return "Write the time as 5:00, 90s or 1h30m."; }
+            if (p.Kind == "clock")
+            {
+                var none = ""; int at = string.IsNullOrWhiteSpace(time) ? -1 : TimeOfDay(Clean(time), out none); if (at < 0 && !string.IsNullOrWhiteSpace(time) || none != "") return "Write the time as 23:00 or 11 pm, or leave it empty."; p.At = at;
+            }
             p.Message.Text = Clean(name); if (p.Kind == "counter" || p.Kind == "goal") p.Count = n; if (p.Kind == "goal") p.Goal = g;
             if (p.Kind == "countdown" && p.Length != t.Length) { p.Length = t.Length; Reset(p); }   // a new name leaves it running
             return null;

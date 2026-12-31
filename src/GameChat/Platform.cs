@@ -6,6 +6,9 @@ namespace GameChat
 {
     public class GameWindow { public IntPtr Handle; public string Name, Title; public PixelRect Screen; public bool Fullscreen, Exclusive; }
 
+    // One slider of the system's volume mixer. Id "" is everything together.
+    public class Sound { public string Id, Name; public double Level; public bool Muted, Game, Playing; }
+
     // Everything that differs between Windows, Linux and macOS. Events may come from any thread.
     public interface IPlatform
     {
@@ -42,6 +45,8 @@ namespace GameChat
         bool StartMouse(IntPtr front);
         void StopMouse();
 
+        Sound[] Sounds(string game);                           // blocking, a few milliseconds; empty without a sound device
+        void SetSound(string id, double level, bool muted);    // blocking
         void Chime();
         void Recycle(string file);                             // to the recycle bin
         Shot Capture(PixelRect area, IntPtr[] without);        // blocking; leaves our own windows out

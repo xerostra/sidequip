@@ -81,10 +81,10 @@ namespace GameChat
             {
                 Wear(front.Name);
                 // Pins stay up only over a game, not on the desktop.
-                ShowCards(cfg.PinsWhilePlaying && front.Fullscreen ? front : null);
+                ShowCards(front.Fullscreen ? front : null);
                 if (view.ShownLines == 0 && window.IsVisible) { window.Hide(); shownFor = null; }
             }
-            SetKeys(open ? game : front);
+            SetKeys(open ? game : front); Played(open ? game : front); if (open && cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen();
             // The key is only claimed while a fullscreen window is in front, so it types normally elsewhere.
             bool want = open || !cfg.OnlyFullscreen || front.Fullscreen;
             if (!want && claimed != null) { platform.ReleaseKey(); claimed = null; }
@@ -121,7 +121,7 @@ namespace GameChat
 
         void Close(bool returnToGame)
         {
-            open = closing = selecting = false; dragged = null; EndSnip(); EndGallery(); EndTray(); EndPanel(); if (bar != null) bar.Hide(); born = null; EndView(); pointer.Hide(); platform.StopMouse(); Attach(null, ""); foreach (var c in cards) c.Open = false;
+            open = closing = selecting = false; dragged = null; EndSnip(); EndGallery(); EndTray(); EndPanel(); if (bar != null) bar.Hide(); born = null; EndView(); pointer.Hide(); platform.StopMouse(); Attach(null, ""); foreach (var c in cards.ToArray()) if (c.Pin.Kind == "volume") { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = false;
             if (!fullBlock) platform.StopCatching();
             if (fullBlock) view.Input.Text = "";
             view.SetOpen(false); platform.HideShield(); platform.Dress(window, false);
@@ -171,6 +171,7 @@ namespace GameChat
             if (gallery != null) { gallery.Move(In(glass)); return; }
             if (panel != null) { panel.Move(In(sheet)); return; }
             if (tray != null && born == null) { tray.Hover(At); return; }
+            var slid = cards.FirstOrDefault(c => c.Sliding); if (slid != null) { slid.SlideTo(At); return; }
             if (dragged != null) dragged.MoveTo((int)(px - dragX), (int)(py - dragY));
             else if (selecting) SelectTo(view.TextAt(In(window), true), true);
             else view.Hover(viewer != null || OnBar || CardAt() != null ? (Point?)null : In(window));
@@ -191,7 +192,7 @@ namespace GameChat
             if (!pointer.IsVisible) { if (down) ShowPointer(); if (!aimed) return; }   // first show where it is
             if (gallery != null) { if (button == 0) { if (down) gallery.Press(In(glass)); else gallery.Release(In(glass)); } return; }
             if (panel != null) { if (button == 0) { if (down && !sheet.Area.Contains(At)) panel.Finish(); else if (down) panel.Press(In(sheet)); else panel.Release(In(sheet)); } return; }
-            if (!down) { if (button == 0) { if (dragged != null) Safely(pins.Save); dragged = null; selecting = false; if (born != null) Drop(); } return; }
+            if (!down) { if (button == 0) { foreach (var c in cards) c.LetGo(); if (dragged != null) Safely(pins.Save); dragged = null; selecting = false; if (born != null) Drop(); } return; }
             if (tray != null) { var kind = born != null || button != 0 ? null : tray.KindAt(At); if (kind != null) Grab(kind); else if (born == null) EndTray(); return; }
             if (viewer != null) { EndView(); return; }
             if (OnBar) { if (button == 0) OpenTray(); return; }
@@ -200,7 +201,7 @@ namespace GameChat
             {
                 if (button != 0) { var i = card.ItemAt(At); if (i != null) OpenPanel(card, i); return; }
                 if (card.OnClose(At)) { Safely(() => pins.Remove(card.Pin)); ShowCards(game); return; }
-                if (card.Click(At)) return;
+                if (card.Click(At) || card.TakeSlider(At)) return;
                 dragged = card; dragX = px - card.Position.X; dragY = py - card.Position.Y; return;
             }
             var p = In(window); var at = view.TextAt(p, false);
@@ -213,7 +214,7 @@ namespace GameChat
         {
             if (snip != null || viewer != null || panel != null || tray != null) return;
             if (gallery != null) { gallery.Wheel(notches, In(glass)); return; }
-            var card = pointer.IsVisible ? CardAt() : null; if (card != null) { card.Resize(notches); resized = true; } else view.Wheel(notches);
+            var card = pointer.IsVisible ? CardAt() : null; if (card != null) { if (card.WheelSlider(At, notches)) return; card.Resize(notches); resized = true; } else view.Wheel(notches);
         }
 
         string Selected { get { return fullBlock ? view.Input.SelectedText ?? "" : edit.Selected; } }
@@ -381,11 +382,11 @@ namespace GameChat
 
         void ShowCards(GameWindow g)
         {
-            var want = g == null ? new Pin[0] : pins.For(g.Name); var look = themes.Get(cfg.ThemeFor(g == null ? "" : g.Name)); bool added = false;
+            var want = g == null ? new Pin[0] : pins.For(g.Name).Where(p => open || (p.Kind == "volume" ? DateTime.UtcNow < flash : cfg.PinsWhilePlaying)).ToArray(); var look = themes.Get(cfg.ThemeFor(g == null ? "" : g.Name)); bool added = false;
             foreach (var c in cards.Where(c => !want.Contains(c.Pin) || c.On != g.Screen || c.Look != look).ToArray()) { cards.Remove(c); c.Close(); }
             foreach (var p in want.Where(p => cards.All(c => c.Pin != p)))
             {
-                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); cards.Add(c); c.Present(platform); added = true;
+                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); if (open) Listen(); } cards.Add(c); c.Present(platform); added = true;
             }
             foreach (var c in cards) c.Open = open; var q = g == null ? null : QuickPin(g.Name); foreach (var c in cards) c.Quick = c.Pin == q;
             if (added && open && pointer.IsVisible) platform.Raise(pointer);
@@ -418,6 +419,7 @@ namespace GameChat
 
         PinCard Add(string kind)
         {
+            var one = kind == "volume" ? cards.FirstOrDefault(c => c.Pin.Kind == kind) : null; if (one != null) return one;   // a second one would show the same
             var p = Placed(Widget.Make(kind, "")); if (!Safely(() => pins.Add(p))) return null; ShowCards(game); return cards.FirstOrDefault(c => c.Pin == p);
         }
 
@@ -432,7 +434,7 @@ namespace GameChat
         void Drop()
         {
             var c = born; born = null; if (Math.Abs(px - bornX) + Math.Abs(py - bornY) < 12 * Scale) { c.Pin.X = 1; c.Pin.Y = Math.Min(1, (cards.Count - 1) * .16); c.Draw(); Safely(pins.Save); }
-            EndTray(); OpenPanel(c, null);
+            EndTray(); if (c.Pin.Kind != "volume") OpenPanel(c, null); else Safely(pins.Save);
         }
 
         // ---- Changing one, right where it is
@@ -463,8 +465,8 @@ namespace GameChat
         {
             var o = Command.Read(text.Trim()); if (o.Trouble == null && o.Up != null && Hotkey.Base(o.Up) == cfg.Key || o.Down != null && Hotkey.Base(o.Down) == cfg.Key) o.Trouble = "That's your chat key. Pick another one.";
             if (o.Trouble != null) { Notice(o.Trouble, open); return false; }
-            if (o.Text == "" && o.Up == null && o.Down == null && open) { Clear(); OpenPanel(Add(o.Kind), null); return false; }
-            var fresh = Widget.Make(o.Kind, Emoji.Expand(o.Text)); var name = fresh.Message.Text; var p = name == "" || o.Kind == "note" ? null : pins.For(game.Name).FirstOrDefault(x => x.Kind == o.Kind && string.Equals(x.Message.Text, name, StringComparison.OrdinalIgnoreCase)); bool known = p != null;
+            if (o.Text == "" && o.Up == null && o.Down == null && open) { Clear(); var c = Add(o.Kind); if (o.Kind != "volume") OpenPanel(c, null); return false; }
+            var fresh = Widget.Make(o.Kind, Emoji.Expand(o.Text)); var name = fresh.Message.Text; var p = name == "" && !Widget.Everywhere(o.Kind) || o.Kind == "note" ? null : pins.For(game.Name).FirstOrDefault(x => x.Kind == o.Kind && string.Equals(x.Message.Text, name, StringComparison.OrdinalIgnoreCase)); bool known = p != null;
             if (known) Widget.Set(p, Emoji.Expand(o.Text)); else p = fresh; if (o.Up != null) p.Up = o.Up; if (o.Down != null) p.Down = o.Down; if (Widget.Timed(p) && !Widget.Running(p)) Widget.Toggle(p, DateTime.UtcNow);
             if (known) Changed(cards.FirstOrDefault(c => c.Pin == p), p); else if (!Safely(() => pins.Add(Placed(p)))) return false;
             pins.Settle(p); Safely(pins.Save); Remember(text.Trim()); if (open) ShowCards(game); return true;
@@ -481,11 +483,12 @@ namespace GameChat
         void WidgetKey(string key)
         {
             if (paused || open) return; var name = platform.Front().Name; var p = pins.For(name).FirstOrDefault(x => x.Up == key || x.Down == key); if (p == null) return;
+            if (p.Kind == "volume") { Nudge(name, p.Up == key ? .05 : -.05); return; }
             Act(p, Widget.Timed(p) ? "toggle" : p.Up == key ? "plus" : "minus"); Changed(cards.FirstOrDefault(c => c.Pin == p), p);
         }
 
         // The one you used last, so one key is enough while playing.
-        Pin QuickPin(string name) { return pins.For(name).LastOrDefault(p => p.Kind != null && p.Kind != "note"); }
+        Pin QuickPin(string name) { return pins.For(name).LastOrDefault(p => Widget.Timed(p) || Widget.Counts(p)); }
 
         void Quick()
         {
@@ -518,14 +521,60 @@ namespace GameChat
 
         void RunClocks()
         {
-            var now = DateTime.UtcNow; if (tray != null) tray.Tick(now); foreach (var c in cards) if (Widget.Running(c.Pin)) c.Tick(now);
+            var now = DateTime.UtcNow; if (tray != null) tray.Tick(now); foreach (var c in cards) if (Widget.Running(c.Pin) || c.Pin.Kind == "clock") c.Tick(now);
+            var local = DateTime.Now; var from = looked; looked = local;
             foreach (var p in pins.All)
             {
+                var named = p.Message.Text == "" ? "" : ": " + p.Message.Text;
+                if (Widget.Passed(p, from, local)) { platform.Chime(); AddLine(new Message { Text = "It's " + Widget.TimeText(p.At) + named }); }
+                else if (Widget.Passed(p, from.AddMinutes(10), local.AddMinutes(10))) AddLine(new Message { Text = "In 10 minutes it's " + Widget.TimeText(p.At) + named });
                 if (!Widget.RanOut(p, now)) continue;
                 var c = cards.FirstOrDefault(x => x.Pin == p); if (c != null) c.Draw(); Safely(pins.Save);
-                platform.Chime(); AddLine(new Message { Text = "Time's up" + (p.Message.Text == "" ? "" : ": " + p.Message.Text) });
+                platform.Chime(); AddLine(new Message { Text = "Time's up" + named });
             }
         }
+
+        // ---- Volume, through the system's own mixer. Reading and setting it never holds up the interface.
+
+        Sound[] sounds; string soundsOf; DateTime heard, flash, looked = DateTime.Now; bool listening, turning; int turns; string nudged; double nudge; readonly Dictionary<string, Sound> toTurn = new Dictionary<string, Sound>();
+        static Sound Copy(Sound s) { return new Sound { Id = s.Id, Name = s.Name, Level = s.Level, Muted = s.Muted, Game = s.Game, Playing = s.Playing }; }
+        static Sound[] Copy(Sound[] all) { return all.Select(Copy).ToArray(); }
+
+        async void Listen()
+        {
+            if (listening) return; listening = true; heard = DateTime.UtcNow; int at = turns; var name = game.Name;
+            try { var all = await Task.Run(() => platform.Sounds(name)); if (at == turns && !turning) Heard(name, all); } catch (Exception) { } finally { listening = false; }   // the next look may work
+        }
+        void Heard(string name, Sound[] all) { sounds = all; soundsOf = name; foreach (var c in cards) if (c.Pin.Kind == "volume" && !c.Sliding) c.Sounds = Copy(all.Take(7).ToArray()); }
+
+        void Turn(Sound s) { turns++; toTurn[s.Id] = Copy(s); Work(); }
+        void Nudge(string name, double by) { turns++; if (nudged != name) nudge = 0; nudged = name; nudge += by; Work(); }
+
+        // Only the latest place of a slider matters, so the ones in between are skipped.
+        async void Work()
+        {
+            if (turning) return; turning = true;
+            try
+            {
+                while (toTurn.Count > 0 || nudged != null)
+                {
+                    var set = toTurn.Values.ToArray(); toTurn.Clear(); var name = nudged; double by = nudge; nudged = null; nudge = 0;
+                    var all = await Task.Run(() =>
+                    {
+                        foreach (var s in set) platform.SetSound(s.Id, s.Level, s.Muted); if (name == null) return null;
+                        var now = platform.Sounds(name); var g = now.FirstOrDefault(s => s.Game); if (g != null) { g.Level = Math.Max(0, Math.Min(1, Math.Round(g.Level + by, 2))); g.Muted = false; platform.SetSound(g.Id, g.Level, false); } return now;
+                    });
+                    if (all == null || open || paused) continue; flash = DateTime.UtcNow.AddSeconds(2); var front = platform.Front(); sounds = all; soundsOf = name; if (front.Name == name && front.Fullscreen) ShowCards(front); Heard(name, all);
+                }
+            }
+            catch (Exception) { toTurn.Clear(); nudged = null; }   // the sound device just went away
+            finally { turning = false; }
+        }
+
+        // How long you have been playing. Fifteen minutes away starts over.
+        readonly Dictionary<string, DateTime[]> played = new Dictionary<string, DateTime[]>();
+        void Played(GameWindow g) { if (!g.Fullscreen || string.IsNullOrEmpty(g.Name)) return; var now = DateTime.UtcNow; DateTime[] t; if (!played.TryGetValue(g.Name, out t) || now - t[1] > TimeSpan.FromMinutes(15)) played[g.Name] = t = new[] { now, now }; t[1] = now; }
+        DateTime? SinceWhen(string name) { DateTime[] t; return played.TryGetValue(name, out t) ? t[0] : (DateTime?)null; }
 
         // The first Ctrl+P picks the newest message, the second one pins it.
         void ChooseOrPin()

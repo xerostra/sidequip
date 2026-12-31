@@ -374,10 +374,10 @@ namespace GameChat
             Fresh(Orientation.Vertical); double wide = Width - 24;
             foreach (var x in found)
             {
-                var c = x; var t = new TextBlock { FontSize = size * .9, TextWrapping = TextWrapping.Wrap, Foreground = Paint(theme.Notice), Inlines = { new Run("/" + c.Kind + " ") { FontWeight = FontWeight.SemiBold, Foreground = Paint(theme.Text) }, new Run(c.Takes) } };
+                var c = x; var t = new TextBlock { FontSize = size * .9, TextWrapping = found.Count > 3 ? TextWrapping.NoWrap : TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Paint(theme.Notice), Inlines = { new Run("/" + c.Kind + " ") { FontWeight = FontWeight.SemiBold, Foreground = Paint(theme.Text) }, new Run(c.Takes) } };
                 suggestions.Children.Add(new Border { Child = t, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(size * .4, size * .12), CornerRadius = Style.Round(theme, 8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = at >= 0 && x == found[at] ? Paint(theme.Field) : Brushes.Transparent, Tag = (Action)(() => { if (CommandPicked != null) CommandPicked(c.Kind); }) });
             }
-            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + " Only you see it." + more : "Widgets for your own screen. Friends don't see them. Tab goes through them.";
+            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + " Only you see it." + more : "Only you see these widgets. Tab goes through them.";
             suggestions.Children.Insert(0, new TextBlock { Text = tip, FontSize = size * .8, TextWrapping = TextWrapping.Wrap, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Paint(theme.Notice), Margin = new Thickness(size * .4, 6, 0, 2) });
         }
         void Fresh(Orientation o) { suggestions.Children.Clear(); suggestions.Orientation = o; suggestions.IsVisible = true; }

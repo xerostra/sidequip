@@ -236,6 +236,9 @@ namespace GameChat.Windows
         }
         public void StopCatching() { Post(catcher.Drain); }
         [DllImport("user32.dll")] static extern bool MessageBeep(uint kind);
+        static readonly string self = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+        public Sound[] Sounds(string game) { return Mixer.List(game).Where(s => s.Id != self).ToArray(); }
+        public void SetSound(string id, double level, bool muted) { Mixer.Set(id, level, muted); }
         public void Chime() { MessageBeep(0x40); }
         public void HoldKeys(bool on) { catcher.Hold = on; }
 
