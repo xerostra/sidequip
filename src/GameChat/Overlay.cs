@@ -331,10 +331,31 @@ namespace GameChat
 
         async void SaveMessage(Message m)
         {
-            var g = game; Picture p = null;
+            if (m.Bundle != null) { SaveBundle(m); return; } var g = game; Picture p = null;
             try { if (m.Picture != null) { var data = await Task.Run(() => transport.Fetch(m.Picture, true)); p = new Picture { Data = data, W = m.Picture.W, H = m.Picture.H }; } }
             catch (Exception) { if (open) view.Tell("Couldn't load the picture, so it wasn't saved. Try again."); return; }
             if (open && g == game) Keep(m.Text, p, m.Name, Here().Current, true);
+        }
+
+        // What a friend shared goes where it was with them: the same game, the same tab. What you have already is left out.
+        bool saving;
+        async void SaveBundle(Message m)
+        {
+            if (saving) { view.Tell("Still saving the last ones."); return; } saving = true; int kept = 0, had = 0, lost = 0; var b = m.Bundle; if (b.Posts.Count > 1) view.Tell("Saving " + b.Posts.Count + " things...");
+            try
+            {
+                var s = store.Match(b.Game, b.Section);
+                foreach (var post in Enumerable.Reverse(b.Posts))   // the newest one last, so it is the newest here too
+                {
+                    byte[] data = null; var p = post.Picture; if (p != null) try { data = await Task.Run(() => { var d = transport.Fetch(p, true); Pictures.Decode(d, 32).Dispose(); return d; }); } catch (Exception) { lost++; continue; }
+                    if (store.Find(s.Id) == null) s = store.Match(b.Game, b.Section); if (store.Has(s, post.Text, data)) { had++; continue; }
+                    store.Add(s, store.MatchTab(s, post.Tab), post.Text, data, p == null ? 0 : p.W, p == null ? 0 : p.H, m.Name); kept++;
+                }
+                var tab = b.Posts[0].Tab; var at = " in " + s.Name + (tab != "" && b.Posts.All(x => x.Tab == tab) ? ", " + tab : "") + ".";
+                Notice(b.Posts.Count == 1 ? kept == 1 ? "Saved" + at : had == 1 ? "You already have this" + at : "Couldn't load the picture, so it wasn't saved. Try again." : (kept == 0 ? lost == 0 ? "You already have all of these" + at : "Nothing was saved." : "Saved " + kept + at + (had > 0 ? " You already had " + had + "." : "")) + (lost > 0 ? " " + lost + " couldn't be loaded. Try again." : ""), open);
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { Notice("Couldn't save that: " + e.Message, open); }
+            finally { saving = false; }
         }
 
         string Input { get { return fullBlock ? view.Input.Text : edit.Text; } }
@@ -348,7 +369,7 @@ namespace GameChat
             if (!mouse) { view.Tell("The gallery needs the mouse, and another program is holding on to it."); return; }
             EndTray(); EndPanel(); EndView(); var here = Here(); double w = game.Screen.Width / Scale, h = game.Screen.Height / Scale;
             gallery = new GalleryView(store, themes.Get(cfg.ThemeFor(game.Name)), Math.Max(14, Math.Min(20, cfg.SpotFor(game.Name).TextSize)), here, false) { Width = Math.Round(Math.Min(1500, w * .86)), Height = Math.Round(Math.Min(960, h * .84)), Recycle = platform.Recycle };
-            gallery.Closed += EndGallery; gallery.PinAsked += PinEntry;
+            gallery.Closed += EndGallery; gallery.PinAsked += PinEntry; gallery.Share = es => GalleryView.ShareWith(transport, store, es);
             glass = new GalleryGlass(gallery, Scale) { Position = new PixelPoint(game.Screen.X + (int)((w - gallery.Width) / 2 * Scale), game.Screen.Y + (int)((h - gallery.Height) / 2 * Scale)) };
             view.Hover(null); view.Opacity = 0; draft = view.Input.Text; Hold(); if (bar != null) bar.Hide(); if (fullBlock) gallery.Engine = view.Input;
             glass.Present(platform); Style.Pop(gallery); platform.Raise(pointer);

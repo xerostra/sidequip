@@ -353,7 +353,7 @@ namespace GameChat
             var l = Over(scroll, p) ? lines.FirstOrDefault(x => x.Plate.IsVisible && Row(x).Contains(p)) : null;
             if (l == hovered && (l == null || tools.IsVisible)) return;
             hovered = l; tools.IsVisible = l != null; if (l == null) return;
-            tools.Children[1].IsVisible = tools.Children[2].IsVisible = l.Message.Name != null; tools.Children[3].IsVisible = l.Message.Name != null && (!l.Message.Own || l.Message.Whisper != null); tools.Children[4].IsVisible = l.Message.From != null && !l.Message.Own; tools.Measure(Size.Infinity);
+            tools.Children[1].IsVisible = tools.Children[2].IsVisible = l.Message.Name != null; tools.Children[3].IsVisible = l.Message.Name != null && (!l.Message.Own || l.Message.Whisper != null); Label((Border)tools.Children[2]).Text = l.Message.Bundle != null && l.Message.Bundle.Posts.Count > 1 ? "Save all" : "Save"; tools.Children[4].IsVisible = l.Message.From != null && !l.Message.Own; tools.Measure(Size.Infinity);
             var row = Row(l); var top = scroll.TranslatePoint(default(Point), over).Value.Y; Canvas.SetLeft(tools, over.Bounds.Width - tools.DesiredSize.Width - 2); Canvas.SetTop(tools, Math.Max(top, row.Y - Padding.Top - 1));
         }
         Rect Row(Line l) { var at = l.Plate.TranslatePoint(default(Point), this) ?? default(Point); return new Rect(0, at.Y - 1, Width, l.Plate.Bounds.Height + 2); }

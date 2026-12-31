@@ -86,6 +86,13 @@ namespace GameChat
             }
         }
 
+        // Out of the gallery, for others. Only our own kind goes out as it is: photos can hold where they were taken.
+        public static Picture ForFriends(string path)
+        {
+            var b = Read(path); if (b.Length < 4000000 && b.Length > 24 && b[0] == 0x89) { int w = b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19], h = b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]; if (Known(b)) return new Picture { Data = b, Mime = "image/png", Name = "picture.png", W = w, H = h }; }
+            using (var d = Decode(b, 2560)) return From(d, "picture");
+        }
+
         // Sharp when small, which keeps item text readable; compressed when it would be slow to send.
         public static Picture Encode(SKBitmap b, string name)
         {

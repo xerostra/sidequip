@@ -15,7 +15,7 @@ namespace GameChat
     public class App : Application
     {
         public static string Data; public static bool Own;   // a settings folder of its own, with everything inside it
-        MainWindow main; Overlay overlay; TrayIcon tray; Config cfg; ThemeStore themes; IPlatform platform; PlaceWindow placing; Gallery gallery; GalleryWindow browsing;
+        MainWindow main; Overlay overlay; ITransport service; TrayIcon tray; Config cfg; ThemeStore themes; IPlatform platform; PlaceWindow placing; Gallery gallery; GalleryWindow browsing;
 
         public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new SimpleTheme()); }
 
@@ -47,7 +47,7 @@ namespace GameChat
                 main = new MainWindow(cfg, matrix, ini, themes, platform);
                 // A full disk or a locked file is worth a message, not the end of the chat.
                 Dispatcher.UIThread.UnhandledException += (o, e) => { if (e.Exception is IOException || e.Exception is UnauthorizedAccessException) { e.Handled = true; main.Tell("Something couldn't be saved: " + e.Exception.Message); } };
-                overlay = new Overlay(cfg, matrix == null ? (ITransport)new LocalEcho() : matrix, themes, platform, new PinStore(Path.Combine(Data, "pins")), gallery);
+                service = matrix == null ? (ITransport)new LocalEcho() : matrix; overlay = new Overlay(cfg, service, themes, platform, new PinStore(Path.Combine(Data, "pins")), gallery);
                 overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame; overlay.SettingsChanged += main.Edited; main.GalleryAsked += OpenGallery;
                 main.Changed += overlay.Apply; main.QuitAsked += () => { if (browsing != null) browsing.Close(); if (tray != null) tray.IsVisible = false; life.Shutdown(); };
                 main.PlaceAsked += PlaceFor; overlay.PlaceAsked += g => PlaceOn(g.Name, g.Screen, true, () => platform.Focus(g.Handle));
@@ -88,7 +88,7 @@ namespace GameChat
         void OpenGallery()
         {
             if (browsing != null) { if (browsing.WindowState == WindowState.Minimized) browsing.WindowState = WindowState.Normal; browsing.Activate(); return; }
-            browsing = new GalleryWindow(gallery, themes.Get(cfg.Theme), platform.Recycle); browsing.Closed += delegate { browsing = null; }; browsing.Show();
+            browsing = new GalleryWindow(gallery, themes.Get(cfg.Theme), platform.Recycle); browsing.View.Share = es => GalleryView.ShareWith(service, gallery, es); browsing.Closed += delegate { browsing = null; }; browsing.Show();
         }
 
         void AddTray()

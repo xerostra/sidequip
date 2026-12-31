@@ -24,7 +24,7 @@ namespace GameChat
     public class Matrix : ITransport
     {
         class Session { public string Server, User, Token, Room; public readonly Dictionary<string, string> Direct = new Dictionary<string, string>(); public readonly HashSet<string> Ignored = new HashSet<string>(); public readonly Dictionary<string, bool> Untold = new Dictionary<string, bool>(); }   // Direct: private rooms and who is in them with you. Untold: changes to Ignored the server doesn't have yet
-        class Outgoing { public string Room, Txn, Peer; public bool Again; public Message Message; public int Epoch; }
+        class Outgoing { public string Room, Txn, Peer; public bool Again; public Message Message; public int Epoch; public Json Content; }
 
         public event Action<Message> Received;
         readonly HttpClient http, discovery;
@@ -340,7 +340,7 @@ namespace GameChat
                     try
                     {
                         if (o.Room == null) o.Room = DirectRoom(s, o.Peer);
-                        var p = o.Message.Picture; var content = new Json { { "msgtype", "m.text" }, { "body", o.Message.Text } };
+                        var p = o.Content != null ? null : o.Message.Picture; var content = new Json { { "msgtype", "m.text" }, { "body", o.Message.Text } };
                         // Readable in every Matrix app; ours also understands the time and shows it in your own.
                         if (o.Message.Plan != null) { var at = o.Message.At.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture); content["body"] = o.Message.Plan + ": " + at + " UTC"; content["gamechat.plan"] = new Json { { "name", o.Message.Plan }, { "time", at } }; }
                         if (p != null)
@@ -348,6 +348,7 @@ namespace GameChat
                             if (p.Url == null) p.Url = Upload(s, p);   // kept, so a retry doesn't upload it twice
                             content = new Json { { "msgtype", "m.image" }, { "body", o.Message.Text == "" ? p.Name : o.Message.Text }, { "filename", p.Name }, { "url", p.Url }, { "info", new Json { { "mimetype", p.Mime }, { "size", p.Data.Length }, { "w", (int)p.W }, { "h", (int)p.H } } } };
                         }
+                        if (o.Content != null) content = o.Content;
                         o.Message.Id = Str(Call(s.Server, s.Token, "PUT", RoomPath(o.Room) + "/send/m.room.message/" + o.Txn, content, CancellationToken.None), "event_id");
                         break;
                     }
@@ -362,6 +363,65 @@ namespace GameChat
                     Thread.Sleep(wait); wait = Math.Min(wait * 2, 15000);
                 }
             }
+        }
+
+        // ---- Things from the gallery. The pictures go up first, beside the chat, so talking goes on meanwhile.
+
+        public void Share(Bundle b)
+        {
+            var s = session; int at = epoch; if (s == null || s.Room == null) { Note("Not shared. Open Game chat to " + (s == null ? "sign in." : "join a room.")); return; } var room = s.Room;
+            new Thread(() =>
+            {
+                try
+                {
+                    int lost = 0, size = 0; var part = new List<Post>(); var items = new List<Json>(); Action flush = () =>
+                    {
+                        if (part.Count == 0 || at != epoch) return; var m = new Message { Name = NameOf(s.User), Own = true }; Bundle.Tell(m, new Bundle { Game = b.Game, Section = b.Section, Posts = part }); var c = new Json { { "msgtype", "m.text" }, { "body", m.Text } }; var one = part.Count == 1 ? part[0].Picture : null;
+                        if (one != null) c = new Json { { "msgtype", "m.image" }, { "body", m.Text == "" ? one.Name : m.Text }, { "filename", one.Name }, { "url", one.Url }, { "info", items[0]["info"] } };
+                        else if (part.Count > 1) c["body"] = m.Text + ":\n" + string.Join("\n", part.Select(p => "- " + (p.Text == "" ? "a picture" : Clean(p.Text, 100))));
+                        c["gamechat.gallery"] = new Json { { "game", b.Game }, { "section", b.Section }, { "items", items.ToArray() } };
+                        var o = new Outgoing { Room = room, Txn = Guid.NewGuid().ToString("N"), Message = m, Epoch = at, Content = c }; lock (gate) sent.Add(o.Txn); Raise(m); outbox.Add(o); part = new List<Post>(); items = new List<Json>(); size = 0;
+                    };
+                    foreach (var p in b.Posts)
+                    {
+                        var j = new Json { { "text", p.Text }, { "tab", p.Tab } }; if (p.Open != null) try { p.Picture = p.Open(); } catch (Exception) { lost++; continue; }   // its file is gone
+                        if (p.Picture != null)
+                        {
+                            j["info"] = new Json { { "mimetype", p.Picture.Mime }, { "size", p.Picture.Data.Length }, { "w", (int)p.Picture.W }, { "h", (int)p.Picture.H } }; if (!Give(s, p.Picture, at)) { lost++; continue; }
+                            j["url"] = p.Picture.Url; j["name"] = p.Picture.Name; if (b.Posts.Count > 1) p.Picture.Data = null;   // a hundred pictures needn't stay in memory
+                        }
+                        // One message can hold 64 KB, with the words in it twice.
+                        int more = Encoding.UTF8.GetByteCount(MiniJson.Write(j)) + 450; if (size + more > 48000 || part.Count == 50) flush(); part.Add(p); items.Add(j); size += more;
+                    }
+                    flush(); if (lost > 0 && at == epoch) Note((lost == 1 ? "One picture" : lost + " pictures") + " couldn't be shared: missing, or too big for the server.");
+                }
+                catch (Exception e) { if (at == epoch) Note("Not everything was shared (" + Friendly(e) + "). Try again."); }
+            }) { IsBackground = true }.Start();
+        }
+
+        // False when the server doesn't want this one. Throws when it can't be reached for long.
+        bool Give(Session s, Picture p, int at)
+        {
+            var giveUp = DateTime.UtcNow.AddMinutes(2); int wait = 1000;
+            while (true)
+            {
+                if (at != epoch) throw new Exception("you left the room");
+                try { p.Url = Upload(s, p); return true; }
+                catch (MatrixError e) { if (e.Status == 401) throw; if (e.Status != 429 && e.Status < 500) return false; if (e.RetryMs > 0) wait = e.RetryMs; if (DateTime.UtcNow.AddMilliseconds(wait) > giveUp) throw; }
+                catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException) { if (DateTime.UtcNow.AddMilliseconds(wait) > giveUp) throw; }
+                Thread.Sleep(wait); wait = Math.Min(wait * 2, 15000);
+            }
+        }
+
+        static Bundle ReadBundle(Json g)
+        {
+            var b = new Bundle { Game = Clean(Str(g, "game") ?? "", 60), Section = Clean(Str(g, "section") ?? "", 60) };
+            foreach (var i in List(g, "items").OfType<Json>().Take(50))
+            {
+                var p = new Post { Text = Clean(Str(i, "text") ?? "", 1000), Tab = Clean(Str(i, "tab") ?? "", 60) }; var url = Str(i, "url"); var info = Obj(i, "info"); if (url != null) p.Picture = new Picture { Url = url, Name = Clean(Str(i, "name") ?? "", 80), W = Num(info, "w"), H = Num(info, "h") };
+                if (p.Text != "" || url != null) b.Posts.Add(p);
+            }
+            return b.Posts.Count == 0 ? null : b;
         }
 
         // ---- Whispers: a private room for two, so nobody else in the room ever receives them.
@@ -576,6 +636,7 @@ namespace GameChat
                 m.Picture = new Picture { Url = url, Video = video, Name = Clean(file ?? body, 80), W = Num(size, "w"), H = Num(size, "h") };
                 m.Text = file != null && file != body ? Clean(body, 600) : "";   // a caption, when there is one
             }
+            var bundle = c.ContainsKey("gamechat.gallery") ? ReadBundle(Obj(c, "gamechat.gallery")) : null; if (bundle != null) { Bundle.Tell(m, bundle); return m; }
             var plan = Obj(c, "gamechat.plan"); DateTime when; var what = Clean(Str(plan, "name") ?? "", 60);
             if (what != "" && DateTime.TryParseExact(Str(plan, "time"), "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out when) && when > DateTime.UtcNow && when < DateTime.UtcNow.AddDays(30)) Widget.Tell(m, what, when);
             return m.Text == "" && m.Picture == null ? null : m;

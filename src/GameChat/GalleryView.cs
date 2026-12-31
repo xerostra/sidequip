@@ -57,10 +57,22 @@ namespace GameChat
         readonly ScrollViewer sideScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false }, scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
         readonly Border body = new Border(); readonly Canvas over = new Canvas { IsHitTestVisible = false }; readonly Border ghost = new Border { IsVisible = false }; readonly TextBlock notice = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }; readonly StackPanel foot = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         readonly Dictionary<string, Task<Bitmap>> thumbs = new Dictionary<string, Task<Bitmap>>(); readonly SemaphoreSlim few = new SemaphoreSlim(3);
-        Section section; string tab, search = ""; bool hideDone, organize, selecting, syncing, gone; int shown = Batch; Entry open, undo; Field mode; Border lit; Act down; Point downAt; bool dragging; TextBox engine;
+        Section section; string tab, search = ""; bool hideDone, organize, selecting, syncing, gone, sending; int shown = Batch; Entry open, undo; Field mode; Border lit; Act down; Point downAt; bool dragging; TextBox engine;
 
         public event Action Closed; public event Action<Entry> PinAsked;   // no one listening: not offered
         public Action<string> Recycle = delegate { };
+        Func<Entry[], string> share; public Func<Entry[], string> Share { set { share = value; Build(); } }   // gives things to the room and tells how it went. Null: not offered
+
+        public static string ShareWith(ITransport to, Gallery store, Entry[] es)
+        {
+            if (to.Room == null) return "To share with friends, join a room in the Game chat window first."; if (es.Length == 0) return "There is nothing here to share.";
+            var s = store.Find(es[0].Section); var b = new Bundle { Game = s.Game ?? "", Section = s.Id == Gallery.General ? "" : s.Name };
+            foreach (var e in es.Take(Bundle.Most)) { var path = store.PathOf(e); b.Posts.Add(new Post { Text = e.Text, Tab = e.Tab, Open = path == null ? (Func<Picture>)null : () => Pictures.ForFriends(path) }); }
+            to.Share(b); return es.Length == 1 ? "Sending it to the room." : "Sending " + b.Posts.Count + " things to the room. You can go on playing.";
+        }
+
+        // Nothing goes out at the first click: it can't be taken back.
+        void Give(Entry[] es) { sending = false; Say(share(es)); Build(); }
 
         public GalleryView(Gallery store, Theme theme, double textSize, Section start, bool desktop)
         {
@@ -107,7 +119,11 @@ namespace GameChat
             return new Border { Child = l, Background = Ink(theme.Field) ?? Brushes.Transparent, BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = Style.Round(theme, soft ? 11 : 6), Padding = soft ? new Thickness(size * .7, size * .3) : new Thickness(size * .5, size * .2), Width = width, Margin = new Thickness(0, 0, size * .35, size * .35), Tag = new Act { Line = l, Field = f, Edge = edge } };
         }
 
-        void Build() { if (gone) return; lit = null; Side(); Head(); Body(); Foot(); }
+        object asked;   // what "Share" was clicked for; anything else has to be asked again
+        void Build()
+        {
+            if (gone) return; lit = null; var now = Tuple.Create(open, section, tab); if (!now.Equals(asked)) sending = false; asked = now; Side(); Head(); Body(); Foot();
+        }
 
         void Side()
         {
@@ -146,7 +162,13 @@ namespace GameChat
             tabs.Children.Add(Chip("New note", false, () => Begin(Field.Note, ""), true, "note"));
             if (store.Entries.Any(e => e.Done)) tabs.Children.Add(Chip(hideDone ? "Show done" : "Hide done", false, () => { hideDone = !hideDone; Build(); }, true, "check"));
             if (section != null) tabs.Children.Add(Chip("Organize", organize, () => { organize = !organize; Build(); }, !organize, "tidy"));
+            if (share != null && section != null && open == null) tabs.Children.Add(Chip("Share", sending, () => { sending = !sending; Build(); }, !sending, "us"));
             head.Children.Add(tabs);
+            if (sending && section != null && open == null)
+            {
+                var es = Found(); int n = Math.Min(es.Length, Bundle.Most); var ask = new WrapPanel(); if (n > 0) ask.Children.Add(Chip(n == 1 ? "Send this one" : es.Length > n ? "Send the newest " + n : "Send these " + n, soft, () => Give(es), false, "us")); ask.Children.Add(Chip("Cancel", false, () => { sending = false; Build(); }, true));
+                var what = Words(n == 0 ? "There is nothing here to share." : "Everyone in the room can see and keep what you see here now.", .85, true); what.Margin = new Thickness(size * .3, 0, 0, size * .3); ask.Children.Add(what); head.Children.Add(ask);
+            }
             if (mode == Field.Note) head.Children.Add(Box(Field.Note, "", "Write a note, then press Enter", Math.Max(200, Bounds.Width - size * 17)));
             if (!organize || section == null) return;
             var tools = new WrapPanel(); var sec = section; tools.Children.Add(Chip("Rename section", false, () => Begin(Field.SectionName, sec.Name)));
@@ -213,7 +235,8 @@ namespace GameChat
             else if (e.File != null) { var t = Words(e.Text == "" ? "No description" : e.Text, 1.05, e.Text == ""); t.TextWrapping = TextWrapping.Wrap; t.MaxLines = 8; info.Children.Add(t); }
             var from = Words((e.From == null ? "" : "From " + e.From + ", ") + When(e.When) + (e.Done ? ", done" : ""), .85, true); from.TextWrapping = TextWrapping.Wrap; info.Children.Add(from);
             var acts = new WrapPanel { Margin = new Thickness(0, size * .5, 0, 0) };
-            if (PinAsked != null) acts.Children.Add(Chip("Pin on screen", soft, () => PinAsked(e), false, "pin"));
+            if (PinAsked != null) acts.Children.Add(Chip("Pin on screen", soft && !sending, () => PinAsked(e), false, "pin"));
+            if (share != null) acts.Children.Add(sending ? Chip("Send to everyone", true, () => Give(new[] { e }), false, "us") : Chip("Share", false, () => { sending = true; Build(); }, false, "us"));
             acts.Children.Add(Chip("Copy", false, Copy, false, "copy")); acts.Children.Add(Chip(e.Text == "" ? "Describe" : "Edit text", false, () => Begin(Field.Words, e.Text), false, "edit"));
             acts.Children.Add(Chip(e.Done ? "Not done" : "Mark as done", false, () => Try(() => { e.Done = !e.Done; store.Save(); }), false, "check")); acts.Children.Add(Chip("Delete", false, () => Delete(e), false, "bin")); info.Children.Add(acts);
             var note = Words("In " + s.Name, .85, true); note.Margin = new Thickness(0, size * .7, 0, 0); info.Children.Add(note);
@@ -321,7 +344,7 @@ namespace GameChat
         // After the text or caret changed. Only searching has to look again.
         void Typed(bool text)
         {
-            if (mode == Field.Search && text) { search = edit.Text; shown = Batch; scroll.Offset = default(Vector); Body(); }
+            if (mode == Field.Search && text) { search = edit.Text; shown = Batch; scroll.Offset = default(Vector); if (sending) { Build(); return; } Body(); }
             foreach (var l in this.GetVisualDescendants().OfType<TypeLine>().Where(l => l.Live)) { l.Text = edit.Text; l.Caret = edit.Caret; l.Anchor = edit.Anchor; l.InvalidateVisual(); }
         }
 
@@ -330,7 +353,7 @@ namespace GameChat
         // True when it was used up here.
         public bool Keys(EditKey k, bool shift, bool ctrl)
         {
-            if (k == EditKey.Esc) { if (dragging) { down = null; EndDrag(); } else if (mode != Field.Search) Stop(); else if (open != null) { open = null; Build(); } else if (search != "") { search = ""; Begin(Field.Search, ""); } else if (Closed != null) Closed(); return true; }
+            if (k == EditKey.Esc) { if (dragging) { down = null; EndDrag(); } else if (mode != Field.Search) Stop(); else if (sending) { sending = false; Build(); } else if (open != null) { open = null; Build(); } else if (search != "") { search = ""; Begin(Field.Search, ""); } else if (Closed != null) Closed(); return true; }
             if (k == EditKey.Enter) { if (mode != Field.Search) Commit(); else if (open == null) { var l = Found(); if (l.Length > 0 && search != "") { open = l[0]; Build(); } } return true; }
             if (k == EditKey.Paste) { Paste(); return true; }
             if (k == EditKey.Copy && edit.Selected == "") { Copy(); return true; }

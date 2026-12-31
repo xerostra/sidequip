@@ -91,6 +91,21 @@ namespace GameChat
             return s;
         }
 
+        // Where something a friend shared belongs here: the same game, or a section with the same name.
+        public Section Match(string game, string name)
+        {
+            if (game != "") return For(game, name); name = Clean(name); if (name == "") return Find(General);
+            var s = Sections.FirstOrDefault(x => x.Game == "" && string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)); if (s == null) Sections.Add(s = new Section { Id = Guid.NewGuid().ToString("N"), Name = name }); return s;
+        }
+        public string MatchTab(Section s, string name) { name = Clean(name); if (name == "") return ""; AddTab(s, name); return s.Tabs.First(t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase)); }
+
+        // The very same picture, or a note with the same words.
+        public bool Has(Section s, string text, byte[] picture)
+        {
+            if (picture == null) return In(s, null).Any(e => e.File == null && e.Text == (text ?? "").Trim());
+            return In(s, null).Select(PathOf).Any(p => { try { return p != null && File.Exists(p) && new FileInfo(p).Length == picture.Length && File.ReadAllBytes(p).AsSpan().SequenceEqual(picture); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; } });
+        }
+
         public Section AddSection(string name) { var s = new Section { Id = Guid.NewGuid().ToString("N"), Name = Clean(name) }; if (s.Name == "") return null; Sections.Add(s); Save(); return s; }
         public void Rename(Section s, string name) { name = Clean(name); if (name == "" || name == s.Name) return; s.Name = name; foreach (var e in In(s, null).ToArray()) Settle(e); Save(); }
         // What was inside moves to General; nothing is deleted.
