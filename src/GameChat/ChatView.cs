@@ -33,7 +33,7 @@ namespace GameChat
         public Func<Picture, Task<Bitmap>> Loader;   // null = pictures are shown as text
         public event Action Idle;            // nothing left to show
         public event Action<string> Picked;  // an emoji suggestion was clicked
-        public event Action<Message> CopyAsked, PinAsked, SaveAsked, ViewAsked, WhisperAsked;
+        public event Action<Message> CopyAsked, PinAsked, SaveAsked, ViewAsked, WhisperAsked, IgnoreAsked;
         public event Action PasteAsked, SnipAsked, DetachAsked, PinAttachedAsked, GalleryAsked, WhoAsked;
         public event Action<string> CommandPicked;
         public event Action<string> SaveAttachedAsked;   // into this tab
@@ -69,7 +69,7 @@ namespace GameChat
             box.Children.Add(Input); box.Children.Add(hint); box.Children.Add(canvas); Grid.SetRow(foot, 1); box.Children.Add(foot);
             who = Button("To friends", "us", () => { if (WhoAsked != null) WhoAsked(); }); DockPanel.SetDock(who, Dock.Left); foot.Children.Add(who); foot.Children.Add(side);
             side.Children.Add(Button("Paste", "paste", () => { if (PasteAsked != null) PasteAsked(); })); side.Children.Add(Button("Snip", "snip", () => { if (SnipAsked != null) SnipAsked(); })); side.Children.Add(Button("Gallery", "gallery", () => { if (GalleryAsked != null) GalleryAsked(); }));
-            tools.Children.Add(Button("Copy", "copy", () => { if (hovered != null && CopyAsked != null) CopyAsked(hovered.Message); })); tools.Children.Add(Button("Pin", "pin", () => { if (hovered != null && PinAsked != null) PinAsked(hovered.Message); })); tools.Children.Add(Button("Save", "save", () => { if (hovered != null && SaveAsked != null) SaveAsked(hovered.Message); })); tools.Children.Add(Button("Whisper", "whisper", () => { if (hovered != null && WhisperAsked != null) WhisperAsked(hovered.Message); })); over.Children.Add(tools);
+            tools.Children.Add(Button("Copy", "copy", () => { if (hovered != null && CopyAsked != null) CopyAsked(hovered.Message); })); tools.Children.Add(Button("Pin", "pin", () => { if (hovered != null && PinAsked != null) PinAsked(hovered.Message); })); tools.Children.Add(Button("Save", "save", () => { if (hovered != null && SaveAsked != null) SaveAsked(hovered.Message); })); tools.Children.Add(Button("Whisper", "whisper", () => { if (hovered != null && WhisperAsked != null) WhisperAsked(hovered.Message); })); tools.Children.Add(Button("Ignore", "ignore", () => { if (hovered != null && IgnoreAsked != null) IgnoreAsked(hovered.Message); })); over.Children.Add(tools);
             scroll.Content = stack; scroll.ScrollChanged += (o, e) => { LoadSeen(); if (open && chosen == null && (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)) ToEnd(); };   // also when a hint takes some of the room
             var dock = new DockPanel();
             DockPanel.SetDock(box, Dock.Bottom); DockPanel.SetDock(suggestions, Dock.Bottom); DockPanel.SetDock(attached, Dock.Bottom);
@@ -235,6 +235,14 @@ namespace GameChat
             if (own) reading = false; if (!open) Load(l); if (chosen == null) ToEnd();
         }
 
+        // Takes everything of one account off the screen.
+        public void Remove(string from)
+        {
+            if (chosen != null && chosen.Message.From == from) SetChosen(null); hovered = null; tools.IsVisible = false;
+            foreach (var l in lines.Where(l => l.Message.From == from && !l.Own).ToArray()) { lines.Remove(l); stack.Children.Remove(l.Plate); }
+            for (int i = 0; i < lines.Count; i++) { bool f = i > 0 && lines[i].Message.Name != null && lines[i - 1].Message.Name == lines[i].Message.Name && lines[i - 1].Message.Whisper == lines[i].Message.Whisper; if (lines[i].Follows != f) { lines[i].Follows = f; Dress(lines[i]); } }
+        }
+
         static void SlideIn(Border plate)
         {
             plate.RenderTransform = TransformOperations.Parse("translateX(-28px)");
@@ -345,7 +353,7 @@ namespace GameChat
             var l = Over(scroll, p) ? lines.FirstOrDefault(x => x.Plate.IsVisible && Row(x).Contains(p)) : null;
             if (l == hovered && (l == null || tools.IsVisible)) return;
             hovered = l; tools.IsVisible = l != null; if (l == null) return;
-            tools.Children[1].IsVisible = tools.Children[2].IsVisible = l.Message.Name != null; tools.Children[3].IsVisible = l.Message.Name != null && (!l.Message.Own || l.Message.Whisper != null); tools.Measure(Size.Infinity);
+            tools.Children[1].IsVisible = tools.Children[2].IsVisible = l.Message.Name != null; tools.Children[3].IsVisible = l.Message.Name != null && (!l.Message.Own || l.Message.Whisper != null); tools.Children[4].IsVisible = l.Message.From != null && !l.Message.Own; tools.Measure(Size.Infinity);
             var row = Row(l); var top = scroll.TranslatePoint(default(Point), over).Value.Y; Canvas.SetLeft(tools, over.Bounds.Width - tools.DesiredSize.Width - 2); Canvas.SetTop(tools, Math.Max(top, row.Y - Padding.Top - 1));
         }
         Rect Row(Line l) { var at = l.Plate.TranslatePoint(default(Point), this) ?? default(Point); return new Rect(0, at.Y - 1, Width, l.Plate.Bounds.Height + 2); }
@@ -381,7 +389,7 @@ namespace GameChat
                 var c = x; var t = new TextBlock { FontSize = size * .9, TextWrapping = TextWrapping.Wrap, Foreground = Paint(theme.Notice), Inlines = { new Run("/" + c.Kind + " ") { FontWeight = FontWeight.SemiBold, Foreground = Paint(theme.Text) }, new Run(many ? "" : c.Takes) } };
                 (many ? row.Children : suggestions.Children).Add(new Border { Child = t, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(size * .4, size * .12), CornerRadius = Style.Round(theme, 8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = at >= 0 && x == found[at] ? Paint(theme.Field) : Brushes.Transparent, Tag = (Action)(() => { if (CommandPicked != null) CommandPicked(c.Kind); }) });
             }
-            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + (found[0].Kind == "plan" || found[0].Private ? "" : " Only you see it.") + more : at >= 0 && many ? found[at].Example : many ? "/plan is for everyone, /whisper and /reply for one person, the rest only for you. Tab goes through them." : "Tab goes through them.";
+            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + (found[0].Kind == "plan" || found[0].Private || found[0].Person ? "" : " Only you see it.") + more : at >= 0 && many ? found[at].Example : many ? "/plan is for everyone, /whisper and /reply for one person, the rest only for you. Tab goes through them." : "Tab goes through them.";
             suggestions.Children.Insert(0, new TextBlock { Text = tip, FontSize = size * .8, TextWrapping = TextWrapping.Wrap, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Paint(theme.Notice), Margin = new Thickness(size * .4, 6, 0, 2) });
         }
         void Fresh(Orientation o) { suggestions.Children.Clear(); suggestions.Orientation = o; suggestions.IsVisible = true; }

@@ -88,6 +88,7 @@
           <Button x:Name="Copy" Classes="main" Content="Copy invite link"/>
           <CheckBox x:Name="LetIn" Margin="0,18,0,0"><StackPanel><TextBlock Text="Let new people join"/><TextBlock Classes="note" Text="Anyone with the link can join while this is on."/></StackPanel></CheckBox>
           <TextBlock Classes="note" Margin="0,18,0,0" Text="Messages aren't end-to-end encrypted, so keep private things out of this chat."/>
+          <StackPanel x:Name="IgnoredPart" IsVisible="False" Margin="0,18,0,0"><TextBlock Text="People you ignore"/><StackPanel x:Name="Ignored" Margin="0,8,0,0" Spacing="6"/></StackPanel>
           <Button x:Name="Leave" Classes="quiet" HorizontalAlignment="Left" Margin="-8,18,0,0" Content="Leave room"/>
         </StackPanel>
       </Grid>

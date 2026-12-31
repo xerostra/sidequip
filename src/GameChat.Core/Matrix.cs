@@ -23,7 +23,7 @@ namespace GameChat
     // Minimal Matrix client: one account, one unencrypted room, and a private one per person you whisper with; text and pictures.
     public class Matrix : ITransport
     {
-        class Session { public string Server, User, Token, Room; public readonly Dictionary<string, string> Direct = new Dictionary<string, string>(); }   // Direct: private rooms and who is in them with you
+        class Session { public string Server, User, Token, Room; public readonly Dictionary<string, string> Direct = new Dictionary<string, string>(); public readonly HashSet<string> Ignored = new HashSet<string>(); public readonly Dictionary<string, bool> Untold = new Dictionary<string, bool>(); }   // Direct: private rooms and who is in them with you. Untold: changes to Ignored the server doesn't have yet
         class Outgoing { public string Room, Txn, Peer; public bool Again; public Message Message; public int Epoch; }
 
         public event Action<Message> Received;
@@ -77,6 +77,7 @@ namespace GameChat
                 var j = MiniJson.Read(saved);
                 session = new Session { Server = Str(j, "Server"), User = Str(j, "User"), Token = Str(j, "Token"), Room = Str(j, "Room") };
                 foreach (var d in Obj(j, "Direct")) if (d.Value is string) session.Direct[d.Key] = (string)d.Value;
+                session.Ignored.UnionWith(List(j, "Ignored").OfType<string>()); foreach (var d in Obj(j, "Untold")) if (d.Value is bool) session.Untold[d.Key] = (bool)d.Value;
                 if (session.Server == null || session.User == null || session.Token == null) throw new Exception();
             }
             catch (Exception) { session = null; Note("Your saved login could not be read. Please sign in again."); return; }
@@ -86,7 +87,7 @@ namespace GameChat
         void Save()
         {
             var s = session; string all = null;
-            if (s != null) lock (gate) all = MiniJson.Write(new Json { { "Server", s.Server }, { "User", s.User }, { "Token", s.Token }, { "Room", s.Room }, { "Direct", s.Direct.ToDictionary(d => d.Key, d => (object)d.Value) } });
+            if (s != null) lock (gate) all = MiniJson.Write(new Json { { "Server", s.Server }, { "User", s.User }, { "Token", s.Token }, { "Room", s.Room }, { "Direct", s.Direct.ToDictionary(d => d.Key, d => (object)d.Value) }, { "Ignored", s.Ignored.ToArray() }, { "Untold", s.Untold.ToDictionary(d => d.Key, d => (object)d.Value) } });
             store.Save(all);
         }
 
@@ -367,12 +368,52 @@ namespace GameChat
 
         public string[] People
         {
-            get { var s = session; if (s == null) return new string[0]; string[] ids; lock (gate) ids = people.Concat(s.Direct.Values).Where(u => u != s.User).Distinct().ToArray(); return ids.Select(NameOf).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray(); }
+            get { var s = session; if (s == null) return new string[0]; return Around(s).Select(NameOf).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray(); }
         }
         string Find(string name)
         {
-            var s = session; string[] ids; lock (gate) ids = people.Concat(s.Direct.Values).Where(u => u != s.User).Distinct().ToArray(); return ids.FirstOrDefault(u => NameOf(u) == name) ?? ids.FirstOrDefault(u => string.Equals(NameOf(u), name, StringComparison.CurrentCultureIgnoreCase));
+            var s = session; if (s == null) return null; return Among(Around(s), name);
         }
+        string[] Around(Session s) { lock (gate) return people.Concat(s.Direct.Values).Where(u => u != s.User && !s.Ignored.Contains(u)).Distinct().ToArray(); }
+        string Among(string[] ids, string name)
+        {
+            return ids.FirstOrDefault(u => NameOf(u) == name) ?? ids.FirstOrDefault(u => string.Equals(NameOf(u), name, StringComparison.CurrentCultureIgnoreCase));
+        }
+
+        // ---- Ignoring: by account, because names can be changed and copied. Works here at once; the account's own list makes other Matrix apps follow.
+
+        public string[] Ignored { get { var s = session; if (s == null) return new string[0]; string[] ids; lock (gate) ids = s.Ignored.ToArray(); return ids.Select(Known).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray(); } }
+        string Known(string user) { bool named; lock (gate) named = names.ContainsKey(user); return named ? NameOf(user) : user; }   // someone from another room: the whole address
+
+        public string Ignore(string who, bool on)
+        {
+            var s = session; if (s == null) return null; string[] ids; lock (gate) ids = s.Ignored.ToArray(); who = (who ?? "").Trim();
+            var id = Regex.IsMatch(who, @"^@[^:\s]*:\S+$") ? who == s.User || !on && !ids.Contains(who) ? null : who : on ? Among(Around(s), who) : Among(ids, who); if (id == null) return null;
+            lock (gate) { if (on ? !s.Ignored.Add(id) : !s.Ignored.Remove(id)) return id; s.Untold[id] = on; } Save(); new Thread(() => TellIgnored(s)) { IsBackground = true }.Start(); return id;
+        }
+
+        readonly object telling = new object(); DateTime tellAfter;
+        void TellIgnored(Session s)
+        {
+            lock (telling)
+                try
+                {
+                    KeyValuePair<string, bool>[] news; lock (gate) news = s.Untold.ToArray(); if (news.Length == 0) return; tellAfter = DateTime.UtcNow.AddMinutes(1);
+                    // Whoever was ignored in another app stays ignored.
+                    var path = "/user/" + Uri.EscapeDataString(s.User) + "/account_data/m.ignored_user_list"; Json all; try { all = Call(s.Server, s.Token, "GET", path, null, CancellationToken.None); } catch (MatrixError e) when (e.Status == 404) { all = new Json(); }
+                    var list = Obj(all, "ignored_users"); foreach (var n in news) if (n.Value) list[n.Key] = new Json(); else list.Remove(n.Key); all["ignored_users"] = list; Call(s.Server, s.Token, "PUT", path, all, CancellationToken.None);
+                    lock (gate) foreach (var n in news) { bool now; if (s.Untold.TryGetValue(n.Key, out now) && now == n.Value) s.Untold.Remove(n.Key); } if (session == s) Save();
+                }
+                catch (Exception) { }   // tried again while connected
+        }
+
+        void HearIgnored(Session s, Json r)
+        {
+            var e = List(Obj(r, "account_data"), "events").OfType<Json>().LastOrDefault(x => Str(x, "type") == "m.ignored_user_list"); if (e == null) return;
+            lock (gate) { var now = new HashSet<string>(Obj(Obj(e, "content"), "ignored_users").Keys); foreach (var n in s.Untold) if (n.Value) now.Add(n.Key); else now.Remove(n.Key); now.Remove(s.User); if (s.Ignored.SetEquals(now)) return; s.Ignored.Clear(); s.Ignored.UnionWith(now); }
+            if (session == s) Save();
+        }
+        bool Unwanted(Session s, string user) { lock (gate) return user != null && s.Ignored.Contains(user); }
 
         string DirectRoom(Session s, string peer)
         {
@@ -415,7 +456,7 @@ namespace GameChat
         bool Invited(Session s, string id, Json invite)
         {
             var all = List(Obj(invite, "invite_state"), "events").OfType<Json>().ToArray(); var me = all.LastOrDefault(e => Str(e, "type") == "m.room.member" && Str(e, "state_key") == s.User); object direct = me == null ? null : Get(Obj(me, "content"), "is_direct"); if (!(direct is bool) || !(bool)direct) return true;
-            var peer = Str(me, "sender"); lock (gate) { if (s.Direct.ContainsKey(id)) return true; if (peer == null || peer == s.User || !people.Contains(peer)) return false; if (s.Direct.Count >= 200) return true; }
+            var peer = Str(me, "sender"); lock (gate) { if (s.Direct.ContainsKey(id)) return true; if (peer == null || peer == s.User || !people.Contains(peer) || s.Ignored.Contains(peer)) return false; if (s.Direct.Count >= 200) return true; }
             try
             {
                 if (!all.Any(e => Str(e, "type") == "m.room.encryption")) { Call(s.Server, s.Token, "POST", "/join/" + Uri.EscapeDataString(id), new Json(), CancellationToken.None); if (!Encrypted(id)) { Remember(s, id, peer); return true; } Call(s.Server, s.Token, "POST", RoomPath(id) + "/leave", new Json(), CancellationToken.None); }
@@ -451,7 +492,7 @@ namespace GameChat
 
         void SyncLoop(Session s, string room, CancellationToken stop)
         {
-            Func<string[], string> filter = which => Uri.EscapeDataString(MiniJson.Write(new Json { { "presence", Nothing }, { "account_data", Nothing },
+            Func<string[], string> filter = which => Uri.EscapeDataString(MiniJson.Write(new Json { { "presence", Nothing }, { "account_data", new Json { { "types", new[] { "m.ignored_user_list" } } } },
                 { "room", new Json { { "rooms", which }, { "ephemeral", Nothing }, { "account_data", Nothing }, { "timeline", new Json { { "limit", 30 } } }, { "state", new Json { { "lazy_load_members", true } } } } } }));
             string since = null; int wait = 1000; var known = new HashSet<string>(); var seen = new HashSet<string>();
             while (!stop.IsCancellationRequested)
@@ -470,6 +511,7 @@ namespace GameChat
                     catch (Exception) when (poll.IsCancellationRequested && !stop.IsCancellationRequested) { continue; }   // a private room was added
                     if (stop.IsCancellationRequested) return;
                     var next = Str(r, "next_batch"); if (next == null) throw new Exception("the server sent an odd answer");   // starting over would repeat the history
+                    HearIgnored(s, r); bool untold; lock (gate) untold = s.Untold.Count > 0; if (untold && DateTime.UtcNow > tellAfter) new Thread(() => TellIgnored(s)) { IsBackground = true }.Start();
                     var rooms = Obj(r, "rooms");
                     if (Obj(rooms, "leave").ContainsKey(room))
                     {
@@ -521,10 +563,11 @@ namespace GameChat
         // Null when there is nothing to show.
         Message Read(Json e, Session s, bool old)
         {
+            if (Unwanted(s, Str(e, "sender"))) return null;
             var type = Str(e, "type"); var c = Obj(e, "content"); bool sticker = type == "m.sticker";
             if (type != "m.room.message" && !sticker) return null;
             if (Str(Obj(c, "m.relates_to"), "rel_type") == "m.replace") return null;   // edit of an earlier message
-            var m = new Message { Id = Str(e, "event_id"), Name = NameOf(Str(e, "sender") ?? "?"), Own = Str(e, "sender") == s.User, Old = old, Text = Body(c) };
+            var m = new Message { Id = Str(e, "event_id"), From = Str(e, "sender"), Name = NameOf(Str(e, "sender") ?? "?"), Own = Str(e, "sender") == s.User, Old = old, Text = Body(c) };
             var kind = Str(c, "msgtype"); bool video = kind == "m.video"; var info = Obj(c, "info");
             var url = video ? Str(info, "thumbnail_url") : kind == "m.image" || sticker ? Str(c, "url") : null;
             if (url != null)
@@ -580,7 +623,7 @@ namespace GameChat
         static string CleanName(string s) { return Clean(Regex.Replace(s ?? "", @"[\u115F\u1160\u2800\u3164\uFFA0]|\uDB40[\uDC00-\uDFFF]", ""), 32); }
         static string Alike(string s) { return Regex.Replace(s.Normalize(NormalizationForm.FormKC), @"[\s\p{P}\p{Cf}]+", "").ToUpperInvariant(); }
 
-        string NameOf(string user)
+        public string NameOf(string user)
         {
             string n; int colon = user.IndexOf(':'); var plain = user.StartsWith("@") && colon > 1 ? user.Substring(1, colon - 1) : user;
             lock (gate)

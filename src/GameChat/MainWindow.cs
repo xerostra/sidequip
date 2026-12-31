@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -215,10 +216,21 @@ public class MainWindow
         bool waiting = signingIn != null, signedIn = matrix.SignedIn, inRoom = matrix.InRoom;
         Show("Waiting", waiting); Show("SignedOut", !waiting && !signedIn); Show("NoRoom", !waiting && signedIn && !inRoom); Show("InRoom", !waiting && inRoom); Show("SignOut", !waiting && signedIn);
         foreach (var b in new[] { "SignIn", "Join", "Create", "Leave", "SignOut" }) Get<Button>(b).IsEnabled = !busy;
-        if (!inRoom) return;
+        ShowIgnored(inRoom ? matrix.Ignored : new string[0]); if (!inRoom) return;
         Get<TextBlock>("RoomName").Text = matrix.RoomName ?? "Your room";
         Get<TextBlock>("RoomStatus").Text = matrix.Status.StartsWith("Connected") ? "Connected as " + matrix.User : matrix.Status;
         var letIn = Get<CheckBox>("LetIn"); letIn.IsEnabled = !busy; if (!busy) letIn.IsChecked = matrix.RoomOpen;
+    }
+
+    string[] ignored = new string[0];
+    public void ShowIgnored(string[] names)
+    {
+        if (names.SequenceEqual(ignored)) return; ignored = names; Show("IgnoredPart", names.Length > 0); var list = Get<StackPanel>("Ignored"); list.Children.Clear();
+        foreach (var name in names)
+        {
+            var n = name; var again = new Button { Content = "Stop ignoring", Padding = new Thickness(10, 5, 10, 5) }; AutomationProperties.SetName(again, "Stop ignoring " + n); again.Click += delegate { matrix.Ignore(n, false); ShowRoom(); }; DockPanel.SetDock(again, Dock.Right);
+            var label = new TextBlock { Text = n, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0) }; ToolTip.SetTip(label, n); list.Children.Add(new DockPanel { Children = { again, label } });
+        }
     }
 
     void Show(string name, bool on) { Get<Control>(name).IsVisible = on; }

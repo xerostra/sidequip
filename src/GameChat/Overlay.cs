@@ -55,7 +55,7 @@ namespace GameChat
             platform.MouseMoved += Moved;
             platform.MouseButton += (b, down) => Dispatcher.UIThread.Post(() => { if (open) Button(b, down); });
             platform.MouseWheel += n => Dispatcher.UIThread.Post(() => { if (open) Wheel(n); });
-            view.CopyAsked += Copy; view.PinAsked += PinIt; view.ViewAsked += View; view.PasteAsked += Paste; view.SnipAsked += StartSnip; view.DetachAsked += () => Attach(null, ""); view.SaveAsked += SaveMessage; view.GalleryAsked += OpenGallery; view.WhoAsked += SwitchWho; view.WhisperAsked += m => { var t = Input ?? ""; Put("/w " + (m.Whisper ?? m.Name) + " " + (Command.Is(t) ? "" : t)); };
+            view.CopyAsked += Copy; view.PinAsked += PinIt; view.ViewAsked += View; view.PasteAsked += Paste; view.SnipAsked += StartSnip; view.DetachAsked += () => Attach(null, ""); view.SaveAsked += SaveMessage; view.GalleryAsked += OpenGallery; view.WhoAsked += SwitchWho; view.WhisperAsked += m => { var t = Input ?? ""; Put("/w " + (m.Whisper ?? m.Name) + " " + (Command.Is(t) ? "" : t)); }; view.IgnoreAsked += m => { var t = (Input ?? "").Trim(); if (t != "" && !Command.Is(t)) Remember(t); var n = transport.NameOf(m.From); Put("/ignore " + (transport.People.Contains(n) ? n : m.From)); };   // Enter does it; what you were typing comes back with Up
             view.SaveAttachedAsked += t => { var p = attachment; var words = Input; if (!Keep(words, p, null, t, true)) return; Attach(null, ""); Clear(); };
             view.PinAttachedAsked += () => { var p = attachment; var c = caption; Attach(null, ""); PinIt(new Message { Name = transport.Self ?? "You", Text = c, Picture = p }); };
             watch.Tick += delegate { Watch(); };
@@ -468,6 +468,12 @@ namespace GameChat
             var o = Command.Read(text.Trim()); if (o.Trouble == null && o.Up != null && Hotkey.Base(o.Up) == cfg.Key || o.Down != null && Hotkey.Base(o.Down) == cfg.Key) o.Trouble = "That's your chat key. Pick another one.";
             if (o.Trouble != null) { Notice(o.Trouble, open); return false; }
             if (o.Kind == "whisper" || o.Kind == "reply") { if (!Whisper(o, null, open)) return false; Remember(text.Trim()); return true; }
+            if (o.Kind == "ignore" || o.Kind == "unignore")
+            {
+                bool on = o.Kind == "ignore"; var none = transport.Ignored; string id = null, no = transport.Room == null ? "To ignore someone, join a room in the Game chat window first." : !on && none.Length == 0 ? "You aren't ignoring anyone." : o.Text == "" ? "Write a name. Tab goes through the names." : (id = transport.Ignore(o.Text, on)) == null ? on ? "Nobody here has that name. Type /ignore and press Tab to go through the names." : "You aren't ignoring anyone called that. You ignore " + string.Join(", ", none) + "." : null;
+                if (no != null) { Notice(no, open); return false; } var name0 = transport.NameOf(id); if (on) { view.Remove(id); if (lastFrom == name0) lastFrom = null; }
+                AddLine(new Message { Text = on ? "You won't see anything from " + name0 + " any more, and they aren't told. To undo it, type /unignore " + name0 + "." : "You see what " + name0 + " writes again, from now on." }); return true;
+            }
             if (o.Kind == "plan")
             {
                 if (Alone) { Notice(transport.Room == null ? "To plan with friends, join a room in the Game chat window first." : "You're writing only to yourself here. Switch to friends first, or use /clock for just you.", open); return false; }
@@ -486,7 +492,7 @@ namespace GameChat
         string Whom(Command.Order o, out string words) { words = o.Text; return o.Kind == "reply" ? lastFrom : Command.Whom(o.Text, transport.People, out words); }
         bool Whisper(Command.Order o, Picture p, bool tell)
         {
-            string words; var to = Whom(o, out words); string no = transport.Room == null ? "To whisper, join a room in the Game chat window first." : to == null ? o.Kind == "reply" ? "Nobody has whispered to you yet." : o.Text == "" ? "Write a name and a message. Tab goes through the names." : "Nobody here has that name. Type /w and press Tab to go through the names." : words == "" && p == null ? "Write something for " + to + " too." : null;
+            string words; var to = Whom(o, out words); string no = transport.Room == null ? "To whisper, join a room in the Game chat window first." : to == null ? o.Kind == "reply" ? "Nobody has whispered to you yet." : o.Text == "" ? "Write a name and a message. Tab goes through the names." : Command.Whom(o.Text, transport.Ignored, out words) != null ? "You are ignoring them. Type /unignore first." : "Nobody here has that name. Type /w and press Tab to go through the names." : words == "" && p == null ? "Write something for " + to + " too." : null;
             if (no != null) { Notice(no, tell); return false; } transport.Send(words, p, null, to); return true;
         }
 
@@ -737,7 +743,7 @@ namespace GameChat
         // Page Up/Down scroll the history, Up/Down bring back what you sent, Tab picks the suggested emoji.
         // Pressing Tab again goes on to the next one, with Shift to the one before.
         string tabFrom, tabTo; int tabAt;
-        string[] Fills(string t) { if (Command.Find(t).Any(c => c.Kind == "whisper") && t.Contains(' ')) return Command.Fill(t, kind => transport.People); return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
+        string[] Fills(string t) { if (Command.Find(t).Any(c => c.Kind == "whisper" || c.Person) && t.Contains(' ')) return Command.Fill(t, kind => kind == "unignore" ? transport.Ignored : transport.People); return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
         void Fill(int by)
         {
             var o = Input == tabTo ? Fills(tabFrom) : new string[0]; if (o.Length > 1) tabAt = (tabAt + by + o.Length) % o.Length;
