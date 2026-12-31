@@ -97,7 +97,7 @@ namespace GameChat
                 if (Widget.Timed(Pin)) { bool on = Widget.Running(Pin); keys.Children.Add(Key(on ? "Pause" : "Start", on ? "pause" : "play", "toggle")); keys.Children.Add(Key("Reset", null, "reset")); }
                 else if (rest) keys.Children.Add(Key("Took one", "check", "reset")); else if (!told) { keys.Children.Add(Key(null, "minus", "minus")); keys.Children.Add(Key(null, "plus", "plus")); }
                 if (keys.Children.Count > 0) body.Children.Add(keys);
-                var tip = plan ? "From " + (Pin.Message.Name ?? "a friend") + ". The cross takes it off your screen only." : clock ? "Shows in every game" : rest ? "Counts while a game is on. Five minutes away starts it over." : told ? "" : Widget.Timed(Pin) ? Pin.Up != null ? Hotkey.Label(Pin.Up) + " starts and pauses it" : quick ? "Alt and the chat key starts and pauses it" : "" : Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " adds one, " + Hotkey.Label(Pin.Down) + " takes one away" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " adds one" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " takes one away" : quick ? "Alt and the chat key adds one" : "";
+                var tip = plan ? "From " + (Pin.Message.Name ?? "a friend") + ". The cross takes it off your screen only." : clock ? "Shows everywhere" : rest ? "Counts while you're at the PC. Five minutes away starts it over." : told ? "" : Widget.Timed(Pin) ? Pin.Up != null ? Hotkey.Label(Pin.Up) + " starts and pauses it" : quick ? "Alt and the chat key starts and pauses it" : "" : Pin.Up != null && Pin.Down != null ? Hotkey.Label(Pin.Up) + " adds one, " + Hotkey.Label(Pin.Down) + " takes one away" : Pin.Up != null ? Hotkey.Label(Pin.Up) + " adds one" : Pin.Down != null ? Hotkey.Label(Pin.Down) + " takes one away" : quick ? "Alt and the chat key adds one" : "";
                 if (tip != "") { var q = Words(tip, 12, true); q.Margin = new Thickness(1, 7, 0, 0); q.MaxWidth = 190; q.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(q); }
             }
             Tick(now); Fit();
@@ -135,8 +135,8 @@ namespace GameChat
                 r.Bar = new Panel { Width = Slide, Height = 20, Children = { r.Track, r.Fill, r.Knob } }; r.Mute = new Border { Width = 32, Height = 32, CornerRadius = Style.Round(Look, 10), Background = Style.Tint(Look, .14), VerticalAlignment = VerticalAlignment.Center, Tag = (Action)(() => { r.Sound.Muted = !r.Sound.Muted; Show(r); if (Turned != null) Turned(r.Sound); }) };
                 r.Whole = new Border { Margin = new Thickness(0, 2, 0, 2), Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { r.Mute, new StackPanel { Children = { new Panel { Width = Slide, Children = { n, r.Percent } }, r.Bar } } } } }; Show(r); body.Children.Add(r.Whole);
             }
-            if (rows.Count == 0) body.Children.Add(Words(sounds == null ? "Looking for sound" : sounds.Length == 0 ? "No speakers or headphones found" : "This game isn't making any sound", 14, false));
-            if (open) Foot("{0} and {1} turn the game up and down", "turns the game up", "turns the game down");
+            if (rows.Count == 0) body.Children.Add(Words(sounds == null ? "Looking for sound" : sounds.Length == 0 ? "No speakers or headphones found" : "Nothing is making any sound", 14, false));
+            if (open) Foot("{0} and {1} turn this program up and down", "turns this program up", "turns this program down");
         }
 
         void Show(Row r)

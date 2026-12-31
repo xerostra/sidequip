@@ -32,7 +32,7 @@ public class MainWindow
     Window window; string asked;
     CancellationTokenSource signingIn; bool busy, loading, picking;
     public event Action Changed;
-    public event Action QuitAsked, GalleryAsked;
+    public event Action QuitAsked, GalleryAsked; public event Action<bool> PauseAsked; public Func<IEnumerable<string>> Recent = () => new string[0]; bool stopped;
     public event Action<string> PlaceAsked;   // for one game, or "" for all
 
     public T Get<T>(string name) where T : Control { return Root.FindControl<T>(name); }
@@ -40,7 +40,7 @@ public class MainWindow
     public MainWindow(Config cfg, Matrix matrix, string configPath, ThemeStore themes, IPlatform platform)
     {
         this.cfg = cfg; this.matrix = matrix; this.configPath = configPath; this.themes = themes; this.platform = platform;
-        seen.UnionWith(cfg.PerGame.Keys); seen.UnionWith(cfg.GameTheme.Keys); seen.UnionWith(cfg.GameSpot.Keys);
+        seen.UnionWith(cfg.PerGame.Keys); seen.UnionWith(cfg.GameShow.Keys); seen.UnionWith(cfg.GameTheme.Keys); seen.UnionWith(cfg.GameSpot.Keys);
 
         var screen = Get<Canvas>("Screen");
         preview.FadeSeconds = 1000000;
@@ -53,7 +53,8 @@ public class MainWindow
         var size = Get<Slider>("SizeSlider"); var fade = Get<Slider>("FadeSlider");
         size.ValueChanged += delegate { if (!loading) { cfg.Everywhere.TextSize = (int)size.Value; Edited(); ShowSettings(); } };
         fade.ValueChanged += delegate { if (!loading) { cfg.FadeSeconds = (int)fade.Value; Edited(); ShowSettings(); } };
-        var full = Get<CheckBox>("Fullscreen"); full.Click += delegate { cfg.OnlyFullscreen = full.IsChecked == true; Edited(); };
+        var every = Get<CheckBox>("Everywhere"); every.Click += delegate { cfg.ShowEverywhere = every.IsChecked == true; foreach (var g in cfg.GameShow.Where(x => x.Value == cfg.ShowEverywhere).Select(x => x.Key).ToArray()) cfg.GameShow.Remove(g); Edited(); ShowSettings(); ShowGames(); };
+        On("AddProgram", () => ProgramMenu().Open(Get<Button>("AddProgram"))); On("Pause", () => { if (PauseAsked != null) PauseAsked(!stopped); });
         var pics = Get<CheckBox>("Pictures"); pics.Click += delegate { cfg.Pictures = pics.IsChecked == true; Edited(); };
         var keep = Get<CheckBox>("KeepPins"); keep.Click += delegate { cfg.PinsWhilePlaying = keep.IsChecked == true; Edited(); };
         Get<RadioButton>("ModeActive").IsCheckedChanged += (o, e) => { if (!loading && ((RadioButton)o).IsChecked == true) { cfg.Block = false; Edited(); ShowGames(); } };
@@ -119,7 +120,7 @@ public class MainWindow
         Get<Button>("KeyButton").Content = platform.KeyLabel(cfg.Key);
         Get<Slider>("SizeSlider").Value = cfg.Everywhere.TextSize; Get<TextBlock>("SizeLabel").Text = "Text size: " + cfg.Everywhere.TextSize;
         Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = "Messages stay for " + cfg.FadeSeconds + " seconds";
-        Get<CheckBox>("Fullscreen").IsChecked = cfg.OnlyFullscreen; Get<CheckBox>("Pictures").IsChecked = cfg.Pictures; Get<CheckBox>("KeepPins").IsChecked = cfg.PinsWhilePlaying;
+        Get<CheckBox>("Everywhere").IsChecked = cfg.ShowEverywhere; Get<TextBlock>("EverywhereNote").Text = cfg.ShowEverywhere ? "Games, movies, your browser, anything. Switch it off below for a program where you don't want it." : "It only shows over the programs you switch on below."; Get<CheckBox>("Pictures").IsChecked = cfg.Pictures; Get<CheckBox>("KeepPins").IsChecked = cfg.PinsWhilePlaying;
         Get<RadioButton>(cfg.Block ? "ModeBlock" : "ModeActive").IsChecked = true;
         PlacePreview();
         loading = false;
@@ -163,33 +164,41 @@ public class MainWindow
         return menu;
     }
 
+    public void Paused(bool on) { stopped = on; Get<Button>("Pause").Content = on ? "Start Sidequip again" : "Pause Sidequip"; Tell(on ? "Paused. The chat key types normally and nothing shows over your programs." : ""); }
+
+    ContextMenu ProgramMenu()
+    {
+        var menu = new ContextMenu(); foreach (var n in Recent().Where(n => !seen.Contains(n)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)) { var name = n; var i = new MenuItem { Header = new TextBlock { Text = name } }; i.Click += delegate { cfg.Show(name, !cfg.ShowEverywhere); Edited(); SawGame(name); }; menu.Items.Add(i); }
+        if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "Switch to the program once, then come back here", IsEnabled = false }); return menu;
+    }
+
     public void SawGame(string name) { if (name != "" && seen.Add(name)) ShowGames(); }
 
     void ShowGames()
     {
         var list = Get<StackPanel>("Games"); list.Children.Clear();
-        Get<TextBlock>("GamesNote").IsVisible = seen.Count == 0;
+        list.IsVisible = seen.Count > 0;
         foreach (var name in seen)
         {
             var g = name; bool block = cfg.FullBlock(g);
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            foreach (var option in new[] { true, false })
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 6, 0, 0), IsVisible = cfg.Shows(g) };
+            var show = new CheckBox { IsChecked = cfg.Shows(g), Content = new TextBlock { Text = g, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis } }; AutomationProperties.SetName(show, "Show over " + g); ToolTip.SetTip(show, "Show over this program");
+            show.Click += delegate { cfg.Show(g, show.IsChecked == true); row.IsVisible = cfg.Shows(g); Edited(); };
+            var modes = new List<Control>(); foreach (var option in new[] { false, true })
             {
                 bool value = option;
-                var r = new RadioButton { Content = value ? "Block everything" : "Keep active", GroupName = "game " + g, IsChecked = block == value, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(6, 0, 0, 0) };
+                var r = new RadioButton { Content = value ? "Block everything" : "Keep active", GroupName = "game " + g, IsChecked = block == value, Padding = new Thickness(10, 5, 10, 5) };
                 r.IsCheckedChanged += delegate { if (r.IsChecked != true) return; if (value == cfg.Block) cfg.PerGame.Remove(g); else cfg.PerGame[g] = value; Edited(); };
-                DockPanel.SetDock(r, Dock.Right); row.Children.Add(r);
+                modes.Add(r);
             }
             var look = new Button { Content = themes.Get(cfg.ThemeFor(g)).Name, Padding = new Thickness(10, 5, 10, 5), MinWidth = 84 };
-            ToolTip.SetTip(look, "Look for this game");
+            ToolTip.SetTip(look, "Look for this program");
             look.Click += delegate { ThemeMenu(g).Open(look); };
-            DockPanel.SetDock(look, Dock.Right); row.Children.Add(look);
-            var place = new Button { Content = cfg.GameSpot.ContainsKey(g) ? "Own position" : "Position", Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 0) };
-            ToolTip.SetTip(place, "Place chat for this game");
+            var place = new Button { Content = cfg.GameSpot.ContainsKey(g) ? "Own position" : "Position", Padding = new Thickness(10, 5, 10, 5) };
+            ToolTip.SetTip(place, "Place chat for this program");
             place.Click += delegate { if (PlaceAsked != null) PlaceAsked(g); };
-            DockPanel.SetDock(place, Dock.Right); row.Children.Add(place);
-            row.Children.Add(new TextBlock { Text = g, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-            list.Children.Add(row);
+            row.Children.Add(place); row.Children.Add(look); row.Children.AddRange(modes);
+            list.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { show, row } });
         }
     }
 

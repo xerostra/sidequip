@@ -93,9 +93,17 @@ namespace GameChat
         void ICards.Remove(PinCard c) { gone.Add(c.Pin); cards.Remove(c); c.Close(); }
         WidgetView ICards.Edit(PinCard c, Item i) { edited.Add(c.Pin); return Editor(c, i); }
 
-        // Over any program but our own settings and gallery, unless you only want it in fullscreen.
+        // Over every program you allow, but our own settings and gallery.
         static readonly string self = System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath);
-        bool Over(GameWindow g) { return g.Fullscreen || !cfg.OnlyFullscreen && g.Name != self; }
+        bool Over(GameWindow g) { return !Stopped && (g.Fullscreen || g.Name != self) && cfg.Shows(g.Name); }
+
+        // Stopped for a while: the chat key types normally and nothing shows. New messages wait in the chat.
+        public bool Stopped { get; private set; }
+        public void Stop(bool on) { Stopped = on; if (on && open) Close(false); Watch(); }
+
+        // The programs you used last, to choose from.
+        public readonly List<string> Recent = new List<string>();
+        void Used(string name) { if (string.IsNullOrEmpty(name) || name == self || Recent.Count > 0 && Recent[0] == name) return; Recent.Remove(name); Recent.Insert(0, name); if (Recent.Count > 12) Recent.RemoveAt(12); }
 
         void Watch()
         {
@@ -107,9 +115,10 @@ namespace GameChat
             {
                 Wear(front.Name);
                 ShowCards(Over(front) ? front : null);
-                if (view.ShownLines == 0 && window.IsVisible) { window.Hide(); shownFor = null; }
+                Used(front.Name);
+                if ((view.ShownLines == 0 || Stopped || !cfg.Shows(front.Name)) && window.IsVisible) { window.Hide(); shownFor = null; }
             }
-            SetKeys(open ? game : front); Played(open ? game : front); if (cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); Measure(); if (Over(open ? game : front)) Sitting();
+            SetKeys(open ? game : front); Played(open ? game : front); if (cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); Measure(); if (Over(open ? game : front) && There(front)) Sitting();
             // Where the chat isn't wanted, its key types normally.
             bool want = open || Over(front);
             if (!want && claimed != null) { platform.ReleaseKey(); claimed = null; }
@@ -296,7 +305,7 @@ namespace GameChat
                 var shot = await taking; var full = layers.Length == 0 || shot.Empty ? null : await Task.Run(() => shot.With(layers));
                 if (paused || open && g != game) return;
                 if (!open) Open();
-                if (shot.Empty) { view.Tell("This game doesn't let itself be captured. Try borderless or windowed fullscreen."); return; }
+                if (shot.Empty) { view.Tell("This program doesn't let itself be captured. If it's a game, try borderless or windowed fullscreen."); return; }
                 if (!mouse) { view.Tell("Snipping needs the mouse, and another program is holding on to it."); return; }
                 snip = new SnipWindow(shot, full, cfg.SnipOverlays, Scale) { Position = game.Screen.Position }; snip.View.Marked = CoordsOn(shot.W, shot.H); snip.View.Move(OnShot); pointer.Hide(); snip.Present(platform); Hold();
             }
@@ -387,7 +396,7 @@ namespace GameChat
         {
             if (transport.Room == null) { view.Tell("To write to friends, join a room in the Sidequip window first."); return; }
             if (!cfg.Solo.Remove(game.Name)) cfg.Solo.Add(game.Name); if (SettingsChanged != null) SettingsChanged(); ShowWho(); if (attachment != null) Attach(attachment, caption);
-            view.Tell(Alone ? "In this game, what you write is saved for you and not sent." : "In this game, what you write goes to your friends again.");
+            view.Tell(Alone ? "Here, what you write is saved for you and not sent." : "Here, what you write goes to your friends again.");
         }
 
         // A game's window title is its proper name; other programs may show private things there.
@@ -709,15 +718,21 @@ namespace GameChat
             var mine = picked; try { bool done = await Task.Run(() => { var to = Song.Pick(platform.Songs(), mine); return platform.Media(what, to == null ? null : to.Id); }); if (!done && open) view.Tell("The player didn't do that. Some websites can't skip songs."); await Task.Delay(400); measured = default(DateTime); Flash(Of("music")); Measure(); } catch (Exception) { }
         }
 
-        // Reminds you to rest after so much playing, counted over every game.
-        DateTime lastPlay;
+        // Reminds you to rest after so long, counted over every program.
+        DateTime lastPlay, stirred, asking; PixelPoint lastAt;
+        // A program is always in front, so without fullscreen it takes a moving pointer to know you're there.
+        bool There(GameWindow g)
+        {
+            var now = DateTime.UtcNow; if (g.Fullscreen || open) return true;
+            if (now - asking > TimeSpan.FromSeconds(1)) { asking = now; bool shown; var at = platform.MouseAt(out shown); if (at != lastAt) { lastAt = at; stirred = now; } } return now - stirred < TimeSpan.FromMinutes(1);
+        }
         void Sitting()
         {
             var now = DateTime.UtcNow; bool away = now - lastPlay > TimeSpan.FromMinutes(5); lastPlay = now;
             foreach (var p in pins.All) if (p.Kind == "break")
             {
                 if (away || p.Started == null || p.Started > now) { p.Started = now; p.Before = 0; continue; } if ((now - p.Started.Value).TotalSeconds < p.Length) continue;
-                p.Started = now; platform.Chime(); AddLine(new Message { Text = "You've been playing for " + Widget.Long((int)p.Length / 60) + ". Time for a short break." });
+                p.Started = now; platform.Chime(); AddLine(new Message { Text = "You've been at it for " + Widget.Long((int)p.Length / 60) + ". Time for a short break." });
             }
         }
 
@@ -775,7 +790,7 @@ namespace GameChat
             var front = open ? game : platform.Front();
             if (!open) Wear(front.Name);
             view.Add(m, m.Own);
-            if (!m.Old && !open && !paused) Place(front, false);   // history waits until the chat is opened
+            if (!m.Old && !open && !paused && !Stopped && cfg.Shows(front.Name)) Place(front, false);   // history waits until the chat is opened
         }
 
         void AskPlace() { var g = game; Close(false); if (PlaceAsked != null) PlaceAsked(g); }

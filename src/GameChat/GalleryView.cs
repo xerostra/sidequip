@@ -194,7 +194,7 @@ namespace GameChat
             foreach (var e in found.Take(shown)) wrap.Children.Add(Card(e, w, gap));
             if (found.Length == 0)
             {
-                var t = Words(search != "" ? "Nothing matches \"" + search + "\"." : hideDone && store.Look(section, tab, "", false).Length > 0 ? "Everything here is done." : "Nothing here yet. In a game, press Ctrl and the chat key to snip something, then click Save.", 1, true); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, size, 0, 0); body.Child = t; return;
+                var t = Words(search != "" ? "Nothing matches \"" + search + "\"." : hideDone && store.Look(section, tab, "", false).Length > 0 ? "Everything here is done." : "Nothing here yet. Press Ctrl and the chat key to snip something, then click Save.", 1, true); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, size, 0, 0); body.Child = t; return;
             }
             scroll.Content = wrap; body.Child = null; body.Child = scroll;
         }

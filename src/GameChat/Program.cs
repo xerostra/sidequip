@@ -53,7 +53,7 @@ namespace GameChat
                 // A full disk or a locked file is worth a message, not the end of the chat.
                 Dispatcher.UIThread.UnhandledException += (o, e) => { if (e.Exception is IOException || e.Exception is UnauthorizedAccessException) { e.Handled = true; main.Tell("Something couldn't be saved: " + e.Exception.Message); } };
                 service = matrix == null ? (ITransport)new LocalEcho() : matrix; overlay = new Overlay(cfg, service, themes, platform, new PinStore(Path.Combine(Data, "pins")), gallery);
-                overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame; overlay.SettingsChanged += main.Edited; main.GalleryAsked += OpenGallery;
+                overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame; overlay.SettingsChanged += main.Edited; main.GalleryAsked += OpenGallery; main.Recent = () => overlay.Recent; main.PauseAsked += Pause;
                 main.Changed += overlay.Apply; main.QuitAsked += () => { overlay.EndPlay(); if (browsing != null) browsing.Close(); if (tray != null) tray.IsVisible = false; life.Shutdown(); };
                 main.PlaceAsked += PlaceFor; overlay.PlaceAsked += g => PlaceOn(g.Name, g.Screen, true, () => platform.Focus(g.Handle), g.Handle);
                 this.cfg = cfg; this.themes = themes; this.platform = platform;
@@ -96,11 +96,15 @@ namespace GameChat
             browsing = new GalleryWindow(gallery, themes.Get(cfg.Theme), platform.Recycle); browsing.View.Share = es => GalleryView.ShareWith(service, gallery, es); browsing.Closed += delegate { browsing = null; }; browsing.Show();
         }
 
+        void Pause(bool on) { overlay.Stop(on); main.Paused(on); if (pause != null) pause.Header = on ? "Start again" : "Pause"; if (tray != null) tray.ToolTipText = on ? "Sidequip, paused" : "Sidequip"; }
+        NativeMenuItem pause;
+
         void AddTray()
         {
             var menu = new NativeMenu();
             var open = new NativeMenuItem("Open Sidequip"); open.Click += delegate { main.Open(); }; menu.Add(open);
             var pics = new NativeMenuItem("Open gallery"); pics.Click += delegate { OpenGallery(); }; menu.Add(pics);
+            pause = new NativeMenuItem("Pause"); pause.Click += delegate { Pause(!overlay.Stopped); }; menu.Add(pause);
             var quit = new NativeMenuItem("Quit"); quit.Click += delegate { main.Quit(); }; menu.Add(quit);
             tray = new TrayIcon { Icon = MainWindow.DrawIcon(), ToolTipText = "Sidequip", Menu = menu };
             tray.Clicked += delegate { main.Open(); };

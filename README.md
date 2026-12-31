@@ -1,8 +1,8 @@
 # Sidequip
 
-Text chat with your friends on top of any game. Press a key, type, send, and you're back in the game.
+Chat with your friends on top of whatever is on your screen: a game, a movie, your browser. Press a key, type, send, and carry on.
 
-- Works over any game or program, in a window or fullscreen. Nothing is changed in the game.
+- Works over any program, in a window or fullscreen. You choose where it shows, and you can pause it. Nothing is changed in the program itself.
 - Chat rooms run on [Matrix](https://matrix.org), so everyone needs a free Matrix account. Playing alone works without one.
 - Snip a piece of the screen for your friends, keep pictures in a gallery, and play the videos and voice messages they send.
 - Put counters, timers, notes, volume sliders and the song that's playing on your own screen. With the chat open, F2 is where you add and place them.

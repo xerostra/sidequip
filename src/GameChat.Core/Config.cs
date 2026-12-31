@@ -8,7 +8,10 @@ namespace GameChat
     {
         public string Key = "Oem3";   // the ` key; names follow Windows and are mapped on other systems
         public bool Local;
-        public bool OnlyFullscreen;   // off: over any program, in a window or not
+        public bool ShowEverywhere = true;   // over every program, but for the ones set otherwise
+        public readonly Dictionary<string, bool> GameShow = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        public bool Shows(string game) { bool b; return GameShow.TryGetValue(game ?? "", out b) ? b : ShowEverywhere; }
+        public void Show(string game, bool on) { if (on == ShowEverywhere) GameShow.Remove(game); else GameShow[game] = on; }
         public bool SnipOverlays;   // keep our own chat and pins in a snip
         public readonly HashSet<string> Solo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // games where writing is only for yourself
         public bool Pictures = true, PinsWhilePlaying = true;
@@ -58,6 +61,7 @@ namespace GameChat
                     if (k == "textsize") { if (int.TryParse(v, out n)) s.TextSize = Math.Max(12, Math.Min(28, n)); }
                     else if (Part(v, out d)) { if (k == "x") s.X = d; else if (k == "y") s.Y = d; else if (k == "width") s.Width = d; else s.Height = d; }
                 }
+                else if (k == "show" && section != "") { if (bool.TryParse(v, out b)) c.GameShow[section] = b; }
                 else if (k == "coords" && section != "")
                 {
                     var p = v.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); var box = new Box(); if (p.Length == 4 && Part(p[0], out box.X) && Part(p[1], out box.Y) && Part(p[2], out box.W) && Part(p[3], out box.H) && box.W > 0 && box.H > 0) c.GameCoords[section] = box;
@@ -65,7 +69,7 @@ namespace GameChat
                 else if (section != "") throw new Exception("Only mode, theme, position and size can be set per game in chat.ini, not: " + k);
                 else if (k == "key") { c.Key = v == "`" ? "Oem3" : v; }
                 else if (k == "service") c.Local = v.ToLowerInvariant() == "local";
-                else if (k == "fullscreenonly" /* was onlyFullscreen, which everyone had on without choosing it */ && bool.TryParse(v, out b)) c.OnlyFullscreen = b;
+                else if (k == "showeverywhere" && bool.TryParse(v, out b)) c.ShowEverywhere = b;
                 else if (k == "snipoverlays" && bool.TryParse(v, out b)) c.SnipOverlays = b;
                 else if (k == "pictures" && bool.TryParse(v, out b)) c.Pictures = b;
                 else if (k == "pinswhileplaying" && bool.TryParse(v, out b)) c.PinsWhilePlaying = b;
@@ -81,16 +85,16 @@ namespace GameChat
             Func<double, string> num = d => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
             Func<Spot, string[]> spot = s => new[] { "x=" + num(s.X), "y=" + num(s.Y), "# 0 = follows the text size", "width=" + num(s.Width), "height=" + num(s.Height), "textSize=" + s.TextSize };
             var o = new List<string> { "# Written by Sidequip. Change these in the app, or here while it is closed.",
-                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "fullscreenOnly=" + (OnlyFullscreen ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
+                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "showEverywhere=" + (ShowEverywhere ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
                 "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
             o.AddRange(spot(Everywhere));
             if (Local) o.Add("service=local");
-            var games = new SortedSet<string>(PerGame.Keys, StringComparer.OrdinalIgnoreCase); games.UnionWith(GameTheme.Keys); games.UnionWith(GameSpot.Keys); games.UnionWith(Solo); games.UnionWith(GameCoords.Keys);
+            var games = new SortedSet<string>(PerGame.Keys, StringComparer.OrdinalIgnoreCase); games.UnionWith(GameShow.Keys); games.UnionWith(GameTheme.Keys); games.UnionWith(GameSpot.Keys); games.UnionWith(Solo); games.UnionWith(GameCoords.Keys);
             foreach (var g in games)
             {
                 o.Add(""); o.Add("[" + g + ".exe]");
                 if (Solo.Contains(g)) o.Add("who=me");
-                bool b; if (PerGame.TryGetValue(g, out b)) o.Add("mode=" + (b ? "block" : "active"));
+                bool b; if (GameShow.TryGetValue(g, out b)) o.Add("show=" + (b ? "true" : "false")); if (PerGame.TryGetValue(g, out b)) o.Add("mode=" + (b ? "block" : "active"));
                 string t; if (GameTheme.TryGetValue(g, out t)) o.Add("theme=" + t);
                 Spot s; if (GameSpot.TryGetValue(g, out s)) o.AddRange(spot(s));
                 Box w; if (GameCoords.TryGetValue(g, out w)) o.Add("coords=" + num(w.X) + " " + num(w.Y) + " " + num(w.W) + " " + num(w.H));
