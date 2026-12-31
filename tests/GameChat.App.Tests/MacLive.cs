@@ -10,10 +10,10 @@ static class MacLive {
   static string Heard() { Thread.Sleep(150); lock (seen) { var t = string.Join(" ", seen); seen.Clear(); return t; } }
 
   // ---- The pretend game: a blue screen that says what it hears.
-  public static void Game() {
+  public static void Game(bool hides = false) {
     AppBuilder.Configure<Application>().UsePlatformDetect().SetupWithoutStarting(); Action<string> say = s => { Console.WriteLine(s); Console.Out.Flush(); };
     var w = new Window { Title = "Pretend game", Background = new SolidColorBrush(Color.Parse("#336699")), Width = 800, Height = 600, Focusable = true, Content = new Border { Width = 200, Height = 100, Background = new SolidColorBrush(Color.Parse("#123456")), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom } }; w.AddHandler(InputElement.KeyDownEvent, (o, e) => say("+" + e.Key), Avalonia.Interactivity.RoutingStrategies.Tunnel); w.AddHandler(InputElement.KeyUpEvent, (o, e) => say("-" + e.Key), Avalonia.Interactivity.RoutingStrategies.Tunnel);
-    w.PointerPressed += (o, e) => say("+mouse"); w.PointerReleased += (o, e) => say("-mouse"); w.PointerMoved += (o, e) => say("move"); w.Deactivated += (o, e) => say("unfocus"); w.Activated += (o, e) => say("focus"); w.Show(); w.WindowState = WindowState.FullScreen; w.Activate(); w.Focus(); say("ready");
+    if (hides) w.KeyDown += (o, e) => { if (e.Key == Avalonia.Input.Key.H) w.Cursor = new Cursor(StandardCursorType.None); }; w.PointerPressed += (o, e) => say("+mouse"); w.PointerReleased += (o, e) => say("-mouse"); w.PointerMoved += (o, e) => say("move"); w.Deactivated += (o, e) => say("unfocus"); w.Activated += (o, e) => say("focus"); w.Show(); w.WindowState = WindowState.FullScreen; w.Activate(); w.Focus(); say("ready");
     var stop = new CancellationTokenSource(); w.Closed += (o, e) => stop.Cancel(); new Thread(() => { Console.In.ReadToEnd(); stop.Cancel(); }) { IsBackground = true }.Start(); stop.CancelAfter(100000); Dispatcher.UIThread.MainLoop(stop.Token);
   }
 

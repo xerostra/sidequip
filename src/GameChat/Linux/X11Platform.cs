@@ -15,7 +15,7 @@ namespace GameChat.Linux
     public unsafe class X11Platform : IPlatform
     {
         readonly ConcurrentQueue<Action> work = new ConcurrentQueue<Action>(); readonly int[] wake = new int[2]; readonly Thread thread;
-        IntPtr d; ulong root, shield, blank; int input; Keys keys; KeyTaker typing; MouseTaker mouse; bool ready; string trouble;
+        IntPtr d; ulong root, shield, blank; int input; Keys keys; KeyTaker typing; MouseTaker mouse; bool ready, wayland; string trouble;
         static X.OnError onError; static IntPtr before; IntPtr failed; int error;   // kept so it is not collected
 
         public X11Platform()
@@ -34,7 +34,15 @@ namespace GameChat.Linux
             var s = new X.SetAttributes { OverrideRedirect = 1 }; shield = X.XCreateWindow(d, root, 0, 0, 1, 1, 0, 0, 2 /* only takes clicks, shows nothing */, IntPtr.Zero, 1 << 9, ref s);
             blank = X.XCreatePixmapCursor(d, X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), new short[8], new short[8], 0, 0);
             keys = new Keys(d); typing = new KeyTaker(this, Post); typing.Asked += (vk, ctrl, alt, shift) => { if (KeyAsked != null) KeyAsked(vk == 0x1B ? null : Hotkey.From(Keys.Names.FirstOrDefault(n => n.Value == vk).Key, ctrl, alt, shift)); }; mouse = new MouseTaker(this);
-            X.XkbSetDetectableAutoRepeat(d, 1, out ev); X.pipe(wake); Watch(root, 1 /* every keyboard */, 13); X.XSync(d, 0);
+            int n; var all = X.XIQueryDevice(d, 0, out n); for (int i = 0; i < n; i++) if ((Marshal.PtrToStringUTF8(all[i].Name) ?? "").StartsWith("xwayland-")) wayland = true; X.XIFreeDeviceInfo(all);
+            X.XkbSetDetectableAutoRepeat(d, 1, out ev); X.pipe(wake); Watch(root, 1 /* every keyboard and mouse */, 13, 16); X.XSync(d, 0);
+        }
+
+        // A Wayland desktop asks "allow remote interaction?" when a program makes up keys or clicks, and that question takes the focus from the game. There the game's window is told by itself.
+        void TellGame(int type, uint what)
+        {
+            ulong w, r, c; int x, y, wx = 0, wy = 0, revert; uint m = 0; X.XGetInputFocus(d, out w, out revert); if (w <= 1 || w == root) w = Active(); if (w == 0 || dressed.Contains(w)) return;
+            Try(() => { X.XQueryPointer(d, w, out r, out c, out x, out y, out wx, out wy, out m); var e = new X.Event { Type = type, Display = d, Window = w, Root = root, X = wx, Y = wy, State = m, Key = what, Same = 1 }; X.XSendEvent(d, w, 1, 1L << type - 2, ref e); });
         }
 
         void Watch(ulong w, int device, params int[] what) { var bits = Bits(what); fixed (byte* p = bits) { var m = new X.Mask { Device = device, Length = bits.Length, Bits = p }; X.XISelectEvents(d, w, ref m, 1); } }
@@ -74,7 +82,7 @@ namespace GameChat.Linux
             try
             {
                 int what = e.What, source = *(int*)(e.Data + 52), detail = *(int*)(e.Data + 56);
-                if (what == 13) { Pressed(detail); return; }
+                if (what == 13) { Pressed(detail); return; } if (what == 16) { mouse.LetGo(); return; }
                 if (what == 2 || what == 3) typing.Key((uint)detail, what == 2);
                 else if (what == 4 || what == 5) mouse.Click(detail, what == 4);
                 else if (what == 17) mouse.Move(*(int*)(e.Data + 48), *(int*)(e.Data + 64), *(byte**)(e.Data + 72), *(double**)(e.Data + 80));
@@ -133,15 +141,15 @@ namespace GameChat.Linux
             public Taker(X11Platform on, int use, params int[] what) { this.on = on; this.use = use; this.what = what; }
             protected virtual void Seen(X.Device* x) { }
 
-            public bool Take()
+            public virtual bool Take()
             {
                 int n; var all = X.XIQueryDevice(on.d, 0, out n); int real = 0, got = 0; made = 0;
                 try { for (int i = 0; i < n; i++) if (all[i].Use == use && all[i].Enabled != 0) { bool x = (Marshal.PtrToStringUTF8(all[i].Name) ?? "").Contains("XTEST"); if (x) made = all[i].Id; else real++; Seen(all + i); if (Hold(all[i].Id)) { mine.Add(all[i].Id); if (!x) got++; } } }
                 finally { X.XIFreeDeviceInfo(all); }
                 X.XSync(on.d, 0); if (got > 0 && got == real) return true; Release(); return false;
             }
-            bool Hold(int id) { var bits = Bits(what); fixed (byte* p = bits) { var m = new X.Mask { Device = id, Length = bits.Length, Bits = p }; return X.XIGrabDevice(on.d, id, on.root, 0, 0, 1, 1, 0, ref m) == 0; } }
-            public void Release() { foreach (var i in mine) X.XIUngrabDevice(on.d, i, 0); mine.Clear(); X.XSync(on.d, 0); }
+            protected bool Hold(int id) { var bits = Bits(what); fixed (byte* p = bits) { var m = new X.Mask { Device = id, Length = bits.Length, Bits = p }; return X.XIGrabDevice(on.d, id, on.root, 0, 0, 1, 1, 0, ref m) == 0; } }
+            public virtual void Release() { foreach (var i in mine) X.XIUngrabDevice(on.d, i, 0); mine.Clear(); X.XSync(on.d, 0); }
             public bool Held { get { return mine.Count > 0; } }
 
             // Something the game should get after all.
@@ -151,9 +159,15 @@ namespace GameChat.Linux
         class KeyDevices : Taker
         {
             public KeyDevices(X11Platform on) : base(on, 4, 2, 3) { }
-            public void Press(uint code, bool down) { Give(() => X.XTestFakeKeyEvent(on.d, code, down ? 1 : 0, 0)); }
+            // Taken by itself, a keyboard leaves X thinking that what was held then still is, and the next press is lost. Only made-up keys mend that, so on a Wayland desktop it is the keyboard as a whole, unless the game has that.
+            public override bool Take()
+            {
+                if (on.wayland) { int n, whole = 0; var all = X.XIQueryDevice(on.d, 0, out n); for (int i = 0; i < n; i++) if (all[i].Use == 2) whole = all[i].Id; X.XIFreeDeviceInfo(all); if (whole != 0 && Hold(whole)) { mine.Add(whole); return true; } }
+                return base.Take();
+            }
+            public void Press(uint code, bool down) { if (on.wayland) { on.TellGame(down ? 2 : 3, code); return; } Give(() => X.XTestFakeKeyEvent(on.d, code, down ? 1 : 0, 0)); }
             // Let go while it was ours, so the game still thinks it is held.
-            public void Lift(uint code) { Give(() => { X.XTestFakeKeyEvent(on.d, code, 1, 0); X.XTestFakeKeyEvent(on.d, code, 0, 0); }); }
+            public void Lift(uint code) { if (on.wayland) { on.TellGame(3, code); return; } Give(() => { X.XTestFakeKeyEvent(on.d, code, 1, 0); X.XTestFakeKeyEvent(on.d, code, 0, 0); }); }
         }
 
         class KeyTaker : Typing
@@ -176,7 +190,7 @@ namespace GameChat.Linux
                 int vk = on.keys.From(code); if ((on.Held & 16) == 0) vk = Keys.Pad(vk);
                 if (down) { if (given.Contains(code)) return; again = code; next = DateTime.UtcNow.AddMilliseconds(450); } else if (again == code) again = 0;
                 bool was = held.Contains(vk), chat = vk == chatKey; if (OnKey(vk, code, down)) return; if (down) { given.Add(code); again = 0; devices.Press(code, true); return; }
-                if (given.Remove(code)) devices.Press(code, false); else if (was && chat) { on.Quietly(() => devices.Lift(code)); } else if (was) devices.Lift(code);
+                if (given.Remove(code)) devices.Press(code, false); else if (was && chat) { if (!on.wayland) on.Quietly(() => devices.Lift(code)); } else if (was) devices.Lift(code);
             }
 
             public int Wait { get { return again == 0 ? -1 : Math.Max(0, (int)(next - DateTime.UtcNow).TotalMilliseconds) + 1; } }
@@ -211,23 +225,28 @@ namespace GameChat.Linux
         {
             public event Action<int, int> Moved; public event Action<int, bool> Button; public event Action<int> Wheel;
             readonly HashSet<int> pressed = new HashSet<int>(); readonly Dictionary<int, double[]> fixedAt = new Dictionary<int, double[]>();   // touch screens and tablets say where they are, not how far they moved: smallest and largest x and y, then the last ones
-            double restX, restY; bool leaving; public IntPtr Front;
+            double restX, restY; bool leaving, waiting; public IntPtr Front;
             public MouseTaker(X11Platform on) : base(on, 3, 4, 5, 17) { }
+            // A Wayland desktop forgets to show the pointer again when the mouse comes back. Hiding it for a moment reminds it; one the game hides itself stays hidden.
+            public override void Release() { bool had = Held; base.Release(); if (had && on.wayland) { X.XFixesHideCursor(on.d, on.root); X.XSync(on.d, 0); X.XFixesShowCursor(on.d, on.root); X.XSync(on.d, 0); } }
 
             protected override void Seen(X.Device* x)
             {
                 var a = new double[] { 0, 0, 0, 0, double.NaN, double.NaN }; bool places = false; for (int i = 0; i < x->Classes; i++) { var v = (X.Axis*)x->Class[i]; if (v->Type == 2 && v->Number < 2 && v->Mode == 1 && v->Max > v->Min) { places = true; a[v->Number * 2] = v->Min; a[v->Number * 2 + 1] = v->Max; } }
                 if (places) fixedAt[x->Id] = a;
             }
-            public bool Open(IntPtr front) { Front = front; leaving = false; restX = restY = 0; if (Held) return true; pressed.Clear(); fixedAt.Clear(); return Take(); }
+            public bool Open(IntPtr front) { Front = front; leaving = false; restX = restY = 0; if (Held) return true; pressed.Clear(); fixedAt.Clear(); if (on.wayland && Buttons) return waiting = true; return Take(); }
+            // On a Wayland desktop the game keeps the mouse until it has heard that its buttons are let go.
+            bool Buttons { get { return (on.Held & 0x1f00) != 0; } }
+            public void LetGo() { if (waiting && !Buttons) { waiting = false; Take(); } }
             // What was pressed in the chat is let go in the chat; then the game has its mouse back.
-            public void Close() { if (!Held) return; leaving = true; if (pressed.Count == 0) Release(); else { var t = new Timer(_ => on.Post(() => { if (leaving) Release(); })); t.Change(2000, Timeout.Infinite); } }
+            public void Close() { waiting = false; if (!Held) return; leaving = true; if (pressed.Count == 0) Release(); else { var t = new Timer(_ => on.Post(() => { if (leaving) Release(); })); t.Change(2000, Timeout.Infinite); } }
 
             public void Click(int button, bool down)
             {
                 if (button >= 4 && button <= 7) { if (down && button < 6 && !leaving && Wheel != null) Wheel(button == 4 ? 1 : -1); return; }
                 int b = button == 1 ? 0 : button == 3 ? 1 : button; if (down) { if (leaving) return; pressed.Add(button); if (b < 2 && Button != null) Button(b, true); return; }
-                if (!pressed.Remove(button)) { Give(() => { X.XTestFakeButtonEvent(on.d, (uint)button, 1, 0); X.XTestFakeButtonEvent(on.d, (uint)button, 0, 0); }); return; }   // held since before the chat opened
+                if (!pressed.Remove(button)) { if (!on.wayland) Give(() => { X.XTestFakeButtonEvent(on.d, (uint)button, 1, 0); X.XTestFakeButtonEvent(on.d, (uint)button, 0, 0); }); return; }   // held since before the chat opened
                 if (leaving) { if (pressed.Count == 0) Release(); } else if (b < 2 && Button != null) Button(b, false);
             }
 

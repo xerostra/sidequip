@@ -1,0 +1,20 @@
+# Started by hand: Actions, GNOME check, Run workflow.
+name: GNOME check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gnome:
+    runs-on: ubuntu-latest
+    container: { image: "fedora:43", options: --privileged }
+    timeout-minutes: 15
+    env: { DOTNET_CLI_TELEMETRY_OPTOUT: 1, AVALONIA_TELEMETRY_OPTOUT: 1, DOTNET_NOLOGO: 1 }
+    steps:
+      - run: dnf -y -q --setopt=install_weak_deps=False install git libicu gnome-shell xorg-x11-server-Xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk python3-dbusmock python3-gobject dbus-daemon mesa-dri-drivers libX11 libXi libXtst libXrandr libXfixes libXcursor libXcomposite libSM libICE fontconfig google-noto-sans-vf-fonts glib2 procps-ng dotnet-sdk-10.0
+      - uses: actions/checkout@v4
+      - run: dotnet publish tests/GameChat.App.Tests -c Debug -r linux-x64 --self-contained -o /tmp/app -v q
+      - run: sh check-gnome.sh /tmp/app /tmp/pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: gnome-pictures, path: /tmp/pictures, if-no-files-found: ignore }

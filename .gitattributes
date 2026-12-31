@@ -2,3 +2,4 @@
 *.png binary
 check-linux.sh text eol=lf
 *.py text eol=lf
+check-gnome.sh text eol=lf

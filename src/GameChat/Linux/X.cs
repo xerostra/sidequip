@@ -11,7 +11,7 @@ namespace GameChat.Linux
         [StructLayout(LayoutKind.Explicit, Size = 192)] public struct Event
         {
             [FieldOffset(0)] public int Type; [FieldOffset(8)] public ulong Serial; [FieldOffset(24)] public IntPtr Display; [FieldOffset(32)] public ulong Window;
-            [FieldOffset(40)] public ulong Root; [FieldOffset(40)] public ulong Atom; [FieldOffset(80)] public uint State; [FieldOffset(84)] public uint Key; [FieldOffset(88)] public int Same;   // key events
+            [FieldOffset(40)] public ulong Root; [FieldOffset(40)] public ulong Atom; [FieldOffset(64)] public int X; [FieldOffset(68)] public int Y; [FieldOffset(80)] public uint State; [FieldOffset(84)] public uint Key; [FieldOffset(88)] public int Same;   // key events
             [FieldOffset(32)] public int Extension; [FieldOffset(36)] public int What; [FieldOffset(48)] public byte* Data;                 // XInput events
             [FieldOffset(40)] public ulong MessageType; [FieldOffset(48)] public int Format; [FieldOffset(56)] public fixed long Values[5];  // messages to the window manager
         }
@@ -99,6 +99,8 @@ namespace GameChat.Linux
         [DllImport(Test)] public static extern int XTestFakeButtonEvent(IntPtr d, uint button, int down, ulong delay);
         [DllImport(Test)] public static extern int XTestFakeRelativeMotionEvent(IntPtr d, int x, int y, ulong delay);
         [DllImport(Fixes)] public static extern int XFixesQueryExtension(IntPtr d, out int ev, out int error);
+        [DllImport(Fixes)] public static extern void XFixesHideCursor(IntPtr d, ulong w);
+        [DllImport(Fixes)] public static extern void XFixesShowCursor(IntPtr d, ulong w);
         [DllImport(Fixes)] public static extern int XFixesQueryVersion(IntPtr d, ref int major, ref int minor);
         [DllImport(Fixes)] public static extern ulong XFixesCreateRegion(IntPtr d, IntPtr rects, int n);
         [DllImport(Fixes)] public static extern void XFixesDestroyRegion(IntPtr d, ulong r);

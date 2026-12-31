@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
@@ -248,7 +249,9 @@ namespace GameChat.Mac
 
         // Above fullscreen games, on whichever desktop they are.
         static IntPtr Handle(Window w) { var h = w.TryGetPlatformHandle(); return h == null ? IntPtr.Zero : h.Handle; }
-        public void Ready(Window w) { var h = Handle(w); if (h != IntPtr.Zero) { M.Call(h, "setCollectionBehavior:", (IntPtr)(1 | 16 | 64 | 256)); M.Call(h, "setLevel:", (IntPtr)1000); } }
+        // Just after starting, a Mac can lose the first picture of a window, and nothing would draw it again until something changes.
+        static void Again(Window w) { foreach (int ms in new[] { 150, 600, 2000 }) DispatcherTimer.RunOnce(() => { if (!w.IsVisible) return; w.InvalidateVisual(); foreach (var v in w.GetVisualDescendants()) v.InvalidateVisual(); }, TimeSpan.FromMilliseconds(ms)); }
+        public void Ready(Window w) { Again(w); var h = Handle(w); if (h != IntPtr.Zero) { M.Call(h, "setCollectionBehavior:", (IntPtr)(1 | 16 | 64 | 256)); M.Call(h, "setLevel:", (IntPtr)1000); } }
         public void Dress(Window w, bool interactive) { var h = Handle(w); if (h != IntPtr.Zero) M.Flag(h, "setIgnoresMouseEvents:", !interactive); }
         public void Raise(Window w) { var h = Handle(w); if (h == IntPtr.Zero) return; M.Call(h, "setLevel:", (IntPtr)1000); M.Call(h, "orderFrontRegardless"); }
 
