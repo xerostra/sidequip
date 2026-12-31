@@ -29,6 +29,14 @@ namespace GameChat
             return All.Where(c => whole ? c.Kind == w || c.Also.Contains(w) : c.Kind.StartsWith(w) || w != "" && c.Also.Any(a => a.StartsWith(w))).ToArray();
         }
 
+        // What Tab can make of it: commands first, then the names of widgets you already have.
+        public static string[] Fill(string text, Func<string, IEnumerable<string>> names)
+        {
+            var found = Find(text); if (!Regex.IsMatch(text, @"\s")) return found.Select(c => "/" + c.Kind + " ").ToArray(); if (found.Length == 0) return new string[0];
+            var m = Regex.Match(text, @"^(\S+)\s+(.*)$"); var rest = m.Groups[2].Value;
+            return names(found[0].Kind).Where(n => n != "" && n.StartsWith(rest, StringComparison.CurrentCultureIgnoreCase)).Distinct().Select(n => m.Groups[1].Value + " " + n + " ").ToArray();
+        }
+
         // Kind and text are filled in when it can be done, Trouble says why not.
         public class Order { public string Kind, Text = "", Up, Down, Trouble; }
 

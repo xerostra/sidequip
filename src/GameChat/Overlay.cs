@@ -580,7 +580,7 @@ namespace GameChat
             if (k == EditKey.Pin) { ChooseOrPin(); return; }
             if (k == EditKey.Paste) { Paste(); return; }
             if (k == EditKey.Copy && Selected == "" && view.Chosen != null) { Copy(view.Chosen); return; }
-            if (Navigate(k)) return;
+            if (Navigate(k, shift)) return;
             var clip = window.Clipboard;
             try
             {
@@ -592,10 +592,20 @@ namespace GameChat
         }
 
         // Page Up/Down scroll the history, Up/Down bring back what you sent, Tab picks the suggested emoji.
-        bool Navigate(EditKey k)
+        // Pressing Tab again goes on to the next one, with Shift to the one before.
+        string tabFrom, tabTo; int tabAt;
+        string[] Fills(string t) { return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
+        void Fill(int by)
+        {
+            var o = Input == tabTo ? Fills(tabFrom) : new string[0]; if (o.Length > 1) tabAt = (tabAt + by + o.Length) % o.Length;
+            else { tabFrom = Input; o = Fills(tabFrom); if (o.Length == 0) return; tabAt = by < 0 ? o.Length - 1 : 0; }
+            tabTo = o[tabAt]; Put(tabTo); Suggest();
+        }
+
+        bool Navigate(EditKey k, bool back = false)
         {
             if (k == EditKey.PageUp || k == EditKey.PageDown) { view.Page(k == EditKey.PageUp ? -1 : 1); return true; }
-            if (k == EditKey.Tab && Command.Is(Input)) { var c = Command.Find(Input); if (c.Length > 0 && !Input.Contains(' ')) Put("/" + c[0].Kind + " "); return true; }
+            if (k == EditKey.Tab && Command.Is(Input)) { Fill(back ? -1 : 1); return true; }
             if (k == EditKey.Tab) { var f = Found(); if (f.Count > 0) Complete(f[0].Value); return true; }
             if (k != EditKey.Up && k != EditKey.Down) return false;
             if (view.Chosen != null) { view.Step(k == EditKey.Up ? -1 : 1); return true; }
@@ -609,7 +619,12 @@ namespace GameChat
 
         string Partial() { var t = view.Input.Text ?? ""; int c = Math.Min(t.Length, fullBlock ? view.Input.CaretIndex : edit.Caret); return Regex.Match(t.Substring(0, c), @"(?<![\w/:]):[\w+\-]*$").Value; }
         List<KeyValuePair<string, string>> Found() { var p = Partial(); return p == "" ? new List<KeyValuePair<string, string>>() : Emoji.Search(p.Substring(1), 7).ToList(); }
-        void Suggest() { var t = view.Input.Text ?? ""; if (Command.Is(t)) view.Offer(Command.Find(t), t.Contains(' ')); else view.Suggest(Found()); }
+        void Suggest() { var t = view.Input.Text ?? ""; if (Command.Is(t))
+            {
+                if (t == tabTo && !tabFrom.Contains(' ') && Command.Find(tabFrom).Length > 1) { view.Offer(Command.Find(tabFrom), false, tabAt); return; }   // still going through the list
+                var names = t.Contains(' ') ? Fills(t).Select(x => x.Substring(x.IndexOf(' ')).Trim()).Where(n => !t.TrimEnd().EndsWith(" " + n)).Take(4).ToArray() : new string[0]; view.Offer(Command.Find(t), t.Contains(' '), -1, names.Length == 0 ? "" : " Tab fills in " + string.Join(", ", names) + ".");
+            }
+            else view.Suggest(Found()); }
 
         void Complete(string emoji)
         {
@@ -655,7 +670,7 @@ namespace GameChat
             else
             {
                 var k = e.Key == Key.Up ? EditKey.Up : e.Key == Key.Down ? EditKey.Down : e.Key == Key.PageUp ? EditKey.PageUp : e.Key == Key.PageDown ? EditKey.PageDown : e.Key == Key.Tab ? EditKey.Tab : EditKey.None;
-                if (k != EditKey.None && Navigate(k)) e.Handled = true;
+                if (k != EditKey.None && Navigate(k, e.KeyModifiers == KeyModifiers.Shift)) e.Handled = true;
             }
         }
 

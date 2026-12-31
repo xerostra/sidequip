@@ -368,16 +368,16 @@ namespace GameChat
         public void Wheel(int notches) { scroll.Offset = new Vector(0, Math.Max(0, Math.Min(scroll.Extent.Height - scroll.Viewport.Height, scroll.Offset.Y - notches * size * 3.5))); Scrolled(); hovered = null; tools.IsVisible = false; }
 
         // The commands that fit what is typed. Once one is chosen, how to use it.
-        public void Offer(IList<Command> found, bool chosenOne)
+        public void Offer(IList<Command> found, bool chosenOne, int at = -1, string more = "")
         {
             if (chosen != null) SetChosen(null);
             Fresh(Orientation.Vertical); double wide = Width - 24;
             foreach (var x in found)
             {
                 var c = x; var t = new TextBlock { FontSize = size * .9, TextWrapping = TextWrapping.Wrap, Foreground = Paint(theme.Notice), Inlines = { new Run("/" + c.Kind + " ") { FontWeight = FontWeight.SemiBold, Foreground = Paint(theme.Text) }, new Run(c.Takes) } };
-                suggestions.Children.Add(new Border { Child = t, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(size * .4, size * .12), CornerRadius = Style.Round(theme, 8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent, Tag = (Action)(() => { if (CommandPicked != null) CommandPicked(c.Kind); }) });
+                suggestions.Children.Add(new Border { Child = t, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(size * .4, size * .12), CornerRadius = Style.Round(theme, 8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = at >= 0 && x == found[at] ? Paint(theme.Field) : Brushes.Transparent, Tag = (Action)(() => { if (CommandPicked != null) CommandPicked(c.Kind); }) });
             }
-            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + " Only you see it." : "Widgets for your own screen. Friends don't see them. Tab picks the first.";
+            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + " Only you see it." + more : "Widgets for your own screen. Friends don't see them. Tab goes through them.";
             suggestions.Children.Insert(0, new TextBlock { Text = tip, FontSize = size * .8, TextWrapping = TextWrapping.Wrap, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Paint(theme.Notice), Margin = new Thickness(size * .4, 6, 0, 2) });
         }
         void Fresh(Orientation o) { suggestions.Children.Clear(); suggestions.Orientation = o; suggestions.IsVisible = true; }
