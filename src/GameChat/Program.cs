@@ -23,6 +23,7 @@ namespace GameChat
         {
             if (OperatingSystem.IsWindows()) return new Windows.WindowsPlatform();
             if (OperatingSystem.IsLinux()) return new Linux.X11Platform();
+            if (OperatingSystem.IsMacOS()) return new Mac.MacPlatform();
             throw new PlatformNotSupportedException("Game chat doesn't run on this system yet.");
         }
 
@@ -126,7 +127,7 @@ namespace GameChat
                     return 0;
                 }
                 new Thread(() => { while (true) try { using (var p = new NamedPipeServerStream(id, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly)) { p.WaitForConnection(); var h = ShowAsked; if (h != null) h(); } } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Thread.Sleep(5000); } }) { IsBackground = true }.Start();
-                return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(new string[0]);
+                return AppBuilder.Configure<App>().UsePlatformDetect().With(new MacOSPlatformOptions { ShowInDock = false } /* only then can windows be above a fullscreen game */).StartWithClassicDesktopLifetime(new string[0]);
             }
         }
     }

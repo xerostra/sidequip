@@ -268,7 +268,7 @@ namespace GameChat
                 EndTray(); EndPanel(); EndGallery(); EndView(); var g = open ? game : platform.Front(); var ours = new Window[] { window }.Concat(cards).Where(w => w.IsVisible).ToArray(); var hide = ours.Select(w => w.TryGetPlatformHandle().Handle).ToList(); foreach (var w in new Window[] { pointer, bar }) if (w != null && w.IsVisible) hide.Add(w.TryGetPlatformHandle().Handle);
                 var taking = Task.Run(() => platform.Capture(g.Screen, hide.ToArray()));
                 // Our own windows are painted back into the same frame, instead of taking a second, later one.
-                var layers = ours.Where(w => w != window || open || view.ShownLines > 0).Select(w => Layer.Of((Control)w.Content, w.Position - new PixelVector(g.Screen.X, g.Screen.Y), w.RenderScaling)).ToArray();
+                var layers = ours.Where(w => w != window || open || view.ShownLines > 0).Select(w => Layer.Of((Control)w.Content, w.Position - new PixelVector(g.Screen.X, g.Screen.Y), w.DesktopScaling)).ToArray();
                 var shot = await taking; var full = layers.Length == 0 || shot.Empty ? null : await Task.Run(() => shot.With(layers));
                 if (paused || open && g != game) return;
                 if (!open) Open();
