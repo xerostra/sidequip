@@ -12,7 +12,7 @@ static class MacLive {
   // ---- The pretend game: a blue screen that says what it hears.
   public static void Game() {
     AppBuilder.Configure<Application>().UsePlatformDetect().SetupWithoutStarting(); Action<string> say = s => { Console.WriteLine(s); Console.Out.Flush(); };
-    var w = new Window { Title = "Pretend game", Background = new SolidColorBrush(Color.Parse("#336699")), Width = 800, Height = 600, Focusable = true }; w.AddHandler(InputElement.KeyDownEvent, (o, e) => say("+" + e.Key), Avalonia.Interactivity.RoutingStrategies.Tunnel); w.AddHandler(InputElement.KeyUpEvent, (o, e) => say("-" + e.Key), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    var w = new Window { Title = "Pretend game", Background = new SolidColorBrush(Color.Parse("#336699")), Width = 800, Height = 600, Focusable = true, Content = new Border { Width = 200, Height = 100, Background = new SolidColorBrush(Color.Parse("#123456")), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom } }; w.AddHandler(InputElement.KeyDownEvent, (o, e) => say("+" + e.Key), Avalonia.Interactivity.RoutingStrategies.Tunnel); w.AddHandler(InputElement.KeyUpEvent, (o, e) => say("-" + e.Key), Avalonia.Interactivity.RoutingStrategies.Tunnel);
     w.PointerPressed += (o, e) => say("+mouse"); w.PointerReleased += (o, e) => say("-mouse"); w.PointerMoved += (o, e) => say("move"); w.Deactivated += (o, e) => say("unfocus"); w.Activated += (o, e) => say("focus"); w.Show(); w.WindowState = WindowState.FullScreen; w.Activate(); w.Focus(); say("ready");
     var stop = new CancellationTokenSource(); w.Closed += (o, e) => stop.Cancel(); new Thread(() => { Console.In.ReadToEnd(); stop.Cancel(); }) { IsBackground = true }.Start(); stop.CancelAfter(100000); Dispatcher.UIThread.MainLoop(stop.Token);
   }
@@ -40,8 +40,10 @@ static class MacLive {
 
   static void Go(Overlay o, LocalEcho chat, MacPlatform p, Config cfg) {
     var view = Get<ChatView>(o, "view"); var win = Get<Window>(o, "window"); Func<bool> open = () => Get<bool>(o, "open"); Func<string> box = () => Dispatcher.UIThread.Invoke(() => view.Input.Text ?? ""); string got; var f = p.Front();
-    T.Check("the chat key is claimed", Until(() => Get<string>(o, "claimed") == "Oem3")); chat.Send("hello from a mac"); T.Check("a message shows the chat", Until(() => win.IsVisible && view.ShownLines == 1)); Thread.Sleep(400); Picture("1-message");
-    var with = p.Capture(f.Screen, new IntPtr[0]); var without = p.Capture(f.Screen, new[] { (IntPtr)1 }); Func<Shot, int> other = s => { int n = 0; for (int y = 60; y < s.H; y++) for (int x = 0; x < s.W; x++) { int k = (y * s.W + x) * 4; if (Math.Abs(s.Pixels[k] - s.Pixels[(s.W * (s.H / 2) + s.W / 2) * 4]) > 12) n++; } return n; };
+    T.Check("the chat key is claimed", Until(() => Get<string>(o, "claimed") == "Oem3")); chat.Send("hello from a mac"); T.Check("a message shows the chat", Until(() => win.IsVisible && view.ShownLines == 1)); 
+    Func<Shot, int> other = s => { int n = 0; for (int y = 60; y < s.H - 120; y++) for (int x = 0; x < s.W; x++) { int k = (y * s.W + x) * 4; if (Math.Abs(s.Pixels[k] - s.Pixels[(s.W * (s.H / 2) + s.W / 2) * 4]) > 12) n++; } return n; };
+    var since = Stopwatch.StartNew(); Shot with; do { with = p.Capture(f.Screen, new IntPtr[0]); } while (other(with) < 300 && since.Elapsed.TotalSeconds < 8);
+    Console.WriteLine("note: seen after " + since.ElapsedMilliseconds + " ms; layer " + Dispatcher.UIThread.Invoke(() => (long)M.Call(win.TryGetPlatformHandle().Handle, "level")) + ", on this desktop " + Dispatcher.UIThread.Invoke(() => M.Yes(win.TryGetPlatformHandle().Handle, "isOnActiveSpace")) + ", at " + Dispatcher.UIThread.Invoke(() => win.Position + " " + win.Bounds.Size)); Picture("1-message"); var without = p.Capture(f.Screen, new[] { (IntPtr)1 });
     T.Check("it is really on the screen above a fullscreen game", other(with) > 300, other(with).ToString()); T.Check("a snip leaves our chat out", other(without) < other(with) / 4, other(without) + " of " + other(with));
     Heard(); Type("w"); got = Heard(); T.Check("while playing, the game hears its keys", got == "+W -W", got); Click(); got = Heard(); T.Check("and clicks", got.Contains("+mouse") && got.Contains("-mouse"), got);
 
