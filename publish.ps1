@@ -1,13 +1,14 @@
 # Makes something anyone can run without installing .NET. For Windows a folder, dist\windows\GameChat.exe.
 # For Linux and the Mac (-For linux-x64, osx-arm64 or osx-x64) also one file to hand out, because Windows can't mark programs as such.
-param([ValidateSet('win-x64', 'linux-x64', 'osx-arm64', 'osx-x64')][string]$For = 'win-x64', [string]$Out = "$PSScriptRoot\dist\$(@{ 'win-x64' = 'windows' }[$For] ?? $For)")
+param([ValidateSet('win-x64', 'linux-x64', 'osx-arm64', 'osx-x64')][string]$For = 'win-x64', [string]$Out = "$PSScriptRoot/dist/$(@{ 'win-x64' = 'windows' }[$For] ?? $For)")
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = $env:AVALONIA_TELEMETRY_OPTOUT = '1'; $mac = $For -like 'osx-*'
-$in = $mac ? "$Out\Game chat.app\Contents\MacOS" : $Out
-dotnet publish "$PSScriptRoot\src\GameChat" -c Release -r $For --self-contained -p:PublishSingleFile=true -p:DebugType=none -p:PublishReadyToRun=true -o $in --artifacts-path "$env:TEMP\gamechat-publish-$For" -v q -nologo
+$in = $mac ? "$Out/Game chat.app/Contents/MacOS" : $Out
+dotnet publish "$PSScriptRoot/src/GameChat" -c Release -r $For --self-contained -p:PublishSingleFile=true -p:DebugType=none -p:PublishReadyToRun=true -o $in --artifacts-path "$([IO.Path]::GetTempPath())/gamechat-publish-$For" -v q -nologo
 $code = $LASTEXITCODE; if ($code) { exit $code }   # the .pdb files are only for debugging the graphics library
-Get-ChildItem "$in\*.pdb" | Remove-Item
+Get-ChildItem "$in/*.pdb" | Remove-Item
 # Our own looks only, so one that was renamed doesn't linger. People's own themes are in their settings folder.
-$ours = (Get-ChildItem "$PSScriptRoot\themes\*.theme").Name; Get-ChildItem "$in\themes\*.theme" | Where-Object Name -notin $ours | Remove-Item
+$ours = (Get-ChildItem "$PSScriptRoot/themes/*.theme").Name; Get-ChildItem "$in/themes/*.theme" | Where-Object Name -notin $ours | Remove-Item
+$Out = (Resolve-Path $Out).Path
 if ($For -eq 'win-x64') { exit 0 }
 if ($mac) {
   # A Mac remembers permissions by app, and asks for them in these words.
@@ -27,10 +28,10 @@ if ($mac) {
   <key>NSAppleEventsUsageDescription</key><string>To show which song is playing, and to pause or skip it.</string>
 </dict></plist>
 '@
-  [IO.File]::WriteAllText("$Out\Game chat.app\Contents\Info.plist", $info.Replace("`r`n", "`n"))
+  [IO.File]::WriteAllText("$Out/Game chat.app/Contents/Info.plist", $info.Replace("`r`n", "`n"))
 }
 # The names that have to be runnable get marked, everything else is an ordinary file.
-$root = $mac ? "$Out\Game chat.app" : $Out; $top = $mac ? 'Game chat.app' : 'Game chat'; $pack = "$Out.tar.gz"
+$root = $mac ? "$Out/Game chat.app" : $Out; $top = $mac ? 'Game chat.app' : 'Game chat'; $pack = "$Out.tar.gz"
 $file = [IO.File]::Create($pack); $zip = [IO.Compression.GZipStream]::new($file, [IO.Compression.CompressionLevel]::Optimal); $tar = [Formats.Tar.TarWriter]::new($zip)
 foreach ($f in Get-ChildItem $root -Recurse -File) {
   $e = [Formats.Tar.PaxTarEntry]::new([Formats.Tar.TarEntryType]::RegularFile, "$top/$([IO.Path]::GetRelativePath($root, $f.FullName).Replace('\', '/'))")

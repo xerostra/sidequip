@@ -1,4 +1,4 @@
-# Started by hand: Actions, Mac check, Run workflow. Mac time counts tenfold in a private project.
+# Started by hand: Actions, Mac check, Run workflow.
 name: Mac check
 on: workflow_dispatch
 permissions:
@@ -18,15 +18,19 @@ jobs:
       - name: What the Mac tells us
         if: always()
         run: dotnet run --project tests/GameChat.App.Tests -- mac
+      - name: Over a pretend game
+        if: always()
+        timeout-minutes: 4
+        run: mkdir -p "$RUNNER_TEMP/pictures"; GAMECHAT_PICTURES="$RUNNER_TEMP/pictures" dotnet run --project tests/GameChat.App.Tests -- mac-live
       - name: The app itself
         if: always()
         run: |
           pwsh -NoProfile -File publish.ps1 -For osx-arm64 -Out "$RUNNER_TEMP/out/mac"
           mkdir "$RUNNER_TEMP/un" && tar xzf "$RUNNER_TEMP/out/mac.tar.gz" -C "$RUNNER_TEMP/un"
           "$RUNNER_TEMP/un/Game chat.app/Contents/MacOS/GameChat" > "$RUNNER_TEMP/app.txt" 2>&1 & app=$!
-          sleep 15; screencapture -x "$RUNNER_TEMP/screen.png" || true; ps -o %cpu,rss,etime -p $app || true
+          sleep 15; screencapture -x "$RUNNER_TEMP/pictures/app.png" || true; ps -o %cpu,rss,etime -p $app || true
           if kill -0 $app 2>/dev/null; then echo "it is still running"; kill $app; r=0; else echo "it stopped by itself"; r=1; fi
           cat "$RUNNER_TEMP/app.txt"; tail -60 ~/Library/Logs/DiagnosticReports/GameChat* 2>/dev/null || true; exit $r
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screen, path: "${{ runner.temp }}/screen.png", if-no-files-found: ignore }
+        with: { name: pictures, path: "${{ runner.temp }}/pictures", if-no-files-found: ignore }
