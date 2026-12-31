@@ -1,0 +1,32 @@
+# Started by hand: Actions, Mac check, Run workflow. Mac time counts tenfold in a private project.
+name: Mac check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env: { DOTNET_CLI_TELEMETRY_OPTOUT: 1, AVALONIA_TELEMETRY_OPTOUT: 1, DOTNET_NOLOGO: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Rules
+        if: always()
+        run: dotnet run --project tests/GameChat.Core.Tests
+      - name: What the Mac tells us
+        if: always()
+        run: dotnet run --project tests/GameChat.App.Tests -- mac
+      - name: The app itself
+        if: always()
+        run: |
+          pwsh -NoProfile -File publish.ps1 -For osx-arm64 -Out "$RUNNER_TEMP/out/mac"
+          mkdir "$RUNNER_TEMP/un" && tar xzf "$RUNNER_TEMP/out/mac.tar.gz" -C "$RUNNER_TEMP/un"
+          "$RUNNER_TEMP/un/Game chat.app/Contents/MacOS/GameChat" > "$RUNNER_TEMP/app.txt" 2>&1 & app=$!
+          sleep 15; screencapture -x "$RUNNER_TEMP/screen.png" || true; ps -o %cpu,rss,etime -p $app || true
+          if kill -0 $app 2>/dev/null; then echo "it is still running"; kill $app; r=0; else echo "it stopped by itself"; r=1; fi
+          cat "$RUNNER_TEMP/app.txt"; tail -60 ~/Library/Logs/DiagnosticReports/GameChat* 2>/dev/null || true; exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screen, path: "${{ runner.temp }}/screen.png", if-no-files-found: ignore }
