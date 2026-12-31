@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 15
     env: { DOTNET_CLI_TELEMETRY_OPTOUT: 1, AVALONIA_TELEMETRY_OPTOUT: 1, DOTNET_NOLOGO: 1 }
     steps:
-      - run: dnf -y -q --setopt=install_weak_deps=False install git libicu gnome-shell xorg-x11-server-Xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk python3-dbusmock python3-gobject dbus-daemon mesa-dri-drivers libX11 libXi libXtst libXrandr libXfixes libXcursor libXcomposite libSM libICE fontconfig google-noto-sans-vf-fonts glib2 procps-ng pipewire pipewire-utils pipewire-gstreamer wireplumber gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav pulseaudio-libs dotnet-sdk-10.0
+      - run: dnf -y -q --setopt=install_weak_deps=False install git libicu gnome-shell xorg-x11-server-Xwayland xdg-desktop-portal-gnome xdg-desktop-portal-gtk python3-dbusmock python3-gobject dbus-daemon mesa-dri-drivers libX11 libXi libXtst libXrandr libXfixes libXcursor libXcomposite libSM libICE fontconfig google-noto-sans-vf-fonts glib2 procps-ng pipewire pipewire-utils pipewire-gstreamer wireplumber gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-libav pulseaudio-libs dotnet-sdk-10.0
       - run: dnf -y -q --enablerepo=fedora-cisco-openh264 install --allowerasing openh264 gstreamer1-plugin-openh264
       - uses: actions/checkout@v4
       - run: dotnet publish tests/GameChat.App.Tests -c Debug -r linux-x64 --self-contained -o /tmp/app -v q
@@ -21,7 +21,7 @@ jobs:
           dbus-run-session -- sh -c '
             pipewire 2>/dev/null & sleep 1; wireplumber 2>/dev/null & sleep 3
             pw-cli create-node adapter "{ factory.name=support.null-audio-sink node.name=test media.class=Audio/Sink object.linger=true audio.position=[FL FR] }"; sleep 1
-            head -c 40000000 /dev/zero > /tmp/quiet.raw; pw-cat -p --raw --rate 48000 --channels 2 --format s16 -P "{ application.name=Astro-Win64.exe }" /tmp/quiet.raw 2>&1 & sleep 2; wpctl status | sed -n "/^Audio/,/^Video/p"
+            gst-launch-1.0 -q audiotestsrc wave=silence ! audio/x-raw,rate=48000,channels=2 ! pipewiresink "stream-properties=props,application.name=(string)Astro-Win64.exe,media.class=(string)Stream/Output/Audio" 2>&1 & sleep 2; wpctl status | sed -n "/^Audio/,/^Video/p"
             timeout 60 /tmp/app/GameChat.App.Tests linux-sound; a=$?; kill %3 2>/dev/null; timeout 60 /tmp/app/GameChat.App.Tests play tests/media; b=$?; exit $((a + b))'
       - run: sh check-gnome.sh /tmp/app /tmp/pictures
       - uses: actions/upload-artifact@v4

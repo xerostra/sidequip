@@ -205,7 +205,6 @@ namespace GameChat
             var tip = Words(Pin.Up != null && Pin.Down != null ? string.Format(both, up, down) : Pin.Up != null ? up + " " + onlyUp : down + " " + onlyDown, 12, true); tip.Margin = new Thickness(1, 7, 0, 0); tip.MaxWidth = 215; tip.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(tip);
         }
 
-        public bool Sample;   // shown in the tray
         void DrawMic()
         {
             bool off = mic == "muted"; var ink = ChatView.Paint(off ? Look.Accent : Look.Text); var i = Style.Icon(off ? "micoff" : "mic", ink, 18); i.HorizontalAlignment = HorizontalAlignment.Center; var b = new Border { Child = i, Width = 32, Height = 32, CornerRadius = Style.Round(Look, 10), Background = Style.Tint(Look, .14) }; if (mic == "on" || off) b.Tag = (Action)(() => { if (Did != null) Did("mute", null); });
@@ -240,7 +239,7 @@ namespace GameChat
                 if (players > 1) { var from = Key("On " + song.Player + ". Switch", null, "player"); from.HorizontalAlignment = HorizontalAlignment.Left; from.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(from); }
                 else { var from = Words("On " + song.Player, 12, true); from.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(from); }
             }
-            if (open || Sample) body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 6, 0, 0), Children = { Key(null, "previous", "previous"), Key(null, song != null && song.Playing ? "pause" : "play", "playpause"), Key(null, "next", "next") } });
+            if (open) body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 6, 0, 0), Children = { Key(null, "previous", "previous"), Key(null, song != null && song.Playing ? "pause" : "play", "playpause"), Key(null, "next", "next") } });
             if (open) Foot("{0} plays and pauses, {1} goes to the next song", "plays and pauses", "goes to the next song");
         }
 
