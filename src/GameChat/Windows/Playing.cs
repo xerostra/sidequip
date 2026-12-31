@@ -19,24 +19,28 @@ namespace GameChat.Windows
         static readonly object gate = new object(); static IntPtr manager;
 
         // The numbers are places in Windows.Media.Control's interfaces, as listed in Windows' own description of them.
-        static IntPtr Get(IntPtr o, int place) { IntPtr r; Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)(*(void***)o)[place])(o, &r)); return r; }
+        internal static IntPtr Get(IntPtr o, int place) { IntPtr r; Check(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)(*(void***)o)[place])(o, &r)); return r; }
         static int Number(IntPtr o, int place) { int r; Check(((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)(*(void***)o)[place])(o, &r)); return r; }
-        static string Text(IntPtr o, int place) { var h = Get(o, place); if (h == IntPtr.Zero) return ""; int n; var p = WindowsGetStringRawBuffer(h, out n); var s = Marshal.PtrToStringUni(p, n); WindowsDeleteString(h); return s; }
-        static void Check(int e) { if (e < 0) Marshal.ThrowExceptionForHR(e); }
-        static void Free(IntPtr o) { if (o != IntPtr.Zero) Marshal.Release(o); }
+        internal static string Text(IntPtr o, int place) { var h = Get(o, place); if (h == IntPtr.Zero) return ""; int n; var p = WindowsGetStringRawBuffer(h, out n); var s = Marshal.PtrToStringUni(p, n); WindowsDeleteString(h); return s; }
+        internal static void Check(int e) { if (e < 0) Marshal.ThrowExceptionForHR(e); }
+        internal static void Free(IntPtr o) { if (o != IntPtr.Zero) Marshal.Release(o); }
 
         // Waits a little for an answer that comes later. Zero when it doesn't.
-        static IntPtr Answer(IntPtr later)
+        internal static IntPtr Answer(IntPtr later)
         {
             var id = new Guid("00000036-0000-0000-C000-000000000046"); IntPtr info = IntPtr.Zero;
             try { Check(Marshal.QueryInterface(later, in id, out info)); int state = 0; for (int i = 0; i < 150 && (state = Number(info, 7)) == 0; i++) Thread.Sleep(10); return state == 1 ? Get(later, 8) : IntPtr.Zero; }
             finally { Free(info); Free(later); }
         }
 
+        internal static IntPtr Factory(string name, string what)
+        {
+            RoInitialize(1); var id = new Guid(what); IntPtr text, factory; Check(WindowsCreateString(name, name.Length, out text)); int e = RoGetActivationFactory(text, ref id, out factory); WindowsDeleteString(text); Check(e); return factory;
+        }
+
         static bool Ready()
         {
-            if (manager != IntPtr.Zero) return true; RoInitialize(1); const string name = "Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager"; var id = new Guid("2050c4ee-11a0-57de-aed7-c97c70338245"); IntPtr text, factory; Check(WindowsCreateString(name, name.Length, out text));
-            int e = RoGetActivationFactory(text, ref id, out factory); WindowsDeleteString(text); Check(e); try { manager = Answer(Get(factory, 6)); } finally { Free(factory); } return manager != IntPtr.Zero;
+            if (manager != IntPtr.Zero) return true; var factory = Factory("Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager", "2050c4ee-11a0-57de-aed7-c97c70338245"); try { manager = Answer(Get(factory, 6)); } finally { Free(factory); } return manager != IntPtr.Zero;
         }
 
         // Every open player. True from the visitor means it found what it was looking for.

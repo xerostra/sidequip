@@ -271,7 +271,7 @@ namespace GameChat
                 if (!open) Open();
                 if (shot.Empty) { view.Tell("This game doesn't let itself be captured. Try borderless or windowed fullscreen."); return; }
                 if (!mouse) { view.Tell("Snipping needs the mouse, and another program is holding on to it."); return; }
-                snip = new SnipWindow(shot, full, cfg.SnipOverlays, Scale) { Position = game.Screen.Position }; snip.View.Move(OnShot); pointer.Hide(); snip.Present(platform); Hold();
+                snip = new SnipWindow(shot, full, cfg.SnipOverlays, Scale) { Position = game.Screen.Position }; snip.View.Marked = CoordsOn(shot.W, shot.H); snip.View.Move(OnShot); pointer.Hide(); snip.Present(platform); Hold();
             }
             catch (Exception e) { if (open) view.Tell("Couldn't take a picture: " + e.Message); }
             finally { snipping = false; }
@@ -280,20 +280,67 @@ namespace GameChat
         void Cut()
         {
             var r = snip.View.Selection; if (r.Width < 8 || r.Height < 8) { snip.View.Clear(); return; }
-            Take(r);
+            if (snip.View.Marking) Mark(r); else Take(r);
         }
 
         void SnipKey(EditKey k)
         {
-            if (k == EditKey.Esc) EndSnip();
+            if (snip.View.Marking)
+            {
+                if (k == EditKey.Delete && snip.View.Marked != null) { cfg.GameCoords.Remove(game.Name); snip.View.Marked = null; snip.View.Told = null; if (SettingsChanged != null) SettingsChanged(); }
+                if (k == EditKey.Esc || k == EditKey.Place || k == EditKey.Delete) { snip.View.Marking = false; snip.View.Clear(); }
+            }
+            else if (k == EditKey.Place) { snip.View.Marking = true; snip.View.Told = null; snip.View.Clear(); }
+            else if (k == EditKey.Esc) EndSnip();
             else if (k == EditKey.Enter) Take(new PixelRect(0, 0, snip.Shot.W, snip.Shot.H));
             else if (k == EditKey.Tab && !snip.View.Dragging) { snip.View.Ours = cfg.SnipOverlays = !cfg.SnipOverlays; snip.View.InvalidateVisual(); if (SettingsChanged != null) SettingsChanged(); }
         }
 
         void Take(PixelRect r)
         {
-            var p = snip.Shot.Crop(r, "snip"); EndSnip();
-            Attach(p, "From " + NameHere);
+            var spot = CoordsOn(snip.Clean.W, snip.Clean.H); var piece = snip.Shot.Part(r); var where = spot == null ? null : snip.Clean.Part(spot.Value);
+            if (where != null && r.Intersect(spot.Value) != spot.Value) piece = piece.Under(where);   // already in the picture otherwise
+            var p = piece.Crop(new PixelRect(0, 0, piece.W, piece.H), "snip"); EndSnip();
+            Attach(p, "From " + NameHere); if (where != null) AddCoords(where, p);
+        }
+
+        // ---- Coordinates, read from the place on the screen that the player marked for this game
+
+        PixelRect? CoordsOn(int w, int h)
+        {
+            Box b; if (!cfg.GameCoords.TryGetValue(game.Name, out b)) return null; var r = new PixelRect((int)Math.Round(b.X * w), (int)Math.Round(b.Y * h), Math.Max(8, (int)Math.Round(b.W * w)), Math.Max(8, (int)Math.Round(b.H * h))).Intersect(new PixelRect(0, 0, w, h)); return r.Width < 4 || r.Height < 4 ? (PixelRect?)null : r;
+        }
+
+        Task<string> ReadCoords(Shot s) { return Task.Run(() => { try { return s.Words(platform.ReadText); } catch (Exception) { return null; } }); }
+
+        async void Mark(PixelRect r)
+        {
+            var s = snip; double w = s.Clean.W, h = s.Clean.H; cfg.GameCoords[game.Name] = new Box { X = r.X / w, Y = r.Y / h, W = r.Width / w, H = r.Height / h }; if (SettingsChanged != null) SettingsChanged();
+            var v = s.View; v.Marked = CoordsOn(s.Clean.W, s.Clean.H); v.Marking = false; v.Told = "Reading it..."; v.Clear(); var t = await ReadCoords(s.Clean.Part(r)); if (snip != s || v.Marking) return;
+            v.Told = string.IsNullOrEmpty(t) ? "Marked. It can't be read as text here, so a small picture of it goes under your snips." : "Marked. It reads: " + t; v.InvalidateVisual();
+        }
+
+        // Into the text box, where a misread number can still be put right.
+        async void AddCoords(Shot where, Picture p)
+        {
+            var t = await ReadCoords(where); if (string.IsNullOrEmpty(t) || !open || attachment != p) return; var now = Input ?? ""; if (Command.Is(now) && !Command.All.Any(c => c.Private && Command.Read(now).Kind == c.Kind)) return;
+            PutBefore(now, t);
+        }
+
+        // What you type next goes in front of the numbers.
+        void PutBefore(string words, string coords)
+        {
+            words = words.TrimEnd(); var all = words + " " + coords; if (words != "" && words.EndsWith(coords)) return; Put(all);
+            if (fullBlock) view.Input.CaretIndex = words.Length; else { edit.Point(words.Length, false); view.Show(edit); }
+        }
+
+        async void Here(string words)
+        {
+            var g = game; var area = CoordsOn(g.Screen.Width, g.Screen.Height); if (area == null) { view.Tell("First show where this game has its coordinates: click Snip, then Mark coordinates."); return; }
+            var hide = new Window[] { window, pointer, bar }.Concat(cards).Where(w => w != null && w.IsVisible).Select(w => w.TryGetPlatformHandle().Handle).ToArray(); var r = new PixelRect(g.Screen.X + area.Value.X, g.Screen.Y + area.Value.Y, area.Value.Width, area.Value.Height); var before = Input;
+            string t; try { var s = await Task.Run(() => platform.Capture(r, hide)); t = await ReadCoords(s); } catch (Exception) { t = null; } if (!open || game != g || Input != before) return;
+            if (string.IsNullOrEmpty(t)) { view.Tell("Couldn't read any coordinates there. A snip would show them as a picture."); return; }
+            PutBefore(words, t); view.Tell("Check the numbers, then press Enter to send.");
         }
 
         void EndSnip() { if (snip == null) return; snip.Close(); snip = null; Hold(); if (open) { PutPointer(); pointer.Present(platform); } }
@@ -489,6 +536,7 @@ namespace GameChat
             var o = Command.Read(text.Trim()); if (o.Trouble == null && o.Up != null && Hotkey.Base(o.Up) == cfg.Key || o.Down != null && Hotkey.Base(o.Down) == cfg.Key) o.Trouble = "That's your chat key. Pick another one.";
             if (o.Trouble != null) { Notice(o.Trouble, open); return false; }
             if (o.Kind == "whisper" || o.Kind == "reply") { if (!Whisper(o, null, open)) return false; Remember(text.Trim()); return true; }
+            if (o.Kind == "here") { if (open) Here(o.Text); return false; }
             if (o.Kind == "ignore" || o.Kind == "unignore")
             {
                 bool on = o.Kind == "ignore"; var none = transport.Ignored; string id = null, no = transport.Room == null ? "To ignore someone, join a room in the Game chat window first." : !on && none.Length == 0 ? "You aren't ignoring anyone." : o.Text == "" ? "Write a name. Tab goes through the names." : (id = transport.Ignore(o.Text, on)) == null ? on ? "Nobody here has that name. Type /ignore and press Tab to go through the names." : "You aren't ignoring anyone called that. You ignore " + string.Join(", ", none) + "." : null;
@@ -811,7 +859,7 @@ namespace GameChat
             if (snip != null || gallery != null)
             {
                 var g = GalleryView.KeyOf(e); if (g == EditKey.Enter || g == EditKey.Esc) usedKey = e.Key;   // held down, it shouldn't close the chat too
-                if (snip != null) { SnipKey(g); e.Handled = true; }
+                if (snip != null) { SnipKey(e.Key == Key.F2 ? EditKey.Place : e.Key == Key.Delete ? EditKey.Delete : g); e.Handled = true; }
                 else if (e.Key == Key.G && e.KeyModifiers == KeyModifiers.Control) { EndGallery(); e.Handled = true; }
                 else if (gallery.Keys(g, e.KeyModifiers == KeyModifiers.Shift, e.KeyModifiers == KeyModifiers.Control)) e.Handled = true;
                 return;

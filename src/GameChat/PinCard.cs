@@ -347,17 +347,21 @@ namespace GameChat
     // The frozen screen to cut a piece from. Both versions are the same moment, so switching doesn't lose it.
     public class SnipView : Control
     {
-        readonly Bitmap clean, full; readonly double scale; PixelPoint? from; PixelPoint at; Rect whole, mode;
+        readonly Bitmap clean, full; readonly double scale; PixelPoint? from; PixelPoint at; Rect whole, mode, mark, forget;
         static readonly IBrush veil = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)).ToImmutable(), accent = ChatView.Paint("#FF8FA0"), plate = ChatView.Paint("#F5281C27");
         public bool Ours;   // our own chat and pins are in the picture
         public SnipView(Bitmap clean, Bitmap full, double scale) { this.clean = clean; this.full = full; this.scale = scale; Width = clean.PixelSize.Width / scale; Height = clean.PixelSize.Height / scale; }
+
+        // The place where the game shows its coordinates, which goes along with every snip.
+        public PixelRect? Marked; public bool Marking; public string Told;
+        static readonly IBrush faint = ChatView.Paint("#D9C3CF"); static readonly Pen dashed = new Pen(accent, 1.5, new DashStyle(new double[] { 4, 3 }, 0));
 
         public bool Dragging { get { return from != null; } }
         public PixelRect Selection { get { if (from == null) return default(PixelRect); var f = from.Value; return new PixelRect(Math.Min(f.X, at.X), Math.Min(f.Y, at.Y), Math.Abs(f.X - at.X), Math.Abs(f.Y - at.Y)); } }
         public void Move(PixelPoint p) { at = p; InvalidateVisual(); }
         public void Press(PixelPoint p) { from = at = p; InvalidateVisual(); }
         public void Clear() { from = null; InvalidateVisual(); }
-        public EditKey ButtonAt(PixelPoint p) { var q = new Point(p.X / scale, p.Y / scale); return from != null ? EditKey.None : whole.Contains(q) ? EditKey.Enter : mode.Contains(q) ? EditKey.Tab : EditKey.None; }
+        public EditKey ButtonAt(PixelPoint p) { var q = new Point(p.X / scale, p.Y / scale); return from != null ? EditKey.None : whole.Contains(q) ? EditKey.Enter : mode.Contains(q) ? EditKey.Tab : mark.Contains(q) ? EditKey.Place : forget.Contains(q) ? EditKey.Delete : EditKey.None; }
 
         static FormattedText Say(string s, IBrush b) { return new FormattedText(s, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans"), 16, b); }
 
@@ -373,19 +377,25 @@ namespace GameChat
             }
             // Only lightly dimmed until you drag, so you can see which overlays are in it.
             c.FillRectangle(veil, all); var line = new Pen(accent, 1); c.DrawLine(line, new Point(x, 0), new Point(x, Height)); c.DrawLine(line, new Point(0, y), new Point(Width, y));
-            var parts = new System.Collections.Generic.List<FormattedText> { Say("Drag around what you want", Brushes.White), Say("Whole screen (Enter)", Brushes.White) }; if (full != null) parts.Add(Say(Ours ? "Chat and pins: shown (Tab)" : "Chat and pins: hidden (Tab)", Brushes.White)); parts.Add(Say("Esc goes back", ChatView.Paint("#D9C3CF")));
-            double total = 24; foreach (var p in parts) total += p.Width + 28; double px = (Width - total) / 2; c.FillRectangle(plate, new Rect(px, 20, total, 48), 16); px += 26;
+            if (Marked != null) { var m = Marked.Value; c.DrawRectangle(dashed, new Rect(m.X / scale, m.Y / scale, m.Width / scale, m.Height / scale), 4); }
+            var parts = new System.Collections.Generic.List<FormattedText>(); var does = new System.Collections.Generic.List<EditKey>(); Action<string, EditKey> add = (t, k) => { parts.Add(Say(t, k == EditKey.Esc ? faint : Brushes.White)); does.Add(k); }; whole = mode = mark = forget = default(Rect);
+            if (Marking) { add("Drag around the coordinates the game shows", EditKey.None); if (Marked != null) add("Don't add them (Del)", EditKey.Delete); }
+            else { add("Drag around what you want", EditKey.None); add("Whole screen (Enter)", EditKey.Enter); if (full != null) add(Ours ? "Chat and pins: shown (Tab)" : "Chat and pins: hidden (Tab)", EditKey.Tab); add(Marked == null ? "Mark coordinates (F2)" : "Coordinates: added (F2)", EditKey.Place); }
+            add("Esc goes back", EditKey.Esc);
+            double total = 24; foreach (var p in parts) total += p.Width + 28; double by = Math.Min(1, (Width - 16) / total); double px = (Width - total) / 2; if (Told != null) { var t = Say(Told, Brushes.White); var tr = new Rect((Width - t.Width) / 2 - 18, 80, t.Width + 36, 40); c.FillRectangle(plate, tr, 14); c.DrawText(t, new Point(tr.X + 18, 80 + (40 - t.Height) / 2)); }
+            // On a narrow screen the whole bar is drawn smaller instead of running off it.
+            var fit = Avalonia.Matrix.CreateTranslation(-Width / 2, -20) * Avalonia.Matrix.CreateScale(by, by) * Avalonia.Matrix.CreateTranslation(Width / 2, 20); using (c.PushTransform(fit)) { c.FillRectangle(plate, new Rect(px, 20, total, 48), 16); px += 26;
             for (int i = 0; i < parts.Count; i++)
             {
-                var b = new Rect(px - 10, 27, parts[i].Width + 20, 34); bool button = i == 1 || i == 2 && full != null; if (i == 1) whole = b; else if (button) mode = b;
-                if (button) { bool on = b.Contains(new Point(x, y)); if (on) parts[i].SetForegroundBrush(ChatView.Paint("#281C27")); c.DrawRectangle(on ? accent : ChatView.Paint("#4A3645"), null, b, 10, 10); } c.DrawText(parts[i], new Point(px, 27 + (34 - parts[i].Height) / 2)); px += parts[i].Width + 28;
-            }
+                var b = new Rect(px - 10, 27, parts[i].Width + 20, 34); bool button = does[i] != EditKey.None && does[i] != EditKey.Esc; var real = b.TransformToAABB(fit); if (does[i] == EditKey.Enter) whole = real; else if (does[i] == EditKey.Tab) mode = real; else if (does[i] == EditKey.Place) mark = real; else if (does[i] == EditKey.Delete) forget = real;
+                if (button) { bool on = real.Contains(new Point(x, y)); if (on) parts[i].SetForegroundBrush(ChatView.Paint("#281C27")); c.DrawRectangle(on ? accent : ChatView.Paint("#4A3645"), null, b, 10, 10); } c.DrawText(parts[i], new Point(px, 27 + (34 - parts[i].Height) / 2)); px += parts[i].Width + 28;
+            } }
         }
     }
 
     public class SnipWindow : Glass
     {
-        public readonly SnipView View; readonly Shot clean, full;
+        public readonly SnipView View; readonly Shot clean, full; public Shot Clean { get { return clean; } }
         public Shot Shot { get { return View.Ours && full != null ? full : clean; } }
         public SnipWindow(Shot clean, Shot full, bool ours, double scale) : base("Game chat snip") { this.clean = clean; this.full = full; Scale = scale; Content = View = new SnipView(clean.ToBitmap(), full == null ? null : full.ToBitmap(), scale) { Ours = ours }; }
     }

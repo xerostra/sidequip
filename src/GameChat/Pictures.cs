@@ -33,6 +33,45 @@ namespace GameChat
             return s;
         }
 
+        public Shot Part(PixelRect r)
+        {
+            r = r.Intersect(new PixelRect(0, 0, W, H)); var s = new Shot { W = r.Width, H = r.Height, Pixels = new byte[r.Width * r.Height * 4] };
+            for (int y = 0; y < r.Height; y++) Buffer.BlockCopy(Pixels, ((r.Y + y) * W + r.X) * 4, s.Pixels, y * r.Width * 4, r.Width * 4); return s;
+        }
+
+        // Another piece of the screen underneath, on a dark band, so friends can check what was read from it.
+        public Shot Under(Shot below)
+        {
+            const int gap = 8; int w = Math.Max(W, below.W + 2 * gap); var s = new Shot { W = w, H = H + below.H + 2 * gap, Pixels = new byte[w * (H + below.H + 2 * gap) * 4] };
+            for (int i = 0; i < s.Pixels.Length; i += 4) { s.Pixels[i] = 0x27; s.Pixels[i + 1] = 0x1C; s.Pixels[i + 2] = 0x28; s.Pixels[i + 3] = 255; }
+            for (int y = 0; y < H; y++) Buffer.BlockCopy(Pixels, y * W * 4, s.Pixels, (y * w + (w - W) / 2) * 4, W * 4);
+            for (int y = 0; y < below.H; y++) Buffer.BlockCopy(below.Pixels, y * below.W * 4, s.Pixels, ((H + gap + y) * w + gap) * 4, below.W * 4);
+            return s;
+        }
+
+        // Ready for a text reader, which likes big letters with room around them. 0 keeps the colors, 1 makes white letters black on white, 2 bright letters of any color.
+        public Shot ForReading(int way)
+        {
+            int by = Math.Max(1, Math.Min(4, 160 / Math.Max(1, H))); while (by > 1 && W * by > 4000) by--; const int edge = 24; int w = W * by + 2 * edge, h = H * by + 2 * edge;
+            using (var small = new SKBitmap(new SKImageInfo(W, H, SKColorType.Bgra8888, SKAlphaType.Opaque))) using (var big = new SKBitmap(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Opaque)))
+            {
+                Marshal.Copy(Pixels, 0, small.GetPixels(), Pixels.Length);
+                using (var c = new SKCanvas(big)) using (var image = SKImage.FromBitmap(small)) { c.Clear(small.GetPixel(0, 0)); c.DrawImage(image, new SKRect(edge, edge, w - edge, h - edge), new SKSamplingOptions(SKCubicResampler.Mitchell)); }
+                var s = new Shot { W = w, H = h, Pixels = new byte[w * h * 4] }; for (int y = 0; y < h; y++) Marshal.Copy(big.GetPixels() + y * big.RowBytes, s.Pixels, y * w * 4, w * 4); var p = s.Pixels;
+                if (way == 0) { for (int i = 3; i < p.Length; i += 4) p[i] = 255; return s; }
+                // The darkest of the three colors is high for white letters and low for grass, sky and earth; the brightest one also finds yellow or red letters.
+                Func<int, int> light = i => way == 1 ? Math.Min(p[i], Math.Min(p[i + 1], p[i + 2])) : Math.Max(p[i], Math.Max(p[i + 1], p[i + 2])); var count = new int[256]; for (int i = 0; i < p.Length; i += 4) count[light(i)]++;
+                int top = 255, seen = 0; while (top > 1 && (seen += count[top]) < p.Length / 4 / 100) top--; double cut = top * .8, soft = Math.Max(1, top * .2);
+                for (int i = 0; i < p.Length; i += 4) { double v = light(i); p[i] = p[i + 1] = p[i + 2] = (byte)(255 - 255 * Math.Max(0, Math.Min(1, (v - cut) / soft + .5))); p[i + 3] = 255; } return s;
+            }
+        }
+
+        // The words in it, tidied up. "" when there are none, null when this system has no reader.
+        public string Words(Func<Shot, string> read)
+        {
+            var a = read(ForReading(0)); if (a == null) return null; return Coords.Best(Coords.Tidy(a), Coords.Tidy(read(ForReading(1))), Coords.Tidy(read(ForReading(2))));
+        }
+
         public Picture Crop(PixelRect r, string name)
         {
             r = r.Intersect(new PixelRect(0, 0, W, H));

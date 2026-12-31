@@ -182,6 +182,8 @@ namespace GameChat.Windows
             }
         }
 
+        public string ReadText(Shot s) { return Reader.Read(s); }
+
         public bool ClaimKey(string key) { int vk; return keys.TryGetValue(key, out vk) && Ask(() => { bool ok = RegisterHotKey(IntPtr.Zero, 1, 0x4000 /* no repeat */, (uint)vk); if (ok) { RegisterHotKey(IntPtr.Zero, 2, 0x4002 /* with Ctrl */, (uint)vk); RegisterHotKey(IntPtr.Zero, 3, 0x4004 /* with Shift */, (uint)vk); if (vk != 0x73) RegisterHotKey(IntPtr.Zero, 4, 0x4001 /* with Alt, but never Alt+F4 */, (uint)vk); } return ok; }); }
         public void ReleaseKey() { Ask(() => { UnregisterHotKey(IntPtr.Zero, 2); UnregisterHotKey(IntPtr.Zero, 3); UnregisterHotKey(IntPtr.Zero, 4); return UnregisterHotKey(IntPtr.Zero, 1); }); }
 

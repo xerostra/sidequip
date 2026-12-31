@@ -65,6 +65,7 @@ namespace GameChat
         void Chime();
         void Recycle(string file);                             // to the recycle bin
         Shot Capture(PixelRect area, IntPtr[] without);        // blocking; leaves our own windows out
+        string ReadText(Shot s);                               // blocking; the words in a picture, null without a reader
         void ShowShield(PixelRect screen, bool hideCursor);   // keeps clicks away from the game
         void HideShield();
         void Dress(Window overlay, bool interactive);         // click-through unless interactive

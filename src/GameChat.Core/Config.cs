@@ -16,6 +16,7 @@ namespace GameChat
         public Spot Everywhere = new Spot();
         public readonly Dictionary<string, Spot> GameSpot = new Dictionary<string, Spot>(StringComparer.OrdinalIgnoreCase);
         public Spot SpotFor(string game) { Spot s; return GameSpot.TryGetValue(game, out s) ? s : Everywhere; }
+        public readonly Dictionary<string, Box> GameCoords = new Dictionary<string, Box>(StringComparer.OrdinalIgnoreCase);   // where the game shows its coordinates, as parts of the screen
         public string Theme = GameChat.Theme.Start;
         public readonly Dictionary<string, string> GameTheme = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public string ThemeFor(string game) { string t; return GameTheme.TryGetValue(game, out t) ? t : Theme; }
@@ -57,6 +58,10 @@ namespace GameChat
                     if (k == "textsize") { if (int.TryParse(v, out n)) s.TextSize = Math.Max(12, Math.Min(28, n)); }
                     else if (Part(v, out d)) { if (k == "x") s.X = d; else if (k == "y") s.Y = d; else if (k == "width") s.Width = d; else s.Height = d; }
                 }
+                else if (k == "coords" && section != "")
+                {
+                    var p = v.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); var box = new Box(); if (p.Length == 4 && Part(p[0], out box.X) && Part(p[1], out box.Y) && Part(p[2], out box.W) && Part(p[3], out box.H) && box.W > 0 && box.H > 0) c.GameCoords[section] = box;
+                }
                 else if (section != "") throw new Exception("Only mode, theme, position and size can be set per game in chat.ini, not: " + k);
                 else if (k == "key") { c.Key = v == "`" ? "Oem3" : v; }
                 else if (k == "service") c.Local = v.ToLowerInvariant() == "local";
@@ -80,7 +85,7 @@ namespace GameChat
                 "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
             o.AddRange(spot(Everywhere));
             if (Local) o.Add("service=local");
-            var games = new SortedSet<string>(PerGame.Keys, StringComparer.OrdinalIgnoreCase); games.UnionWith(GameTheme.Keys); games.UnionWith(GameSpot.Keys); games.UnionWith(Solo);
+            var games = new SortedSet<string>(PerGame.Keys, StringComparer.OrdinalIgnoreCase); games.UnionWith(GameTheme.Keys); games.UnionWith(GameSpot.Keys); games.UnionWith(Solo); games.UnionWith(GameCoords.Keys);
             foreach (var g in games)
             {
                 o.Add(""); o.Add("[" + g + ".exe]");
@@ -88,6 +93,7 @@ namespace GameChat
                 bool b; if (PerGame.TryGetValue(g, out b)) o.Add("mode=" + (b ? "block" : "active"));
                 string t; if (GameTheme.TryGetValue(g, out t)) o.Add("theme=" + t);
                 Spot s; if (GameSpot.TryGetValue(g, out s)) o.AddRange(spot(s));
+                Box w; if (GameCoords.TryGetValue(g, out w)) o.Add("coords=" + num(w.X) + " " + num(w.Y) + " " + num(w.W) + " " + num(w.H));
             }
             File.WriteAllLines(path + ".new", o);
             if (File.Exists(path)) File.Replace(path + ".new", path, null); else File.Move(path + ".new", path);
