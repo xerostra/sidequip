@@ -63,7 +63,8 @@ namespace GameChat.Windows
         readonly ConcurrentQueue<Action> work = new ConcurrentQueue<Action>();
         readonly KeyCatcher catcher;
         readonly WndProc shieldProc;   // kept so it is not collected
-        uint thread; IntPtr shield; bool hideCursor;
+        uint thread; IntPtr shield; bool hideCursor; int seenDown;   // the chat key, when Windows showed it as held
+       
         IntPtr lastWindow; string lastName;
 
         public event Action KeyPressed, SnipPressed, GalleryPressed, QuickPressed;
@@ -103,7 +104,7 @@ namespace GameChat.Windows
                 ready.Set();
                 while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0)
                 {
-                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { var h = m.w.ToInt32() == 2 ? SnipPressed : m.w.ToInt32() == 3 ? GalleryPressed : m.w.ToInt32() == 4 ? QuickPressed : KeyPressed; string k; if (claims.TryGetValue(m.w.ToInt32(), out k)) { if (WidgetKey != null) WidgetKey(k); } else if (h != null) h(); }
+                    if (m.hwnd == IntPtr.Zero && m.message == 0x0312) { int code = (int)(m.l.ToInt64() >> 16 & 0xFFFF); if (m.w.ToInt32() < 5) seenDown = KeyCatcher.IsDown(code) ? code : 0; var h = m.w.ToInt32() == 2 ? SnipPressed : m.w.ToInt32() == 3 ? GalleryPressed : m.w.ToInt32() == 4 ? QuickPressed : KeyPressed; string k; if (claims.TryGetValue(m.w.ToInt32(), out k)) { if (WidgetKey != null) WidgetKey(k); } else if (h != null) h(); }
                     else if (m.hwnd == IntPtr.Zero && m.message == 0x8000) { }
                     else DispatchMessage(ref m);
                     Action a; while (work.TryDequeue(out a)) a();
@@ -224,7 +225,7 @@ namespace GameChat.Windows
         {
             int vk; if (!keys.TryGetValue(key, out vk)) return false;
             uint pid; var layout = GetKeyboardLayout(GetWindowThreadProcessId(game.Handle, out pid));
-            return Ask(() => catcher.Start(vk, layout, game.Handle));
+            return Ask(() => { if (!catcher.Start(vk, layout, game.Handle)) return false; if (seenDown == vk && !KeyCatcher.IsDown(vk)) catcher.LetUp(); return true; });
         }
         public void StopCatching() { Post(catcher.Drain); }
         [DllImport("user32.dll")] static extern bool MessageBeep(uint kind);

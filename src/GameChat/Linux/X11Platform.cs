@@ -85,6 +85,7 @@ namespace GameChat.Linux
         void On(ref X.Event e)
         {
             if (e.Type == 34) { X.XRefreshKeyboardMapping(ref e); keys.Read(); return; }   // another keyboard layout
+            if (e.Type == 3) { if (!quiet && chatKey != 0 && keys.From(e.Key) == chatKey) { chatUp = true; if (typing.Busy) typing.LetUp(); } return; }   // whoever has a key pressed for them also hears it let go
             if (e.Type != 35 || e.Extension != input || X.XGetEventData(d, ref e) == 0) return;
             try
             {
@@ -99,13 +100,13 @@ namespace GameChat.Linux
 
         // ---- Keys that work while playing. They are taken from the game, and also heard when a game has the whole keyboard to itself.
 
-        int chatKey; readonly Dictionary<string, string> claims = new Dictionary<string, string>(); readonly List<int[]> taken = new List<int[]>();
+        int chatKey; bool chatUp; readonly Dictionary<string, string> claims = new Dictionary<string, string>(); readonly List<int[]> taken = new List<int[]>();
         public event Action KeyPressed, SnipPressed, GalleryPressed, QuickPressed; public event Action<string> WidgetKey, KeyAsked;
 
         void Pressed(int code)
         {
             if (quiet || typing.Busy) return; int vk = keys.From((uint)code); uint with = Held; bool ctrl = (with & 4) != 0, shift = (with & 1) != 0, alt = (with & 8) != 0;
-            if (vk == chatKey && chatKey != 0) { var h = alt ? vk == 0x73 ? null : QuickPressed : ctrl ? SnipPressed : shift ? GalleryPressed : KeyPressed; if (h != null) h(); return; }
+            if (vk == chatKey && chatKey != 0) { chatUp = false; var h = alt ? vk == 0x73 ? null : QuickPressed : ctrl ? SnipPressed : shift ? GalleryPressed : KeyPressed; if (h != null) h(); return; }
             string k; if (claims.TryGetValue(Id(vk, ctrl, alt, shift), out k) && WidgetKey != null) WidgetKey(k);
         }
         static string Id(int vk, bool ctrl, bool alt, bool shift) { return vk + (ctrl ? "c" : "") + (alt ? "a" : "") + (shift ? "s" : ""); }
@@ -184,7 +185,7 @@ namespace GameChat.Linux
             public KeyTaker(X11Platform on, Action<Action> post) : base(post) { this.on = on; devices = new KeyDevices(on); }
 
             public bool Busy { get { return devices.Held && !draining; } }
-            public bool Open(int vk, IntPtr front) { again = 0; if (!on.wayland) on.wayland = on.OnWayland(); if (writing != IntPtr.Zero) X.XFree(X.Xutf8ResetIC(writing)); X.XkbGetState(on.d, 0x100, state); group = state[0]; return Start(vk, front); }
+            public bool Open(int vk, IntPtr front) { again = 0; if (!on.wayland) on.wayland = on.OnWayland(); if (writing != IntPtr.Zero) X.XFree(X.Xutf8ResetIC(writing)); X.XkbGetState(on.d, 0x100, state); group = state[0]; if (!Start(vk, front)) return false; if (on.chatUp) LetUp(); return true; }
             protected override bool Taken { get { return devices.Held; } }
             protected override bool Take() { X.XUngrabKeyboard(on.d, 0); X.XSync(on.d, 0); given.Clear(); return devices.Take(); }
             protected override void Release() { again = 0; foreach (var c in given.ToArray()) devices.Press(c, false); given.Clear(); devices.Release(); }

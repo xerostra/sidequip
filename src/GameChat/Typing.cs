@@ -18,7 +18,7 @@ namespace GameChat
         public event Action<int, bool, bool, bool> Asked;   // key, ctrl, alt, shift
 
         readonly Action<Action> post; readonly Timer drainLimit;
-        protected IntPtr front; protected int chatKey, ending; protected bool draining, caps;
+        protected IntPtr front; protected int chatKey, ending; protected bool draining, caps; bool guessed;
         public volatile bool Hold, Asking;   // Enter and Esc are ordinary keys, for things on top of the chat
         protected readonly HashSet<int> held = new HashSet<int>();        // down before chat opened: the game must see their release
         protected readonly HashSet<int> swallowed = new HashSet<int>();   // pressed in chat: the game must see neither press nor release
@@ -52,9 +52,12 @@ namespace GameChat
             draining = false; ending = 0; Hold = Asking = false; held.Clear(); mods.Clear();
             if (!Taken) { swallowed.Clear(); if (!Take()) return false; }
             foreach (var vk in Down()) { held.Add(vk); if (IsMod(vk)) mods.Add(vk); } caps = CapsOn;
-            held.Add(chatKey);   // still physically down, but systems can hide hotkeys from the key state
+            guessed = held.Add(chatKey);   // still physically down, but systems can hide hotkeys from the key state
             return true;
         }
+
+        // The chat key was let go before the chat had opened. Without this its next press would count as still the first one.
+        protected internal void LetUp() { if (guessed) held.Remove(chatKey); guessed = false; }
 
         // Stop catching new keys, but keep hiding the ones typed in chat until they are let go.
         public void Drain()

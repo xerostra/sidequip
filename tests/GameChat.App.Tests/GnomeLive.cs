@@ -46,6 +46,8 @@ static class GnomeLive {
     Key(17, true); Thread.Sleep(50); Tap(41); Until(open); Thread.Sleep(200); Heard(); Key(17, false); Thread.Sleep(1500); Shot("6-held"); got = Heard(); T.Check("a key held since before is let go for the game", got == "-W", got); T.Check("with the chat still open", open());
     Tap(1); T.Check("Esc closes", Until(() => !open())); got = Heard(); for (int i = 0; i < 6; i++) { Tap(41); bool a = Until(open, 2); Thread.Sleep(300); bool b = open(); Tap(1); bool c = Until(() => !open(), 2); if (!a || !b || !c) { T.Check("opening and closing many times", false, i + ": " + a + b + c); break; } if (i == 5) T.Check("opening and closing many times", true); Thread.Sleep(150); }
     Heard(); Tap(17); got = Heard(); T.Check("the game still has its keys", got == "+W -W", got);
+    Until(() => !open()); Dispatcher.UIThread.Post(() => Thread.Sleep(500)); Tap(41); T.Check("a quick tap opens it, also on a slow PC", Until(open)); Tap(41); T.Check("and one more closes it", Until(() => !open()));
+    Key(41, true); Until(open); Thread.Sleep(1300); T.Check("holding the chat key doesn't close it again", open()); Key(41, false); Thread.Sleep(100); Tap(41); T.Check("the next press does", Until(() => !open())); Heard();
     Do("button 272 1"); Heard(); Tap(41); Until(open); Do("button 272 0"); got = Heard(); T.Check("a mouse button held since before is let go too", got == "-mouse", got); Tap(41); T.Check("the chat key also closes it", Until(() => !open())); Do("button 272 1"); Do("button 272 0"); got = Heard(); T.Check("and clicks work again", got == "+mouse -mouse", got);
     Do("move 5 5"); T.Check("and the pointer is still there", Shown(p, "7-end")); 
     // As most games do it: no pointer to see, and the mouse held inside the window

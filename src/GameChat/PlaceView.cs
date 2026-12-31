@@ -102,7 +102,7 @@ namespace GameChat
                 e.Handled = true; if (left && !sheet.Area.Contains(p)) panel.Finish(); else if (left) { panel.Press(Inside(p)); e.Pointer.Capture(this); }
                 Dispatcher.UIThread.Post(() => { if (panel != null) Get<TextBox>("Words").Focus(); }); return;
             }
-            var c = Card(p); if (c == null) { if (Get<Border>("Tools").IsPointerOver || Get<Border>("Bar").IsPointerOver) return; picked = near = null; Draw(); return; }
+            var c = Card(p); if (c == null) { var q = e.GetPosition(this); if (new[] { "Tools", "Bar" }.Select(Get<Border>).Any(b => b.IsVisible && b.Bounds.Contains(q))) return; picked = near = null; Draw(); return; }
             e.Handled = true; Focus(); picked = near = c; if (left && e.ClickCount == 2 && Editable(c)) { Change(c, c.ItemAt(p)); return; }
             Hold(c, new PixelPoint(p.X - c.Position.X, p.Y - c.Position.Y), p); e.Pointer.Capture(this); Draw();
         }

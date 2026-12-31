@@ -50,11 +50,11 @@ namespace GameChat.Mac
         public Keys Keys; public Func<bool> Away = () => false; public Func<IEnumerable<int>> Pressed = () => new int[0]; public Func<bool> Locked = () => false; public Func<int, int, string> Write = (c, w) => ""; public Action Opened = () => { };
         public event Action<int, bool, bool, bool> Hot;   // a key while the chat is closed: number, ctrl, alt, shift
         public Func<int, bool, bool, bool, bool> IsHot = (vk, c, a, s) => false;
-        bool taken; readonly HashSet<int> hidden = new HashSet<int>(), down = new HashSet<int>(); readonly Dictionary<int, int> sent = new Dictionary<int, int>();
+        bool taken, lifted; readonly HashSet<int> hidden = new HashSet<int>(), down = new HashSet<int>(); readonly Dictionary<int, int> sent = new Dictionary<int, int>();
         public KeyTaker(Action<Action> post) : base(post) { }
 
         public bool Busy { get { return taken && !draining; } }
-        public bool Open(int chatKey, IntPtr front) { Opened(); sent.Clear(); return Start(chatKey, front); }
+        public bool Open(int chatKey, IntPtr front) { Opened(); sent.Clear(); if (!Start(chatKey, front)) return false; if (lifted) LetUp(); return true; }
         protected override bool Taken { get { return taken; } }
         protected override bool Take() { return taken = true; }
         protected override void Release() { taken = false; }
@@ -83,9 +83,9 @@ namespace GameChat.Mac
             if (!Busy)
             {
                 if (press && again && hidden.Contains(code)) return true;
-                if (press && !again && !taken && IsHot(vk, ctrl, option, shift)) { hidden.Add(code); if (Hot != null) Hot(vk, ctrl, option, shift); return true; }
+                if (press && !again && !taken && IsHot(vk, ctrl, option, shift)) { hidden.Add(code); lifted = false; if (Hot != null) Hot(vk, ctrl, option, shift); return true; }
             }
-            if (!press) { bool ours = hidden.Remove(code); int was; if (sent.TryGetValue(code, out was)) { sent.Remove(code); vk = was; } bool mine = taken && OnKey(vk, (uint)code, false); return ours || mine; }
+            if (!press) { bool ours = hidden.Remove(code); if (ours && !taken) lifted = true; int was; if (sent.TryGetValue(code, out was)) { sent.Remove(code); vk = was; } bool mine = taken && OnKey(vk, (uint)code, false); return ours || mine; }
             if (!taken) return false;
             // The app switcher, Spotlight, force quit and screenshots stay the system's.
             if (command && !swallowed.Contains(vk) && (vk == Tab || vk == 0x20 || vk == Esc || shift && vk >= '3' && vk <= '6')) return false;

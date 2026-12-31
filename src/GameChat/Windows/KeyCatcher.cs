@@ -31,6 +31,7 @@ namespace GameChat.Windows
         protected override bool Take() { hook = SetWindowsHookEx(13, proc, GetModuleHandle(null), 0); return Taken; }
         protected override void Release() { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
         protected override IEnumerable<int> Down() { for (int vk = 8; vk < 255; vk++) if ((vk < 0x10 || vk > 0x12) && (GetAsyncKeyState(vk) & 0x8000) != 0) yield return vk; }
+        public static bool IsDown(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
         protected override bool CapsOn { get { return (GetKeyState(Caps) & 1) != 0; } }
 
         IntPtr OnHook(int code, IntPtr w, IntPtr l)
