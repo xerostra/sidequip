@@ -25,15 +25,34 @@ namespace GameChat.Linux
 
         public static Sound[] Sounds(string game)
         {
-            var main = Tool.Run("pactl", 2000, "get-sink-volume", "@DEFAULT_SINK@"); if (main == null) return new Sound[0];
+            var main = Tool.Run("pactl", 2000, "get-sink-volume", "@DEFAULT_SINK@"); if (main == null) return Wired(game);
             var all = new List<Sound> { new Sound { Id = "", Name = "Everything", Level = Level(main), Muted = (Tool.Run("pactl", 2000, "get-sink-mute", "@DEFAULT_SINK@") ?? "").Contains("yes"), Playing = true } }; return all.Concat(Programs(Tool.Run("pactl", 2000, "-f", "json", "list", "sink-inputs"), game)).ToArray();
         }
 
-        public static Sound[] Programs(string list, string game)
+        // Fedora comes without pactl, but with PipeWire's own two tools.
+        static Sound[] Wired(string game)
+        {
+            bool off; var main = Wire("@DEFAULT_AUDIO_SINK@", out off); if (main == null) return new Sound[0];
+            return new[] { new Sound { Id = "", Name = "Everything", Level = main.Value, Muted = off, Playing = true } }.Concat(Programs(FromWire(Tool.Run("pw-dump", 3000)), game)).ToArray();
+        }
+        // It says "Volume: 0.50 [MUTED]", and something else when there is no such thing.
+        static double? Wire(string what, out bool muted) { var m = Regex.Match(Tool.Run("wpctl", 2000, "get-volume", what) ?? "", @"^Volume: (\d+(?:\.\d+)?)( \[MUTED\])?"); muted = m.Groups[2].Success; return m.Success ? Math.Min(1, double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)) : (double?)null; }
+        // The same list as pactl gives. Volumes are kept as the third power of what sliders show.
+        public static object[] FromWire(string dump)
+        {
+            return Items(Read(dump)).Where(o => At(o, "info", "props", "media.class") as string == "Stream/Output/Audio").Select(o =>
+            {
+                var p = Items(At(o, "info", "params", "Props")).FirstOrDefault(x => At(x, "channelVolumes") != null); var v = Items(At(p, "channelVolumes")).Select(x => Convert.ToDouble(x, CultureInfo.InvariantCulture)).DefaultIfEmpty(1).Max();
+                return (object)new Json { { "index", "wire" + At(o, "id") }, { "properties", At(o, "info", "props") }, { "mute", At(p, "mute") }, { "corked", At(o, "info", "state") as string != "running" }, { "volume", new Json { { "all", new Json { { "value_percent", Percent(Math.Cbrt(v)) } } } } } };
+            }).ToArray();
+        }
+
+        public static Sound[] Programs(string list, string game) { return Programs(Items(Read(list)).ToArray(), game); }
+        static Sound[] Programs(object[] list, string game)
         {
             var found = new List<Sound>(); lock (streams)
             {
-                streams.Clear(); foreach (var i in Items(Read(list)))
+                streams.Clear(); foreach (var i in list)
                 {
                     var name = At(i, "properties", "application.name") as string ?? ""; var program = At(i, "properties", "application.process.binary") as string ?? ""; if (program == "Sidequip" || name == "Sidequip" || program == "GameChat" || name == "GameChat") continue;
                     var id = name == "" ? program : name; if (id == "") id = At(i, "properties", "media.name") as string ?? "Something"; List<string> l; if (streams.TryGetValue(id, out l)) { l.Add(At(i, "index") + ""); continue; } streams[id] = new List<string> { At(i, "index") + "" };
@@ -46,12 +65,14 @@ namespace GameChat.Linux
 
         public static void SetSound(string id, double level, bool muted)
         {
-            if (id == "") { Tool.Run("pactl", 2000, "set-sink-volume", "@DEFAULT_SINK@", Percent(level)); Tool.Run("pactl", 2000, "set-sink-mute", "@DEFAULT_SINK@", muted ? "1" : "0"); return; }
-            string[] which; lock (streams) { List<string> l; if (!streams.TryGetValue(id, out l)) return; which = l.ToArray(); } foreach (var n in which) { Tool.Run("pactl", 2000, "set-sink-input-volume", n, Percent(level)); Tool.Run("pactl", 2000, "set-sink-input-mute", n, muted ? "1" : "0"); }
+            if (id == "") { if (Tool.Run("pactl", 2000, "set-sink-volume", "@DEFAULT_SINK@", Percent(level)) == null) { SetWire("@DEFAULT_AUDIO_SINK@", level, muted); return; } Tool.Run("pactl", 2000, "set-sink-mute", "@DEFAULT_SINK@", muted ? "1" : "0"); return; }
+            string[] which; lock (streams) { List<string> l; if (!streams.TryGetValue(id, out l)) return; which = l.ToArray(); } foreach (var n in which) { if (n.StartsWith("wire")) { SetWire(n.Substring(4), level, muted); continue; } Tool.Run("pactl", 2000, "set-sink-input-volume", n, Percent(level)); Tool.Run("pactl", 2000, "set-sink-input-mute", n, muted ? "1" : "0"); }
         }
 
-        public static bool? Mic() { var s = Tool.Run("pactl", 2000, "get-source-mute", "@DEFAULT_SOURCE@"); var from = s == null ? null : Tool.Run("pactl", 2000, "get-default-source"); return s == null || (from ?? "").Trim().EndsWith(".monitor") /* that one hears the speakers */ ? (bool?)null : s.Contains("yes"); }
-        public static void SetMic(bool muted) { Tool.Run("pactl", 2000, "set-source-mute", "@DEFAULT_SOURCE@", muted ? "1" : "0"); }
+        static void SetWire(string what, double level, bool muted) { Tool.Run("wpctl", 2000, "set-volume", what, Percent(level)); Tool.Run("wpctl", 2000, "set-mute", what, muted ? "1" : "0"); }
+
+        public static bool? Mic() { var s = Tool.Run("pactl", 2000, "get-source-mute", "@DEFAULT_SOURCE@"); if (s == null) { bool off; return Wire("@DEFAULT_AUDIO_SOURCE@", out off) == null ? (bool?)null : off; } var from = s == null ? null : Tool.Run("pactl", 2000, "get-default-source"); return s == null || (from ?? "").Trim().EndsWith(".monitor") /* that one hears the speakers */ ? (bool?)null : s.Contains("yes"); }
+        public static void SetMic(bool muted) { if (Tool.Run("pactl", 2000, "set-source-mute", "@DEFAULT_SOURCE@", muted ? "1" : "0") == null) Tool.Run("wpctl", 2000, "set-mute", "@DEFAULT_AUDIO_SOURCE@", muted ? "1" : "0"); }
 
         // ---- Music, from any player or browser that shows its songs on the desktop
 

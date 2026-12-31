@@ -11,6 +11,7 @@
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-6"/>
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-6"/></Panel>
     </Border>
+    <Rectangle x:Name="Around" Stroke="#FF8FA0" StrokeThickness="2" RadiusX="12" RadiusY="12" IsVisible="False" IsHitTestVisible="False"/>
     <Border x:Name="Bar" Background="#352634" BorderBrush="#5E4759" BorderThickness="1" CornerRadius="18" Padding="16,14" Width="312" Cursor="Arrow">
       <StackPanel Spacing="12">
         <StackPanel Spacing="3"><TextBlock x:Name="Heading" Classes="heading"/><TextBlock x:Name="Help" Classes="note"/></StackPanel>

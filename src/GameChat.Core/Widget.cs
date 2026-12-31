@@ -137,6 +137,12 @@ namespace GameChat
 
         // ---- Notes
 
+        // "#ff8fa0", "FF8FA0" or "f8a" as #FF8FA0. Null for anything else.
+        public static string Color(string s)
+        {
+            s = (s ?? "").Trim().TrimStart('#').ToUpperInvariant(); if (Regex.IsMatch(s, @"^[0-9A-F]{3}\z")) s = string.Concat(s.Select(c => new string(c, 2))); return Regex.IsMatch(s, @"^[0-9A-F]{6}\z") ? "#" + s : null;
+        }
+
         public static int AddLines(Pin p, string text) { int n = 0; foreach (var l in (text ?? "").Split('\n').Select(Clean)) if (l != "" && p.Items.Count < 50) { p.Items.Add(new Item { Text = l }); n++; } return n; }
         static string Clean(string s) { s = Regex.Replace(s ?? "", @"[\s\p{Cc}]+", " ").Trim(); return s.Length > 200 ? s.Substring(0, char.IsHighSurrogate(s[199]) ? 199 : 200) : s; }
     }

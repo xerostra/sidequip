@@ -17,6 +17,7 @@ namespace GameChat
         public bool Hide;         // only there while the chat is open
         public double Fade = 1;   // how solid a pinned message or picture is
         public string Up, Down;   // keys that work it while playing: count up and down, or start and pause
+        public string Paper, Ink;   // a note's own colors, or null for the usual ones
         public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>();
         public double X = 1, Y = 0, Scale = 1;   // place as a part of the free screen, like Spot
     }
@@ -43,7 +44,7 @@ namespace GameChat
                 var kind = Str(p, "kind"); if (kind != null)
                 {
                     if (!Widget.Kinds.Contains(kind) && kind != "plan") continue;   // from a newer version
-                    pin.Kind = kind; pin.Hide = Widget.Quiet(kind); pin.At = p.ContainsKey("at") ? (int)Math.Max(-1, Math.Min(1439, Num(p, "at"))) : -1; pin.Day = p.ContainsKey("day") ? (int)Math.Max(-1, Math.Min(6, Num(p, "day"))) : -1; object utc; pin.Utc = p.TryGetValue("utc", out utc) && utc is bool && (bool)utc; pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
+                    pin.Kind = kind; pin.Hide = Widget.Quiet(kind); pin.At = p.ContainsKey("at") ? (int)Math.Max(-1, Math.Min(1439, Num(p, "at"))) : -1; pin.Day = p.ContainsKey("day") ? (int)Math.Max(-1, Math.Min(6, Num(p, "day"))) : -1; object utc; pin.Utc = p.TryGetValue("utc", out utc) && utc is bool && (bool)utc; pin.Paper = Widget.Color(Str(p, "paper")); pin.Ink = Widget.Color(Str(p, "ink")); pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
                     DateTime t; if (DateTime.TryParse(Str(p, "started"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out t)) pin.Started = t.ToUniversalTime();
                     object items; p.TryGetValue("items", out items); foreach (var i in (items as object[] ?? new object[0]).OfType<Json>().Take(50)) { object done; i.TryGetValue("done", out done); pin.Items.Add(new Item { Text = Str(i, "text") ?? "", Done = done is bool && (bool)done }); }
                 }
@@ -84,7 +85,7 @@ namespace GameChat
                 Directory.CreateDirectory(folder);
                 var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide } }; if (p.Kind == null) j["fade"] = p.Fade; if (p.Kind != null)
                     {
-                        j["kind"] = p.Kind; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+                        j["kind"] = p.Kind; if (p.Paper != null) j["paper"] = p.Paper; if (p.Ink != null) j["ink"] = p.Ink; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                         j["items"] = p.Items.Select(i => new Json { { "text", i.Text }, { "done", i.Done } }).ToArray();
                     }
                     var c = p.Message.Picture; if (c != null) { j["url"] = c.Url; j["picture"] = c.Name; j["w"] = c.W; j["h"] = c.H; } return j; }).ToArray();

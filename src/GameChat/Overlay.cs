@@ -71,6 +71,15 @@ namespace GameChat
         // Out of the way while the position is being chosen.
         public void Pause(bool on) { paused = on; if (on) { if (open) Close(false); window.Hide(); shownFor = null; ShowCards(null); } Watch(); }
 
+        // What you pinned and your widgets, also those hidden while playing, to be moved together with the chat.
+        bool arranging; Dictionary<Pin, double[]> before;
+        public PinCard[] Arrange(string name, PixelRect screen) { arranging = true; ShowCards(new GameWindow { Name = name, Screen = screen }); before = cards.ToDictionary(c => c.Pin, c => new[] { c.Pin.X, c.Pin.Y, c.Pin.Scale }); return cards.ToArray(); }
+        public void Arranged(bool keep)
+        {
+            if (!arranging) return; arranging = false; if (keep) Safely(pins.Save); else foreach (var b in before) { b.Key.X = b.Value[0]; b.Key.Y = b.Value[1]; b.Key.Scale = b.Value[2]; }
+            ShowCards(null);
+        }
+
         void Watch()
         {
             RunClocks(); if (resized) { resized = false; Safely(pins.Save); }   // once for a whole turn of the wheel
@@ -204,7 +213,7 @@ namespace GameChat
             {
                 if (button != 0) { var i = card.ItemAt(At); if (i != null) OpenPanel(card, i); return; }
                 if (card.OnClose(At)) { if (card.Pin.Kind == "plan") { card.Pin.Count = 1; Safely(pins.Save); } else Safely(() => pins.Remove(card.Pin)); ShowCards(game); return; }
-                if (card.OnShow(At)) { card.NextShow(); Safely(pins.Save); view.Tell(card.Pin.Hide ? "This one now only shows while chat is open." : cfg.PinsWhilePlaying ? "This one now stays on the screen while you play." : "This one would stay while you play, but pins while playing are turned off in the Sidequip window."); return; }
+                if (card.OnShow(At)) { card.NextShow(); Safely(pins.Save); view.Tell(card.Pin.Hide ? "Unpinned. It only shows while chat is open." : cfg.PinsWhilePlaying ? "Pinned. It stays on the screen while you play." : "Pinned, but pins while playing are turned off in the Sidequip window."); return; }
                 if (card.OnFade(At)) { card.NextFade(); Safely(pins.Save); return; }
                 if (card.Click(At) || card.TakeSlider(At)) return;
                 dragged = card; dragX = px - card.Position.X; dragY = py - card.Position.Y; return;
@@ -650,7 +659,7 @@ namespace GameChat
         // A plan only shows while playing shortly before it starts.
         bool Wanted(Pin p)
         {
-            if (p.Kind == "plan") return p.Count != 1 && (open || cfg.PinsWhilePlaying && (p.Started.Value - DateTime.UtcNow).TotalMinutes <= 10); if (open) return true;
+            if (p.Kind == "plan") return p.Count != 1 && (open || arranging || cfg.PinsWhilePlaying && (p.Started.Value - DateTime.UtcNow).TotalMinutes <= 10); if (open || arranging) return true;
             return p == flashed && DateTime.UtcNow < flash || !p.Hide && cfg.PinsWhilePlaying;
         }
 
@@ -714,7 +723,7 @@ namespace GameChat
         async void Listen()
         {
             if (listening) return; listening = true; heard = DateTime.UtcNow; int at = turns; var name = (open ? game : platform.Front()).Name;
-            try { var all = await Task.Run(() => platform.Sounds(name)); if (at == turns && !turning) Heard(name, all); } catch (Exception) { } finally { listening = false; }   // the next look may work
+            try { var all = await Task.Run(() => platform.Sounds(name)); if (at == turns && !turning) Heard(name, all); } catch (Exception) { if (sounds == null) Heard(name, new Sound[0]); } finally { listening = false; }   // the next look may work
         }
         void Heard(string name, Sound[] all) { sounds = all; soundsOf = name; foreach (var c in cards) if (c.Pin.Kind == "volume" && !c.Sliding) c.Sounds = Copy(all.Take(7).ToArray()); }
 

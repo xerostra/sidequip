@@ -58,7 +58,8 @@ namespace GameChat
 
         // ---- On the screen all the time, or only with the chat open
 
-        void ShowHide() { var i = Style.Icon(Pin.Hide ? "eyeoff" : "eye", ChatView.Paint(Pin.Hide ? Look.Notice : Look.Accent), 15); i.HorizontalAlignment = HorizontalAlignment.Center; show.Child = i; }
+        // Pinned: upright on a filled circle. Not pinned: only an outline, lying on its side.
+        void ShowHide() { bool on = !Pin.Hide; show.Background = ChatView.Paint(on ? Look.Accent : Look.Panel ?? Look.Plate ?? "#281C27"); var i = Style.Icon("pin", on ? Style.On(Look.Accent) : ChatView.Paint(Look.Notice), 15); if (on) i.Fill = i.Stroke; else i.RenderTransform = new RotateTransform(45); i.HorizontalAlignment = HorizontalAlignment.Center; show.Child = i; }
         public bool OnShow(PixelPoint p) { return open && show.IsVisible && Holds(show, p); }
         public void NextShow() { Pin.Hide = !Pin.Hide; ShowHide(); }
 
@@ -164,7 +165,7 @@ namespace GameChat
 
         void DrawNote(bool soft)
         {
-            var c = Style.ColorOf(Look, Pin.Items.Count == 0 ? "note" : Pin.Items[0].Text); var ink = soft ? Style.On(c) : ChatView.Paint(Look.Text); if (soft) root.Background = ChatView.Paint(c);
+            var c = Style.ColorOf(Look, Pin.Items.Count == 0 ? "note" : Pin.Items[0].Text); if (Pin.Paper != null) c = Pin.Paper; bool paper = soft || Pin.Paper != null; var ink = Pin.Ink != null ? ChatView.Paint(Pin.Ink) : paper ? Style.On(c) : ChatView.Paint(Look.Text); root.Background = ChatView.Paint(paper ? c : Look.Plate);
             foreach (var x in Pin.Items)
             {
                 var i = x; var t = Words(i.Text, 15, false, ink); t.FontWeight = FontWeight.SemiBold; if (i.Done) { t.TextDecorations = TextDecorations.Strikethrough; t.Opacity = .55; }

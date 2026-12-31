@@ -16,9 +16,9 @@ namespace GameChat
     // Like the gallery, it is told about the mouse and keys by whoever shows it.
     public class WidgetView : Border
     {
-        class Act { public Action Click; public string Field; public TypeLine Line; }
+        class Act { public Action Click; public Action<Point> Slide; public string Field; public TypeLine Line; }
 
-        readonly Theme theme; readonly bool soft; readonly IBrush ink; readonly TextEdit edit = new TextEdit(); readonly StackPanel all = new StackPanel { MinWidth = 214 };
+        readonly Theme theme; readonly bool soft; IBrush ink; readonly TextEdit edit = new TextEdit(); readonly StackPanel all = new StackPanel { MinWidth = 214 };
         readonly Dictionary<string, string> said = new Dictionary<string, string>();
         readonly Pin pin; Item item; string kind, at, asking, up, down, trouble = ""; Border lit; Act pressed; TextBox engine; bool syncing, selecting;
 
@@ -29,14 +29,42 @@ namespace GameChat
         public WidgetView(Theme theme, Pin pin, Item item)
         {
             this.theme = theme; soft = Style.Soft(theme); kind = pin.Kind; this.pin = pin; this.item = item; Padding = new Thickness(14, 12, 14, 13); BorderThickness = new Thickness(2); BorderBrush = Ink(theme.Accent); CornerRadius = new CornerRadius(theme.Corner);
-            var paper = kind == "note" && soft ? Style.ColorOf(theme, pin.Items.Count == 0 ? "note" : pin.Items[0].Text) : null; ink = paper == null ? Ink(theme.Text) : Style.On(paper); var c = Color.Parse(paper ?? theme.Panel ?? theme.Plate ?? "#281C27"); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable();
+            paper = pin.Paper; words = pin.Ink; Recolor();
             TextElement.SetFontFamily(this, new FontFamily(theme.Font)); Child = all; up = pin.Up; down = pin.Down;
             said["name"] = pin.Message.Text; said["now"] = pin.Count.ToString(); said["goal"] = pin.Goal.ToString(); said["time"] = kind == "clock" ? Widget.TimeTyped(pin.At) : kind == "reset" ? Widget.ResetTyped(pin) : kind == "break" ? Widget.Long((int)pin.Length / 60) : Widget.Clock(pin.Length); said["line"] = item == null ? "" : item.Text; if (Widget.Bare(kind)) Build(); else Begin(Fields[0]);
         }
 
+        // ---- A note's colors: its paper and its words, any color there is
+
+        string paper, words, picking; double hue, strong, bright; Point grabbed; Act sliding;   // picking: "paper" or "words" while the colors are open
+        const double Wide = 236, Tall = 104;
+        string Paper { get { return kind != "note" ? null : paper ?? (soft ? Style.ColorOf(theme, pin.Items.Count == 0 ? "note" : pin.Items[0].Text) : null); } }
+        static string Hex(Color c) { return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
+        string Picked { get { return Hex(picking == "paper" ? ((ISolidColorBrush)Background).Color : ((ISolidColorBrush)ink).Color); } }
+        void Recolor() { var p = Paper; ink = words != null && kind == "note" ? Ink(words) : p == null ? Ink(theme.Text) : Style.On(p); var c = Color.Parse(p ?? theme.Panel ?? theme.Plate ?? "#281C27"); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable(); }
+        void Aim() { var h = Color.Parse(Picked).ToHsv(); if (h.S > 0 && h.V > 0) hue = h.H; strong = h.S; bright = h.V; said["hex"] = Picked; if (at == "hex") { edit.Set(said["hex"]); Push(); } }   // gray has no hue, so the last one stays
+        void Paint(string c) { if (picking == "paper") paper = c; else words = c; Recolor(); }
+        void Mix() { Paint(Hex(new HsvColor(1, hue, strong, bright).ToRgb())); said["hex"] = Picked; if (at == "hex") { edit.Set(said["hex"]); Push(); } Build(); }
+        void Pick(string which) { if (at == "hex") Begin("line"); picking = picking == which ? null : which; if (picking != null) Aim(); Build(); }
+
+        void DrawColors()
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) }; all.Children.Add(row);
+            foreach (var w in new[] { "paper", "words" }) { var which = w; var c = Chip(which == "paper" ? "Paper color" : "Text color", picking == which, () => Pick(which)); ((StackPanel)c.Child).Children.Insert(0, new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), BorderBrush = Tint(.5), Background = which == "paper" ? Background : ink, VerticalAlignment = VerticalAlignment.Center }); row.Children.Add(c); }
+            if (picking == null) return; Func<double, double, bool, Border> dot = (x, y, light) => new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2.5), BorderBrush = light ? Brushes.White : Ink("#281C27"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(x, y, 0, 0), IsHitTestVisible = false };
+            Func<bool, IBrush, IBrush, IBrush> fade = (down, a, b) => new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = down ? new RelativePoint(0, 1, RelativeUnit.Relative) : new RelativePoint(1, 0, RelativeUnit.Relative), GradientStops = { new GradientStop(((ISolidColorBrush)a).Color, 0), new GradientStop(((ISolidColorBrush)b).Color, 1) } };
+            var round = Style.Round(theme, 8); var pure = new SolidColorBrush(new HsvColor(1, hue, 1, 1).ToRgb());
+            var square = new Border { Width = Wide, Height = Tall, CornerRadius = round, ClipToBounds = true, Background = fade(false, Brushes.White, pure), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Tag = new Act { Slide = p => { strong = Part(p.X, Wide); bright = 1 - Part(p.Y, Tall); Mix(); } },
+                Child = new Panel { Children = { new Border { Background = fade(true, new SolidColorBrush(new Color(0, 0, 0, 0)), Brushes.Black), CornerRadius = round, IsHitTestVisible = false }, dot(strong * (Wide - 14), (1 - bright) * (Tall - 14), bright < .6 || strong > .6) } } };
+            var rainbow = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative) }; for (int i = 0; i <= 6; i++) rainbow.GradientStops.Add(new GradientStop(new HsvColor(1, i == 6 ? 359.9 : i * 60, 1, 1).ToRgb(), i / 6.0));
+            var strip = new Border { Width = Wide, Height = 18, CornerRadius = Style.Round(theme, 9), Background = rainbow, Margin = new Thickness(0, 7, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Tag = new Act { Slide = p => { hue = Part(p.X, Wide) * 359.9; if (strong < .02) strong = .5; if (bright < .02) bright = .8; Mix(); } }, Child = dot(hue / 360 * (Wide - 14), 2, true) };
+            all.Children.Add(square); all.Children.Add(strip); var last = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 7, 0, 0) }; last.Children.Add(Box("hex", 96, 14, "#FF8FA0")); last.Children.Add(Chip("Automatic", (picking == "paper" ? paper : words) == null, () => { Paint(null); Aim(); Build(); })); all.Children.Add(last);
+        }
+        static double Part(double v, double of) { return Math.Max(0, Math.Min(1, v / of)); }
+
         static IBrush Ink(string c) { return ChatView.Paint(c); }
         IBrush Tint(double how) { var c = ((ISolidColorBrush)ink).Color; return new SolidColorBrush(new Color((byte)(255 * how), c.R, c.G, c.B)).ToImmutable(); }
-        string[] Fields { get { return kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "clock" || kind == "reset" ? new[] { "name", "time" } : kind == "break" ? new[] { "time" } : kind == "note" ? new[] { "line" } : Widget.Bare(kind) ? new string[0] : new[] { "name" }; } }
+        string[] Fields { get { return kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "clock" || kind == "reset" ? new[] { "name", "time" } : kind == "break" ? new[] { "time" } : kind == "note" ? picking == null ? new[] { "line" } : new[] { "line", "hex" } : Widget.Bare(kind) ? new string[0] : new[] { "name" }; } }
         bool Timed { get { return kind == "countdown" || kind == "stopwatch"; } }
         public string Kind { get { return kind; } }
         public string Typing { get { return edit.Text; } }
@@ -75,7 +103,7 @@ namespace GameChat
             {
                 all.Spacing = 2; bool put = false;
                 foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; all.Children.Add(t); }
-                if (!put) all.Children.Add(Box("line", 236, 15, pin.Items.Count == 0 ? "Come back to the locked door" : "Next line"));
+                if (!put) all.Children.Add(Box("line", 236, 15, pin.Items.Count == 0 ? "Come back to the locked door" : "Next line")); DrawColors();
             }
             else if (Widget.Bare(kind)) { var t = Words(kind == "volume" ? "Volume of the game" : kind == "music" ? "Music" : "Microphone", 15); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(1, 0, 0, 2); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(t); if (kind == "volume") { KeyRow("up", "plus", "turns it up"); KeyRow("down", "minus", "turns it down"); } else if (kind == "music") { KeyRow("up", "play", "plays and pauses"); KeyRow("down", "next", "goes to the next song"); } else KeyRow("up", "micoff", "mutes and unmutes"); }
             else if (kind == "clock" || kind == "reset" || kind == "break")
@@ -98,8 +126,8 @@ namespace GameChat
         // ---- Doing things
 
         void Close() { if (Closed != null) Closed(); }
-        void Keep() { if (at != null) said[at] = edit.Text; }
-        void Begin(string f) { Keep(); at = f; edit.Max = f == "line" ? 200 : f == "name" ? 60 : 14; edit.Set(said[f]); edit.SelectAll(); Push(); Build(); }
+        void Keep() { if (at == "hex") { var c = Widget.Color(edit.Text); if (c != null && c != Picked) Paint(c); Aim(); } else if (at != null) said[at] = edit.Text; }
+        void Begin(string f) { Keep(); at = f; edit.Max = f == "hex" ? 7 : f == "line" ? 200 : f == "name" ? 60 : 14; edit.Set(said[f]); edit.SelectAll(); Push(); Build(); }
 
         // Also when clicking somewhere else. It stays open when something needs another look.
         public void Finish()
@@ -107,7 +135,7 @@ namespace GameChat
             Keep(); trouble = "";
             if (kind == "note")
             {
-                var t = Emoji.Expand(said["line"].Trim()); if (item != null) { if (t == "") pin.Items.Remove(item); else item.Text = t; } else if (t != "" && Widget.AddLines(pin, t) == 0) { trouble = "A note can have 50 lines. Clear some first."; Build(); return; }
+                pin.Paper = paper; pin.Ink = words; var t = Emoji.Expand(said["line"].Trim()); if (item != null) { if (t == "") pin.Items.Remove(item); else item.Text = t; } else if (t != "" && Widget.AddLines(pin, t) == 0) { trouble = "A note can have 50 lines. Clear some first."; Build(); return; }
                 Changed(pin); Close(); return;
             }
             trouble = Widget.Fill(pin, Emoji.Expand(said["name"]), said["now"], said["goal"], said["time"]) ?? ""; if (trouble != "") { Build(); return; }
@@ -117,7 +145,8 @@ namespace GameChat
         // Line after line, or a whole pasted list.
         public void Lines(string text)
         {
-            if (kind != "note" || item != null || text.Trim() == "") { Finish(); return; }
+            if (at == "hex") { Begin("line"); return; } if (kind != "note" || item != null || text.Trim() == "") { Finish(); return; }
+            pin.Paper = paper; pin.Ink = words;
             trouble = Widget.AddLines(pin, Emoji.Expand(text)) == 0 ? "A note can have 50 lines. Clear some first." : ""; Changed(pin); if (trouble == "") { said["line"] = ""; at = null; } Begin("line");
         }
 
@@ -160,20 +189,21 @@ namespace GameChat
         // ---- Mouse
 
         Border Under(Point p) { var v = Style.At(this, p); while (v != null && v != this) { var b = v as Border; if (b != null && b.Tag is Act) return b; v = v.GetVisualParent(); } return null; }
-        void Light(Border b, bool on) { if (b != null) b.Opacity = on && ((Act)b.Tag).Line == null ? .75 : 1; }
+        void Light(Border b, bool on) { if (b != null) b.Opacity = on && ((Act)b.Tag).Line == null && ((Act)b.Tag).Slide == null ? .75 : 1; }
 
         public void Move(Point p)
         {
-            if (selecting) { Reach(p, true); return; }
+            if (sliding != null) { sliding.Slide(p - grabbed); return; } if (selecting) { Reach(p, true); return; }
             var b = Under(p); if (b == lit) return; Light(lit, false); lit = b; Light(lit, true);
         }
         public void Press(Point p)
         {
             var b = Under(p); var a = b == null ? null : (Act)b.Tag; pressed = a;
             if (asking != null) { asking = null; pressed = null; Tell(false); return; }
+            if (a != null && a.Slide != null) { sliding = a; grabbed = b.TranslatePoint(default(Point), this) ?? default(Point); a.Slide(p - grabbed); return; }
             if (a != null && a.Line != null) { if (a.Field != at) { Begin(a.Field); UpdateLayout(); } selecting = true; Reach(p, false); }
         }
-        public void Release(Point p) { selecting = false; var a = pressed; pressed = null; var b = Under(p); if (a != null && a.Click != null && b != null && b.Tag == a) a.Click(); }
+        public void Release(Point p) { selecting = false; if (sliding != null) { sliding = null; pressed = null; return; } var a = pressed; pressed = null; var b = Under(p); if (a != null && a.Click != null && b != null && b.Tag == a) a.Click(); }
         void Reach(Point p, bool select)
         {
             var l = this.GetVisualDescendants().OfType<TypeLine>().FirstOrDefault(x => x.Live); var to = l == null ? null : this.TranslatePoint(p, l); if (to == null) return; edit.Point(l.At(to.Value.X), select); Push(); Typed();

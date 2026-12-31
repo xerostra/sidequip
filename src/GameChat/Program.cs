@@ -61,7 +61,7 @@ namespace GameChat
                 if (matrix != null) matrix.Resume();
                 trouble = trouble ?? platform.Warning; if (trouble != null) main.Tell(trouble);
                 main.Open();
-                Program.ShowAsked += () => Dispatcher.UIThread.Post(main.Open);
+                Program.ShowAsked += () => Dispatcher.UIThread.Post(main.Open); Program.EndAsked += () => Dispatcher.UIThread.Post(main.Quit);
             }
             base.OnFrameworkInitializationCompleted();
         }
@@ -83,9 +83,9 @@ namespace GameChat
         {
             if (placing != null) { placing.Activate(); return; }
             overlay.Pause(true);
-            placing = new PlaceWindow(cfg, game, themes.Get(cfg.ThemeFor(game)), area, running, platform, saved =>
+            placing = new PlaceWindow(cfg, game, themes.Get(cfg.ThemeFor(game)), area, running, platform, overlay.Arrange(game, area), saved =>
             {
-                placing = null; if (saved) { if (game != "") main.SawGame(game); main.Placed(); }
+                placing = null; overlay.Arranged(saved); if (saved) { if (game != "") main.SawGame(game); main.Placed(); }
                 back(); overlay.Pause(false);
             });
         }
@@ -110,7 +110,20 @@ namespace GameChat
 
     static class Program
     {
-        public static event Action ShowAsked;
+        public static event Action ShowAsked, EndAsked;
+        static readonly string build = typeof(Program).Module.ModuleVersionId.ToString();   // another one for every version
+
+        // Tells the running one which version is here. True when there is one.
+        static bool Knock(string id, int ms)
+        {
+            try { using (var p = new NamedPipeClientStream(".", id, PipeDirection.Out, PipeOptions.CurrentUserOnly)) { p.Connect(ms); try { p.Write(System.Text.Encoding.UTF8.GetBytes(build)); } catch (IOException) { } return true; } } catch (Exception e) when (e is TimeoutException || e is IOException || e is UnauthorizedAccessException) { return false; }
+        }
+        // True when another version wants to take over.
+        static bool Asked(Stream p)
+        {
+            var b = new byte[36]; var read = System.Threading.Tasks.Task.Run(() => { try { return p.ReadAtLeast(b, b.Length, false); } catch (Exception) { return 0; } });
+            return read.Wait(1000) && read.Result == b.Length && System.Text.Encoding.UTF8.GetString(b) != build;
+        }
 
         // Usage: Sidequip [--data folder]
         [STAThread]
@@ -119,17 +132,15 @@ namespace GameChat
             int i = Array.IndexOf(args, "--data");
             App.Data = Path.GetFullPath(i >= 0 && i + 1 < args.Length ? args[i + 1] : App.Kept(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameChat"));
             App.Own = i >= 0;
-            // One copy per settings folder. Starting it again just brings up the running one's window.
+            // One copy per settings folder. Starting it again brings up the running one's window, unless that is another version: then this one takes its place.
             var id = "GameChat." + Environment.UserName + "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(App.Data.ToLowerInvariant()))).Substring(0, 16);
             bool first;
-            using (new Mutex(true, id, out first))
+            using (var only = new Mutex(true, (OperatingSystem.IsWindows() ? "" : "Global\\" /* otherwise every terminal has its own */) + id, out first))
             {
-                if (!first)
-                {
-                    try { using (var p = new NamedPipeClientStream(".", id, PipeDirection.Out, PipeOptions.CurrentUserOnly)) p.Connect(3000); } catch (Exception e) when (e is TimeoutException || e is IOException) { }
-                    return 0;
-                }
-                new Thread(() => { while (true) try { using (var p = new NamedPipeServerStream(id, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly)) { p.WaitForConnection(); var h = ShowAsked; if (h != null) h(); } } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Thread.Sleep(5000); } }) { IsBackground = true }.Start();
+                // The first versions can't be found by the mutex from another terminal, only by their pipe.
+                bool other = Knock(id, first ? 300 : 3000);
+                if (!first) { try { first = other && only.WaitOne(5000); } catch (AbandonedMutexException) { first = true; } if (!first) return 0; } else if (other) return 0;
+                new Thread(() => { while (true) try { using (var p = new NamedPipeServerStream(id, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly)) { p.WaitForConnection(); var h = Asked(p) ? EndAsked : ShowAsked; if (h != null) h(); } } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Thread.Sleep(5000); } }) { IsBackground = true }.Start();
                 return AppBuilder.Configure<App>().UsePlatformDetect().With(new MacOSPlatformOptions { ShowInDock = false } /* only then can windows be above a fullscreen game */).StartWithClassicDesktopLifetime(new string[0]);
             }
         }
