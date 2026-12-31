@@ -80,7 +80,7 @@ namespace GameChat
         {
             Func<double, string> num = d => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
             Func<Spot, string[]> spot = s => new[] { "x=" + num(s.X), "y=" + num(s.Y), "# 0 = follows the text size", "width=" + num(s.Width), "height=" + num(s.Height), "textSize=" + s.TextSize };
-            var o = new List<string> { "# Written by Game chat. Change these in the app, or here while it is closed.",
+            var o = new List<string> { "# Written by Sidequip. Change these in the app, or here while it is closed.",
                 "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "onlyFullscreen=" + (OnlyFullscreen ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
                 "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
             o.AddRange(spot(Everywhere));

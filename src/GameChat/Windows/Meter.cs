@@ -61,7 +61,7 @@ namespace GameChat.Windows
         [DllImport("advapi32.dll")] static extern int CloseTrace(ulong handle);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void Heard(byte* record);
 
-        const string Name = "Game chat frames"; static Guid dxgi = new Guid("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), d3d9 = new Guid("783ACA0A-790E-4D7F-8451-AA850511C6B9");
+        const string Name = "Sidequip frames"; static Guid dxgi = new Guid("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), d3d9 = new Guid("783ACA0A-790E-4D7F-8451-AA850511C6B9");
         static readonly object gate = new object(); static readonly Queue<long> shown = new Queue<long>(); static readonly Heard heard = OnFrame; static bool on, hooked; static volatile uint watched; static DateTime asked; static Timer rest;
         public static bool Refused;
 

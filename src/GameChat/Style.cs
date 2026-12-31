@@ -1,3 +1,5 @@
+using Avalonia.VisualTree;
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,6 +18,14 @@ namespace GameChat
     // The pieces the chat, pins and gallery share, so they always look like one thing.
     public static class Style
     {
+        // What is at a place, by how things are laid out now. Avalonia's own answer comes from the last picture it drew, which is old when a game leaves little time for drawing.
+        public static Visual At(Visual top, Point p)
+        {
+            if (!top.IsVisible || top.Opacity <= 0) return null; var i = top as Avalonia.Input.InputElement; if (i != null && !i.IsHitTestVisible) return null; bool on = new Rect(top.Bounds.Size).Contains(p); if (!on && top.ClipToBounds) return null;
+            foreach (var c in top.GetVisualChildren().OrderBy(v => v.ZIndex).Reverse()) { var q = top.TranslatePoint(p, c); var hit = q == null ? null : At(c, q.Value); if (hit != null) return hit; }
+            if (!on) return null; var b = top as Border; var l = top as Panel; return b != null ? b.Background != null || b.BorderBrush != null ? top : null : l != null ? l.Background != null ? top : null : top is Decorator || top is Avalonia.Controls.Presenters.ContentPresenter || top is Avalonia.Controls.Primitives.TemplatedControl ? null : top;
+        }
+
         public static bool Soft(Theme t) { return t.PanelEdge == null && t.Corner >= 8; }   // filled shapes instead of outlines
 
         // A layer on top of the background that suits light and dark themes alike.

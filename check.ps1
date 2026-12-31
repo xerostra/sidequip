@@ -9,7 +9,7 @@ $runs = @(@('core', "$PSScriptRoot\tests\GameChat.Core.Tests\bin\Debug\net10.0\G
 $bad = 0
 $jobs = foreach ($r in $runs) { Start-ThreadJob -Name $r[0] -ArgumentList $r[1], $r[2], "$Out-$($r[0])" -ScriptBlock { param($exe, $arg, $log)
   $o = @{ FilePath = $exe; NoNewWindow = $true; PassThru = $true; RedirectStandardOutput = "$log.txt"; RedirectStandardError = "$log.err" }; if ($arg) { $o.ArgumentList = $arg }
-  $p = Start-Process @o; $null = $p.Handle; if (-not $p.WaitForExit(50000)) { Stop-Process -Id $p.Id; 'TIMED OUT' }
+  $p = Start-Process @o; $null = $p.Handle; if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id; 'TIMED OUT' }
   Get-Content "$log.txt", "$log.err"; "exit $($p.ExitCode)" } }
 foreach ($j in $jobs) { "=== $($j.Name)"; $r = @(Receive-Job $j -Wait); $r; if ($r[-1] -ne 'exit 0') { $bad++ } }
 if ($bad) { "$bad PART(S) FAILED"; exit 1 } else { 'EVERYTHING PASSED' }

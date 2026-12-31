@@ -28,8 +28,8 @@ namespace GameChat.Linux
 
         void Begin()
         {
-            X.XInitThreads(); X.setlocale(0, ""); d = X.XOpenDisplay(null); if (d == IntPtr.Zero) throw new Exception("Game chat needs X11 or XWayland, and there is none here.");
-            root = X.XDefaultRootWindow(d); int ev, er, major = 2, minor = 2; if (X.XQueryExtension(d, "XInputExtension", out input, out ev, out er) == 0 || X.XIQueryVersion(d, ref major, ref minor) != 0) throw new Exception("This desktop is too old for Game chat: it has no XInput 2.2.");
+            X.XInitThreads(); X.setlocale(0, ""); d = X.XOpenDisplay(null); if (d == IntPtr.Zero) throw new Exception("Sidequip needs X11 or XWayland, and there is none here.");
+            root = X.XDefaultRootWindow(d); int ev, er, major = 2, minor = 2; if (X.XQueryExtension(d, "XInputExtension", out input, out ev, out er) == 0 || X.XIQueryVersion(d, ref major, ref minor) != 0) throw new Exception("This desktop is too old for Sidequip: it has no XInput 2.2.");
             onError = OnError; before = X.XSetErrorHandler(Marshal.GetFunctionPointerForDelegate(onError)); int a = 5, b = 0; X.XFixesQueryExtension(d, out ev, out er); X.XFixesQueryVersion(d, ref a, ref b); a = 0; b = 4; X.XCompositeQueryExtension(d, out ev, out er); X.XCompositeQueryVersion(d, ref a, ref b);
             var s = new X.SetAttributes { OverrideRedirect = 1 }; shield = X.XCreateWindow(d, root, 0, 0, 1, 1, 0, 0, 2 /* only takes clicks, shows nothing */, IntPtr.Zero, 1 << 9, ref s);
             blank = X.XCreatePixmapCursor(d, X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), new short[8], new short[8], 0, 0);

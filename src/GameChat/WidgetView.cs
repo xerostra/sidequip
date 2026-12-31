@@ -159,7 +159,7 @@ namespace GameChat
 
         // ---- Mouse
 
-        Border Under(Point p) { var v = this.InputHitTest(p) as Visual; while (v != null && v != this) { var b = v as Border; if (b != null && b.Tag is Act) return b; v = v.GetVisualParent(); } return null; }
+        Border Under(Point p) { var v = Style.At(this, p); while (v != null && v != this) { var b = v as Border; if (b != null && b.Tag is Act) return b; v = v.GetVisualParent(); } return null; }
         void Light(Border b, bool on) { if (b != null) b.Opacity = on && ((Act)b.Tag).Line == null ? .75 : 1; }
 
         public void Move(Point p)
@@ -184,7 +184,7 @@ namespace GameChat
     {
         readonly PixelRect screen; readonly PixelPoint from; readonly WidgetView view;
         // Grows from the widget's own corner, and stays on the screen.
-        public WidgetGlass(WidgetView view, double scale, PixelRect screen, PixelPoint from) : base("Game chat widget") { this.view = view; this.screen = screen; this.from = from; Scale = scale; Content = view; Fit(); view.Grown += Fit; }
+        public WidgetGlass(WidgetView view, double scale, PixelRect screen, PixelPoint from) : base("Sidequip widget") { this.view = view; this.screen = screen; this.from = from; Scale = scale; Content = view; Fit(); view.Grown += Fit; }
         void Fit() { Measured(view); int e = (int)(16 * Scale); var a = Area; Position = new PixelPoint(Math.Max(screen.X, Math.Min(from.X, screen.Right - e - a.Width)), Math.Max(screen.Y, Math.Min(from.Y, screen.Bottom - e - a.Height))); }
     }
 
@@ -192,7 +192,7 @@ namespace GameChat
     public class AddBar : Glass
     {
         readonly Border root; readonly Theme look;
-        public AddBar(Theme t, double scale) : base("Game chat add widget")
+        public AddBar(Theme t, double scale) : base("Sidequip add widget")
         {
             Scale = scale; look = t; bool soft = Style.Soft(t); var words = new TextBlock { Text = "Add widget", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = ChatView.Paint(t.Text), VerticalAlignment = VerticalAlignment.Center }; TextElement.SetFontFamily(words, new FontFamily(t.Font));
             root = new Border { Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Style.Icon("plus", ChatView.Paint(t.Accent), 16), words } }, Padding = new Thickness(14, 8, 16, 9), CornerRadius = new CornerRadius(t.Corner), Background = ChatView.Paint(t.Panel ?? t.Plate ?? "#281C27"), BorderThickness = new Thickness(soft ? 0 : 1), BorderBrush = ChatView.Paint(t.PanelEdge ?? t.Accent) };
@@ -207,7 +207,7 @@ namespace GameChat
     {
         readonly List<PinCard> samples = new List<PinCard>(); readonly List<Border> tiles = new List<Border>(); readonly Border root; readonly Theme theme;
 
-        public Tray(Theme t, double scale, PixelRect screen, int left, int top) : base("Game chat widgets")
+        public Tray(Theme t, double scale, PixelRect screen, int left, int top) : base("Sidequip widgets")
         {
             Scale = scale; theme = t; bool soft = Style.Soft(t); var now = DateTime.UtcNow; double most = Math.Min(1240, screen.Width / scale - 32);
             Func<string, double, bool, TextBlock> words = (s, size, strong) => new TextBlock { Text = s, FontSize = size, FontWeight = strong ? FontWeight.SemiBold : FontWeight.Normal, Foreground = ChatView.Paint(strong ? t.Text : t.Notice), TextWrapping = TextWrapping.Wrap };

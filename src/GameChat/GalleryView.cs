@@ -65,7 +65,7 @@ namespace GameChat
 
         public static string ShareWith(ITransport to, Gallery store, Entry[] es)
         {
-            if (to.Room == null) return "To share with friends, join a room in the Game chat window first."; if (es.Length == 0) return "There is nothing here to share.";
+            if (to.Room == null) return "To share with friends, join a room in the Sidequip window first."; if (es.Length == 0) return "There is nothing here to share.";
             var s = store.Find(es[0].Section); var b = new Bundle { Game = s.Game ?? "", Section = s.Id == Gallery.General ? "" : s.Name };
             foreach (var e in es.Take(Bundle.Most)) { var path = store.PathOf(e); b.Posts.Add(new Post { Text = e.Text, Tab = e.Tab, Open = path == null ? (Func<Picture>)null : () => Pictures.ForFriends(path) }); }
             to.Share(b); return es.Length == 1 ? "Sending it to the room." : "Sending " + b.Posts.Count + " things to the room. You can go on playing.";
@@ -369,7 +369,7 @@ namespace GameChat
 
         // ---- Mouse
 
-        Border Under(Point p) { var v = this.InputHitTest(p) as Visual; while (v != null && v != this) { var b = v as Border; if (b != null && b.Tag is Act) return b; v = v.GetVisualParent(); } return null; }
+        Border Under(Point p) { var v = Style.At(this, p); while (v != null && v != this) { var b = v as Border; if (b != null && b.Tag is Act) return b; v = v.GetVisualParent(); } return null; }
 
         void Light(Border b, bool on)
         {
@@ -437,7 +437,7 @@ namespace GameChat
 
         public GalleryWindow(Gallery store, Theme theme, Action<string> recycle)
         {
-            Title = "Game chat gallery"; Width = 1120; Height = 760; MinWidth = 640; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Icon = MainWindow.DrawIcon();
+            Title = "Sidequip gallery"; Width = 1120; Height = 760; MinWidth = 640; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Icon = MainWindow.DrawIcon();
             View = new GalleryView(store, theme, 16, null, true) { Recycle = recycle }; Content = new Panel { Children = { engine, View } }; View.Closed += Close; View.Engine = engine;
             AddHandler(PointerMovedEvent, (o, e) => View.Move(e.GetPosition(View)), Avalonia.Interactivity.RoutingStrategies.Tunnel);
             AddHandler(PointerPressedEvent, (o, e) => { e.Handled = true; engine.Focus(); if (e.GetCurrentPoint(View).Properties.IsLeftButtonPressed) View.Press(e.GetPosition(View)); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);

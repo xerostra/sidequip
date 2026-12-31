@@ -19,12 +19,15 @@ namespace GameChat
 
         public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new SimpleTheme()); }
 
+        // Sidequip used to be called Game chat. Whoever has a folder from then keeps using it.
+        public static string Kept(string folder, string before) { var old = Path.Combine(folder, before); return Directory.Exists(old) ? old : Path.Combine(folder, "Sidequip"); }
+
         public static IPlatform MakePlatform()
         {
             if (OperatingSystem.IsWindows()) return new Windows.WindowsPlatform();
             if (OperatingSystem.IsLinux()) return new Linux.X11Platform();
             if (OperatingSystem.IsMacOS()) return new Mac.MacPlatform();
-            throw new PlatformNotSupportedException("Game chat doesn't run on this system yet.");
+            throw new PlatformNotSupportedException("Sidequip doesn't run on this system yet.");
         }
 
         public override void OnFrameworkInitializationCompleted()
@@ -44,7 +47,7 @@ namespace GameChat
                 var themes = new ThemeStore(Path.Combine(AppContext.BaseDirectory, "themes"), Path.Combine(Data, "themes"));
                 var matrix = cfg.Local ? null : new Matrix(platform.Secrets(Data), url => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }));
                 var pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-                try { gallery = new Gallery(Own || pictures == "" ? Path.Combine(Data, "gallery") : Path.Combine(pictures, "Game chat")); }
+                try { gallery = new Gallery(Own || pictures == "" ? Path.Combine(Data, "gallery") : Kept(pictures, "Game chat")); }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { gallery = new Gallery(Path.Combine(Data, "gallery")); trouble = "Your gallery folder can't be opened right now, so new things are kept in " + gallery.Folder + ". " + e.Message; }
                 main = new MainWindow(cfg, matrix, ini, themes, platform);
                 // A full disk or a locked file is worth a message, not the end of the chat.
@@ -96,10 +99,10 @@ namespace GameChat
         void AddTray()
         {
             var menu = new NativeMenu();
-            var open = new NativeMenuItem("Open Game chat"); open.Click += delegate { main.Open(); }; menu.Add(open);
+            var open = new NativeMenuItem("Open Sidequip"); open.Click += delegate { main.Open(); }; menu.Add(open);
             var pics = new NativeMenuItem("Open gallery"); pics.Click += delegate { OpenGallery(); }; menu.Add(pics);
             var quit = new NativeMenuItem("Quit"); quit.Click += delegate { main.Quit(); }; menu.Add(quit);
-            tray = new TrayIcon { Icon = MainWindow.DrawIcon(), ToolTipText = "Game chat", Menu = menu };
+            tray = new TrayIcon { Icon = MainWindow.DrawIcon(), ToolTipText = "Sidequip", Menu = menu };
             tray.Clicked += delegate { main.Open(); };
             TrayIcon.SetIcons(this, new TrayIcons { tray });
         }
@@ -109,12 +112,12 @@ namespace GameChat
     {
         public static event Action ShowAsked;
 
-        // Usage: GameChat [--data folder]
+        // Usage: Sidequip [--data folder]
         [STAThread]
         static int Main(string[] args)
         {
             int i = Array.IndexOf(args, "--data");
-            App.Data = Path.GetFullPath(i >= 0 && i + 1 < args.Length ? args[i + 1] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameChat"));
+            App.Data = Path.GetFullPath(i >= 0 && i + 1 < args.Length ? args[i + 1] : App.Kept(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameChat"));
             App.Own = i >= 0;
             // One copy per settings folder. Starting it again just brings up the running one's window.
             var id = "GameChat." + Environment.UserName + "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(App.Data.ToLowerInvariant()))).Substring(0, 16);

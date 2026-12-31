@@ -37,7 +37,7 @@ namespace GameChat.Mac
 
         static readonly string[] players = { "com.spotify.client", "Spotify", "com.apple.Music", "Apple Music" }; static readonly HashSet<string> asked = new HashSet<string>();
         static bool Running(string id) { return M.Pool(() => { var s = M.Text(id); try { return M.Call(M.Call(M.Class("NSRunningApplication"), "runningApplicationsWithBundleIdentifier:", s), "count") != IntPtr.Zero; } finally { M.CFRelease(s); } }); }
-        // The first time, the Mac asks whether Game chat may do this, and waits for the answer.
+        // The first time, the Mac asks whether Sidequip may do this, and waits for the answer.
         static string Tell(string id, string what) { bool first; lock (asked) first = asked.Add(id); return Tool.Run("osascript", first ? 60000 : 2000, "-e", "tell application id \"" + id + "\" to " + what); }
 
         public static Song[] Songs()

@@ -59,12 +59,12 @@
       <StackPanel DockPanel.Dock="Bottom">
         <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#FFC38F" Margin="0,0,0,14" AutomationProperties.LiveSetting="Assertive"/>
         <TextBlock Classes="note" Text="Closing this window keeps chat running."/>
-        <Button x:Name="Quit" Classes="quiet" HorizontalAlignment="Left" Margin="-8,4,0,-8" Content="Quit Game chat"/>
+        <Button x:Name="Quit" Classes="quiet" HorizontalAlignment="Left" Margin="-8,4,0,-8" Content="Quit Sidequip"/>
       </StackPanel>
       <Grid>
         <StackPanel x:Name="SignedOut">
           <TextBlock Classes="heading" Text="Sign in to start chatting"/>
-          <TextBlock Classes="note" Margin="0,8,0,20" Text="Game chat uses Matrix, a free and open chat service. Your browser opens so you can sign in or create an account."/>
+          <TextBlock Classes="note" Margin="0,8,0,20" Text="Sidequip uses Matrix, a free and open chat service. Your browser opens so you can sign in or create an account."/>
           <TextBlock Classes="label" Text="Matrix server"/><TextBox x:Name="Server" Text="matrix.org" AutomationProperties.Name="Matrix server"/>
           <Button x:Name="SignIn" Classes="main" Margin="0,14,0,0" Content="Sign in"/>
           <TextBlock Classes="note" Margin="0,20,0,0" Text="Playing alone? You don't need an account. What you write, snip and pin is kept in your gallery, only for you."/>

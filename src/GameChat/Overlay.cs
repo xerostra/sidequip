@@ -35,7 +35,7 @@ namespace GameChat
         public Overlay(Config cfg, ITransport transport, ThemeStore themes, IPlatform platform, PinStore pins, Gallery store)
         {
             this.cfg = cfg; this.transport = transport; this.themes = themes; this.platform = platform; this.pins = pins; this.store = store;
-            window = new Window { Title = "Game chat overlay", Content = view, WindowDecorations = WindowDecorations.None, Background = Brushes.Transparent, TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
+            window = new Window { Title = "Sidequip overlay", Content = view, WindowDecorations = WindowDecorations.None, Background = Brushes.Transparent, TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
                 ShowInTaskbar = false, ShowActivated = false, Topmost = true, CanResize = false, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.Manual };
             window.Deactivated += delegate { if (open && fullBlock) Close(false); };   // e.g. Alt+Tab
             view.Input.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
@@ -204,7 +204,7 @@ namespace GameChat
             {
                 if (button != 0) { var i = card.ItemAt(At); if (i != null) OpenPanel(card, i); return; }
                 if (card.OnClose(At)) { if (card.Pin.Kind == "plan") { card.Pin.Count = 1; Safely(pins.Save); } else Safely(() => pins.Remove(card.Pin)); ShowCards(game); return; }
-                if (card.OnShow(At)) { card.NextShow(); Safely(pins.Save); view.Tell(card.Pin.Hide ? "This one now only shows while chat is open." : cfg.PinsWhilePlaying ? "This one now stays on the screen while you play." : "This one would stay while you play, but pins while playing are turned off in the Game chat window."); return; }
+                if (card.OnShow(At)) { card.NextShow(); Safely(pins.Save); view.Tell(card.Pin.Hide ? "This one now only shows while chat is open." : cfg.PinsWhilePlaying ? "This one now stays on the screen while you play." : "This one would stay while you play, but pins while playing are turned off in the Sidequip window."); return; }
                 if (card.OnFade(At)) { card.NextFade(); Safely(pins.Save); return; }
                 if (card.Click(At) || card.TakeSlider(At)) return;
                 dragged = card; dragX = px - card.Position.X; dragY = py - card.Position.Y; return;
@@ -361,7 +361,7 @@ namespace GameChat
         void ShowWho() { view.Who = Alone ? "Only you" : "To friends"; view.Hint = Alone ? "Write a note to yourself" : transport.Hint; }
         void SwitchWho()
         {
-            if (transport.Room == null) { view.Tell("To write to friends, join a room in the Game chat window first."); return; }
+            if (transport.Room == null) { view.Tell("To write to friends, join a room in the Sidequip window first."); return; }
             if (!cfg.Solo.Remove(game.Name)) cfg.Solo.Add(game.Name); if (SettingsChanged != null) SettingsChanged(); ShowWho(); if (attachment != null) Attach(attachment, caption);
             view.Tell(Alone ? "In this game, what you write is saved for you and not sent." : "In this game, what you write goes to your friends again.");
         }
@@ -542,13 +542,13 @@ namespace GameChat
             if (o.Kind == "here") { if (open) Here(o.Text); return false; }
             if (o.Kind == "ignore" || o.Kind == "unignore")
             {
-                bool on = o.Kind == "ignore"; var none = transport.Ignored; string id = null, no = transport.Room == null ? "To ignore someone, join a room in the Game chat window first." : !on && none.Length == 0 ? "You aren't ignoring anyone." : o.Text == "" ? "Write a name. Tab goes through the names." : (id = transport.Ignore(o.Text, on)) == null ? on ? "Nobody here has that name. Type /ignore and press Tab to go through the names." : "You aren't ignoring anyone called that. You ignore " + string.Join(", ", none) + "." : null;
+                bool on = o.Kind == "ignore"; var none = transport.Ignored; string id = null, no = transport.Room == null ? "To ignore someone, join a room in the Sidequip window first." : !on && none.Length == 0 ? "You aren't ignoring anyone." : o.Text == "" ? "Write a name. Tab goes through the names." : (id = transport.Ignore(o.Text, on)) == null ? on ? "Nobody here has that name. Type /ignore and press Tab to go through the names." : "You aren't ignoring anyone called that. You ignore " + string.Join(", ", none) + "." : null;
                 if (no != null) { Notice(no, open); return false; } var name0 = transport.NameOf(id); if (on) { view.Remove(id); if (lastFrom == name0) lastFrom = null; }
                 AddLine(new Message { Text = on ? "You won't see anything from " + name0 + " any more, and they aren't told. To undo it, type /unignore " + name0 + "." : "You see what " + name0 + " writes again, from now on." }); return true;
             }
             if (o.Kind == "plan")
             {
-                if (Alone) { Notice(transport.Room == null ? "To plan with friends, join a room in the Game chat window first." : "You're writing only to yourself here. Switch to friends first, or use /clock for just you.", open); return false; }
+                if (Alone) { Notice(transport.Room == null ? "To plan with friends, join a room in the Sidequip window first." : "You're writing only to yourself here. Switch to friends first, or use /clock for just you.", open); return false; }
                 var w = Widget.Make("clock", Emoji.Expand(o.Text)); transport.Send(w.Message.Text, null, DateTime.UtcNow + Widget.Left(w, DateTime.Now)); Remember(text.Trim()); return true;
             }
             if (o.Text == "" && o.Up == null && o.Down == null && open) { Clear(); var c = Add(o.Kind); if (!Widget.Bare(o.Kind)) OpenPanel(c, null); return false; }
@@ -564,7 +564,7 @@ namespace GameChat
         string Whom(Command.Order o, out string words) { words = o.Text; return o.Kind == "reply" ? lastFrom : Command.Whom(o.Text, transport.People, out words); }
         bool Whisper(Command.Order o, Picture p, bool tell)
         {
-            string words; var to = Whom(o, out words); string no = transport.Room == null ? "To whisper, join a room in the Game chat window first." : to == null ? o.Kind == "reply" ? "Nobody has whispered to you yet." : o.Text == "" ? "Write a name and a message. Tab goes through the names." : Command.Whom(o.Text, transport.Ignored, out words) != null ? "You are ignoring them. Type /unignore first." : "Nobody here has that name. Type /w and press Tab to go through the names." : words == "" && p == null ? "Write something for " + to + " too." : null;
+            string words; var to = Whom(o, out words); string no = transport.Room == null ? "To whisper, join a room in the Sidequip window first." : to == null ? o.Kind == "reply" ? "Nobody has whispered to you yet." : o.Text == "" ? "Write a name and a message. Tab goes through the names." : Command.Whom(o.Text, transport.Ignored, out words) != null ? "You are ignoring them. Type /unignore first." : "Nobody here has that name. Type /w and press Tab to go through the names." : words == "" && p == null ? "Write something for " + to + " too." : null;
             if (no != null) { Notice(no, tell); return false; } transport.Send(words, p, null, to); return true;
         }
 

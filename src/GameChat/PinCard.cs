@@ -37,7 +37,7 @@ namespace GameChat
         const double Edge = 16, Bar = 168;
         public event Action<string, Item> Did;   // a widget's button: plus, minus, toggle, reset, edit, add, tick, line, clear
 
-        public PinCard(Pin pin, Theme theme, PixelRect screen, double scale, Func<Pin, Task<Bitmap>> loader) : base("Game chat pin")
+        public PinCard(Pin pin, Theme theme, PixelRect screen, double scale, Func<Pin, Task<Bitmap>> loader) : base("Sidequip pin")
         {
             bool soft = Style.Soft(theme); Pin = pin; this.screen = screen; Look = theme; Scale = scale; var m = pin.Message;
             root.Background = ChatView.Paint(theme.Plate); root.BorderBrush = ChatView.Paint(theme.Accent); root.BorderThickness = new Thickness(soft ? 0 : 3, 0, 0, 0); root.CornerRadius = new CornerRadius(theme.Corner);
@@ -321,7 +321,7 @@ namespace GameChat
     // A picture from the chat, big, until the next click.
     public class Viewer : Glass
     {
-        public Viewer(Picture p, PixelRect screen, double scale, Task<Bitmap> small, Func<Task<Bitmap>> full) : base("Game chat picture")
+        public Viewer(Picture p, PixelRect screen, double scale, Task<Bitmap> small, Func<Task<Bitmap>> full) : base("Sidequip picture")
         {
             Scale = scale; var image = new Image { Stretch = Stretch.Uniform }; var root = new Border { Child = image, Background = Brushes.Black, Padding = new Thickness(2) }; Content = root;
             Action<Bitmap> show = b =>
@@ -338,7 +338,7 @@ namespace GameChat
     // Our own mouse pointer: the game may hide, lock or recenter the real one.
     public class Pointer : Glass
     {
-        public Pointer() : base("Game chat pointer")
+        public Pointer() : base("Sidequip pointer")
         {
             Content = new Canvas { Width = 22, Height = 28, Children = { new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,1 L1,20 L6,15.5 L9.5,23.5 L13,22 L9.5,14 L16,14 Z"), Fill = Brushes.White, Stroke = ChatView.Paint("#281C27"), StrokeThickness = 1.6, StrokeJoin = PenLineJoin.Round } } };
         }
@@ -397,9 +397,9 @@ namespace GameChat
     {
         public readonly SnipView View; readonly Shot clean, full; public Shot Clean { get { return clean; } }
         public Shot Shot { get { return View.Ours && full != null ? full : clean; } }
-        public SnipWindow(Shot clean, Shot full, bool ours, double scale) : base("Game chat snip") { this.clean = clean; this.full = full; Scale = scale; Content = View = new SnipView(clean.ToBitmap(), full == null ? null : full.ToBitmap(), scale) { Ours = ours }; }
+        public SnipWindow(Shot clean, Shot full, bool ours, double scale) : base("Sidequip snip") { this.clean = clean; this.full = full; Scale = scale; Content = View = new SnipView(clean.ToBitmap(), full == null ? null : full.ToBitmap(), scale) { Ours = ours }; }
     }
 
     // Holds the gallery over the game.
-    public class GalleryGlass : Glass { public GalleryGlass(GalleryView view, double scale) : base("Game chat gallery") { Scale = scale; Content = view; } }
+    public class GalleryGlass : Glass { public GalleryGlass(GalleryView view, double scale) : base("Sidequip gallery") { Scale = scale; Content = view; } }
 }

@@ -260,7 +260,7 @@ namespace GameChat.Mac
 
         public Shot Capture(PixelRect a, IntPtr[] without)
         {
-            if (M.CGPreflightScreenCaptureAccess() == 0) { M.CGRequestScreenCaptureAccess(); throw new Exception("your Mac doesn't let Game chat see the screen yet. Allow it in System Settings, Privacy & Security, Screen Recording, and start Game chat again."); }
+            if (M.CGPreflightScreenCaptureAccess() == 0) { M.CGRequestScreenCaptureAccess(); throw new Exception("your Mac doesn't let Sidequip see the screen yet. Allow it in System Settings, Privacy & Security, Screen Recording, and start Sidequip again."); }
             var s = new Shot { W = a.Width, H = a.Height, Pixels = new byte[a.Width * a.Height * 4] }; var w = without.Length == 0 ? null : M.Pool(() => { int p = FrontPid(); return p == Environment.ProcessId ? null : WindowOf(p); }); var part = w == null ? default(PixelRect) : w.Place.Intersect(a);
             bool done = part.Width > 0 && part.Height > 0 && Take(s, a, w.Place, "-o", "-l" + w.Id); if (done && part == a) return s; var under = done ? s : null; var all = new Shot { W = a.Width, H = a.Height, Pixels = new byte[s.Pixels.Length] };
             if (!Take(all, a, a, "-R" + a.X + "," + a.Y + "," + a.Width + "," + a.Height)) { if (done) return s; throw new Exception("the Mac didn't give one."); }
@@ -286,7 +286,7 @@ namespace GameChat.Mac
         // ---- Permission, and what the system itself does
 
         void AskOnce() { M.Pool(() => { var k = M.Text("AXTrustedCheckOptionPrompt"); try { return M.AXIsProcessTrustedWithOptions(M.Call(M.Class("NSDictionary"), "dictionaryWithObject:forKey:", M.Call(M.Class("NSNumber"), "numberWithInt:", (IntPtr)1), k)); } finally { M.CFRelease(k); } }); }
-        public string Warning { get { return M.AXIsProcessTrusted() != 0 ? null : "Your Mac doesn't let Game chat use the keyboard in games yet. Allow it in System Settings, Privacy & Security, Accessibility. The chat key works a moment later."; } }
+        public string Warning { get { return M.AXIsProcessTrusted() != 0 ? null : "Your Mac doesn't let Sidequip use the keyboard in games yet. Allow it in System Settings, Privacy & Security, Accessibility. The chat key works a moment later."; } }
 
         public ISecretStore Secrets(string folder) { return new PrivateFile(Path.Combine(folder, "login.dat")); }
         public bool ReducedMotion { get { return M.Yes(Desktop, "accessibilityDisplayShouldReduceMotion"); } }

@@ -276,7 +276,7 @@ public class MainWindow
     {
         if (window == null)
         {
-            window = new Window { Title = "Game chat", Content = Root, Width = 940, Height = 760, MinWidth = 860, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() };
+            window = new Window { Title = "Sidequip", Content = Root, Width = 940, Height = 760, MinWidth = 860, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() };
             window.Closing += (o, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Flush(); refresh.Stop(); window.Hide(); } };
             var screen = window.Screens.Primary; if (screen != null) window.Height = Math.Max(480, Math.Min(760, screen.WorkingArea.Height / screen.Scaling - 40));
         }

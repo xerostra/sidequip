@@ -7,10 +7,14 @@ Text chat with your friends on top of any game. Press a key, type, send, and you
 - Snip a piece of the screen for your friends, keep pictures in a gallery, and pin counters, timers and notes.
 - Looks are plain `.theme` files anyone can make.
 
+Get it from [Releases](https://github.com/xerostra/sidequip/releases).
+
 | System | State |
 | --- | --- |
 | Windows | Works |
-| Linux (X11) | Passes its checks on test screens, not yet tried on a real desktop |
-| macOS | First version, being checked |
+| Linux | Passes its checks on test screens, not yet tried on a real desktop. On Wayland it needs a game that runs through XWayland, as most Proton games do |
+| macOS | Experimental: its parts pass a check on a real Mac, the whole app has not been tried |
 
 Building needs the .NET 10 SDK: `publish.ps1` makes the app, `check.ps1`, `check-linux.ps1` and `check-mac.sh` run the checks.
+
+Licensed under [MIT](LICENSE).
