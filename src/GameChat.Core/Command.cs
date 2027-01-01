@@ -19,6 +19,7 @@ namespace GameChat
             new Command { Kind = "plan", Also = new[] { "together" }, Takes = "what time", Example = "Such as /plan Raid 21:00. Everyone in the room sees it in their own time and is reminded." },
             new Command { Kind = "whisper", Also = new[] { "w", "tell", "msg" }, Takes = "name message", Example = "Such as /w Rin meet me at the base. Only Rin gets it. Tab goes through the names." },
             new Command { Kind = "reply", Also = new[] { "r" }, Takes = "message", Example = "Answers the last person who whispered to you, and only them." },
+            new Command { Kind = "room", Also = new[] { "channel" }, Takes = "name", Example = "Such as /room Astroneer, to chat there whenever you're in this program. Tab goes through your rooms." },
             new Command { Kind = "ignore", Also = new[] { "block" }, Takes = "name", Example = "Such as /ignore Rin, to see nothing Rin writes, whispers or plans. Rin isn't told." },
             new Command { Kind = "unignore", Also = new[] { "unblock" }, Takes = "name", Example = "To hear from someone again. Tab goes through who you ignore." },
             new Command { Kind = "here", Also = new[] { "pos", "where", "xyz" }, Takes = "what", Example = "Such as /here cave with titanium. Adds the coordinates on your screen, and you check them before sending." },
@@ -67,7 +68,7 @@ namespace GameChat
         {
             var m = shape.Match(text); var word = m.Groups[1].Value.ToLowerInvariant(); var c = All.FirstOrDefault(x => x.Kind == word || x.Also.Contains(word));
             if (c == null) return new Order { Trouble = word == "" ? "Pick one of these, or keep typing." : "There is no /" + word + ". To send it as a message, start with two slashes." };
-            var o = new Order { Kind = c.Kind, Text = m.Groups[2].Value.Trim() }; if (c.Private || c.Person || c.Kind == "here") return o; if (c.Kind == "note") { o.Text = Regex.Replace(o.Text, @"\s*;\s*", "\n"); return o; }
+            var o = new Order { Kind = c.Kind, Text = m.Groups[2].Value.Trim() }; if (c.Private || c.Person || c.Kind == "here" || c.Kind == "room") return o; if (c.Kind == "note") { o.Text = Regex.Replace(o.Text, @"\s*;\s*", "\n"); return o; }
             if (c.Kind == "plan") { var p = Widget.Make("clock", o.Text); if (p.At < 0 || p.Message.Text == "") o.Trouble = "Write what and when, such as /plan Raid 21:00."; return o; }
             bool timed = c.Kind == "countdown" || c.Kind == "stopwatch" || c.Kind == "microphone";
             o.Text = Regex.Replace(o.Text, @"(?<=^|\s)([+-])(\S+)", k =>

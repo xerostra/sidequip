@@ -49,9 +49,17 @@ namespace GameChat
     }
 
     // A chat service. Events may be raised from any thread.
+    // Asked: you are invited, by From, and not in it yet.
+    public class RoomInfo { public string Id, Name, From; public bool Open, Encrypted, Asked; public bool Usable { get { return !Asked && !Encrypted; } } }
+
     public interface ITransport
     {
         event Action<Message> Received;
+        event Action Moved;               // to another room: what was said in the last one no longer belongs on the screen
+        RoomInfo[] Rooms { get; }         // all you are in or invited to
+        string Main { get; }              // the room for every program without one of its own
+        void Follow(string room);         // be in this room now; null, or one you aren't in: the main one
+        string RoomName { get; }          // null when it isn't known
         void Send(string text, Picture picture = null, DateTime? plan = null, string to = null);   // with a time, the text is what to do together; with a name, only that person gets it
         void Share(Bundle b);             // with the whole room; says itself when something went wrong
         string[] People { get; }          // who you can whisper to
@@ -75,14 +83,17 @@ namespace GameChat
     // For tests: shows your own messages only, nothing leaves the PC.
     public class LocalEcho : ITransport
     {
-        public event Action<Message> Received;
+        public event Action<Message> Received; public event Action Moved;
+        static readonly RoomInfo[] rooms = { new RoomInfo { Id = "local", Name = "Friends" }, new RoomInfo { Id = "cave", Name = "Cave crew" } }; string room = "local";
+        public RoomInfo[] Rooms { get { return rooms; } } public string Main { get { return "local"; } } public string RoomName { get { return room == "local" ? null : "Cave crew"; } }
+        public void Follow(string to) { if (!rooms.Any(r => r.Id == to)) to = Main; if (to == room) return; room = to; if (Moved != null) Moved(); }
         public string[] People { get { return new[] { "Rin", "Rin Two", "Mika" }.Except(ignored).ToArray(); } }
         readonly List<string> ignored = new List<string>(); public string[] Ignored { get { return ignored.ToArray(); } } public string NameOf(string account) { return account; }
         public string Ignore(string who, bool on) { var id = (on ? People : Ignored).FirstOrDefault(n => string.Equals(n, who, StringComparison.OrdinalIgnoreCase)); if (id != null) if (on) ignored.Add(id); else ignored.Remove(id); return id; }
         public void Hear(Message m) { if (m.From == null) m.From = m.Name; if (!ignored.Contains(m.From) && Received != null) Received(m); }
         public void Send(string text, Picture picture = null, DateTime? plan = null, string to = null) { var m = new Message { Whisper = to, Id = Guid.NewGuid().ToString(), Name = "Me", Own = true, Text = Emoji.Expand(text), Picture = picture }; if (plan != null) Widget.Tell(m, m.Text, plan.Value); if (Received != null) Received(m); }
         public void Share(Bundle b) { foreach (var p in b.Posts) if (p.Open != null) p.Picture = p.Open(); var m = new Message { Id = Guid.NewGuid().ToString(), Name = "Me", Own = true }; Bundle.Tell(m, b); if (Received != null) Received(m); }
-        public string Room { get { return "local"; } }
+        public string Room { get { return room; } }
         public byte[] Fetch(Picture p, bool full) { if (p.Data != null) return p.Data; throw new Exception("no pictures here"); }
         public byte[] Fetch(Clip c) { if (c.Data != null) return c.Data; throw new Exception("nothing to play here"); }
         public string Self { get { return "Me"; } }

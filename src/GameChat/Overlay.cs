@@ -49,6 +49,7 @@ namespace GameChat
             platform.Finishing += send => Caught(() => { if (gallery != null || snip != null || panel != null) return; if (send) Send(edit.Text); edit.Set(""); });
             platform.Finished += () => Caught(() => Close(false));
             transport.Received += m => Dispatcher.UIThread.Post(() => { AddLine(m); if (m.Whisper != null && !m.Own) lastFrom = m.Whisper; if (m.Plan != null) Planned(m); });
+            transport.Moved += () => Dispatcher.UIThread.Post(() => { view.Clear(); lastFrom = null; });
             platform.SnipPressed += () => Dispatcher.UIThread.Post(() => { if (!paused) StartSnip(); });
             platform.GalleryPressed += () => Dispatcher.UIThread.Post(() => { if (!paused) { if (!open) Open(); if (gallery == null) OpenGallery(); } });
             platform.QuickPressed += () => Dispatcher.UIThread.Post(Quick); platform.WidgetKey += k => Dispatcher.UIThread.Post(() => WidgetKey(k)); platform.KeyAsked += k => Dispatcher.UIThread.Post(() => { if (panel != null) panel.Chosen(k); });
@@ -114,7 +115,7 @@ namespace GameChat
             if (!open)
             {
                 Wear(front.Name);
-                ShowCards(Over(front) ? front : null);
+                ShowCards(Over(front) ? front : null); Follow(front, false);
                 Used(front.Name);
                 if ((view.ShownLines == 0 || Stopped || !cfg.Shows(front.Name)) && window.IsVisible) { window.Hide(); shownFor = null; }
             }
@@ -145,7 +146,7 @@ namespace GameChat
             open = true; closing = false; recall = typed.Count; SetKeys(game);
             mouse = platform.StartMouse(game.Handle);
             if (fullBlock || !mouse) platform.ShowShield(game.Screen, mouse || !fullBlock);
-            ShowWho(); view.SetOpen(true); if (unsaved != null) { Attach(unsaved, ""); unsaved = null; }
+            Follow(game, true); ShowWho(); view.SetOpen(true); if (unsaved != null) { Attach(unsaved, ""); unsaved = null; }
             Place(game, fullBlock); Style.Pop(view); ShowCards(game);
             // Ours starts where the game's pointer is, or where you left it when the game hides its own. It shows once you move the mouse.
             if (mouse) { if (showing || before == null || before.Handle != game.Handle || px == 0 && py == 0) { px = real.X; py = real.Y; } aimed = showing; pointer.Scale = Scale; Clip(); }
@@ -391,7 +392,24 @@ namespace GameChat
 
         // Without a room, everything you write is for yourself.
         bool Alone { get { return transport.Room == null || cfg.Solo.Contains(game.Name); } }
-        void ShowWho() { view.Who = Alone ? "Only you" : "To friends"; view.Hint = Alone ? "Write a note to yourself" : transport.Hint; }
+        // A program can have its own room. Passing one on the way to another, as with Alt+Tab, doesn't count.
+        string visiting; DateTime arrived;
+        void Follow(GameWindow g, bool now)
+        {
+            if (!Over(g)) return; if (visiting != g.Name) { visiting = g.Name; arrived = DateTime.UtcNow; }
+            if (now || DateTime.UtcNow - arrived > TimeSpan.FromSeconds(1.5)) transport.Follow(cfg.RoomFor(g.Name));
+        }
+
+        void ChooseRoom(string name)
+        {
+            var all = transport.Rooms.Where(r => r.Usable).ToArray(); var to = all.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.CurrentCultureIgnoreCase));
+            if (to == null) { Notice(all.Length == 0 ? "To get rooms to choose from, create or join one in the Timpa window." : (name == "" ? "Write a room's name, or press Tab to go through them." : "You aren't in a room called that.") + " You have " + string.Join(", ", all.Select(r => r.Name).Take(8)) + (all.Length > 8 ? " and more." : "."), open); return; }
+            if (to.Id == transport.Main) cfg.GameRoom.Remove(game.Name); else cfg.GameRoom[game.Name] = to.Id; cfg.Solo.Remove(game.Name); if (SettingsChanged != null) SettingsChanged();
+            Follow(game, true); if (open) { Clear(); ShowWho(); } Notice("In " + game.Name + " you now chat in " + to.Name + ".", open);
+        }
+
+        string Friends { get { var n = transport.RoomName; return n == null ? "To friends" : "To " + (n.Length > 24 ? n.Substring(0, 22).TrimEnd() + "..." : n); } }
+        void ShowWho() { view.Who = Alone ? "Only you" : Friends; view.Hint = Alone ? "Write a note to yourself" : transport.Hint; }
         void SwitchWho()
         {
             if (transport.Room == null) { view.Tell("To write to friends, join a room in the Timpa window first."); return; }
@@ -565,6 +583,7 @@ namespace GameChat
             var o = Command.Read(text.Trim()); if (o.Trouble == null && o.Up != null && Hotkey.Base(o.Up) == cfg.Key || o.Down != null && Hotkey.Base(o.Down) == cfg.Key) o.Trouble = "That's your chat key. Pick another one.";
             if (o.Trouble != null) { Notice(o.Trouble, open); return false; }
             if (o.Kind == "whisper" || o.Kind == "reply") { if (!Whisper(o, null, open)) return false; Remember(text.Trim()); return true; }
+            if (o.Kind == "room") { ChooseRoom(o.Text); return false; }
             if (o.Kind == "here") { if (open) Here(o.Text); return false; }
             if (o.Kind == "ignore" || o.Kind == "unignore")
             {
@@ -597,7 +616,7 @@ namespace GameChat
         // The button under the text box says who will read it.
         void ShowReader()
         {
-            var t = Input ?? ""; string words, to = null; if (Command.Is(t) && transport.Room != null) { var o = Command.Read(t); if (o.Kind == "whisper" || o.Kind == "reply") to = Whom(o, out words); } var who = to == null ? Alone ? "Only you" : "To friends" : "Only " + to; if (view.Who != who) view.Who = who;
+            var t = Input ?? ""; string words, to = null; if (Command.Is(t) && transport.Room != null) { var o = Command.Read(t); if (o.Kind == "whisper" || o.Kind == "reply") to = Whom(o, out words); } var who = to == null ? Alone ? "Only you" : Friends : "Only " + to; if (view.Who != who) view.Who = who;
         }
 
         // Only while playing: with the chat open, those keys type.
@@ -712,10 +731,11 @@ namespace GameChat
         void Playing(Song[] all) { songs = all; songNow = Song.Pick(all, picked); songKnown = true; foreach (var c in cards) if (c.Pin.Kind == "music") { c.Players = all.Length; c.Song0 = songNow; } }
 
         // Goes to the player on the card, so it never pauses another one.
+        System.Threading.Tasks.Task pressing = System.Threading.Tasks.Task.CompletedTask;   // one after the other, in the order you pressed them
         async void Media(string what)
         {
             if (what == "player") { if (songs.Length > 1 && songNow != null) { var ids = songs.Select(s => s.Id).OrderBy(i => i, StringComparer.Ordinal).ToArray(); picked = ids[(Array.IndexOf(ids, songNow.Id) + 1) % ids.Length]; Playing(songs); } return; }
-            var mine = picked; try { bool done = await Task.Run(() => { var to = Song.Pick(platform.Songs(), mine); return platform.Media(what, to == null ? null : to.Id); }); if (!done && open) view.Tell("The player didn't do that. Some websites can't skip songs."); await Task.Delay(400); measured = default(DateTime); Flash(Of("music")); Measure(); } catch (Exception) { }
+            var mine = picked; try { var turn = pressing.ContinueWith(_ => { var to = Song.Pick(platform.Songs(), mine); return platform.Media(what, to == null ? null : to.Id); }, TaskScheduler.Default); pressing = turn; bool done = await turn; if (!done && open) view.Tell("The player didn't do that. Some websites can't skip songs."); await Task.Delay(400); measured = default(DateTime); Flash(Of("music")); Measure(); } catch (Exception) { }
         }
 
         // Reminds you to rest after so long, counted over every program.
@@ -845,7 +865,7 @@ namespace GameChat
         // Page Up/Down scroll the history, Up/Down bring back what you sent, Tab picks the suggested emoji.
         // Pressing Tab again goes on to the next one, with Shift to the one before.
         string tabFrom, tabTo; int tabAt;
-        string[] Fills(string t) { if (Command.Find(t).Any(c => c.Kind == "whisper" || c.Person) && t.Contains(' ')) return Command.Fill(t, kind => kind == "unignore" ? transport.Ignored : transport.People); return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
+        string[] Fills(string t) { if (Command.Find(t).Any(c => c.Kind == "whisper" || c.Kind == "room" || c.Person) && t.Contains(' ')) return Command.Fill(t, kind => kind == "room" ? transport.Rooms.Where(r => r.Usable).Select(r => r.Name ?? "") : kind == "unignore" ? transport.Ignored : transport.People); return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
         void Fill(int by)
         {
             var o = Input == tabTo ? Fills(tabFrom) : new string[0]; if (o.Length > 1) tabAt = (tabAt + by + o.Length) % o.Length;

@@ -1,0 +1,45 @@
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Every menu, also the one by the clock on Windows, which Avalonia draws in a window of its own. So these can't count on anything from Controls.axaml. -->
+    <Styles.Resources>
+      <FontFamily x:Key="MenuText">avares://GameChat/Assets/Fonts#Hanken Grotesk, Segoe UI Variable Text, Segoe UI, Inter, Noto Sans, Helvetica Neue</FontFamily>
+      <SolidColorBrush x:Key="MenuBack" Color="#212327"/>
+      <SolidColorBrush x:Key="MenuEdge" Color="#3A3D44"/>
+      <SolidColorBrush x:Key="MenuOver" Color="#383B42"/>
+      <SolidColorBrush x:Key="MenuInk" Color="#F4F4F2"/>
+      <SolidColorBrush x:Key="MenuFaint" Color="#A9ACB3"/>
+      <SolidColorBrush x:Key="MenuOn" Color="#FFD91A"/>
+    </Styles.Resources>
+
+    <Style Selector="ContextMenu, MenuFlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource MenuBack}"/><Setter Property="Foreground" Value="{DynamicResource MenuInk}"/><Setter Property="BorderBrush" Value="{DynamicResource MenuEdge}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="11"/><Setter Property="Padding" Value="5"/>
+      <Setter Property="FontFamily" Value="{DynamicResource MenuText}"/><Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="MenuFlyoutPresenter"><Setter Property="MinWidth" Value="184"/></Style>
+
+    <Style Selector="MenuItem">
+      <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource MenuInk}"/><Setter Property="Padding" Value="9,6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusAdorner" Value="{x:Null}"/>
+      <Setter Property="Template"><ControlTemplate>
+        <Border x:Name="root" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+            <ContentPresenter x:Name="Pic" Content="{TemplateBinding Icon}" Width="16" Height="16" Margin="0,0,10,0" IsVisible="False"/>
+            <ContentPresenter x:Name="PART_HeaderPresenter" Grid.Column="1" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" VerticalAlignment="Center"><ContentPresenter.DataTemplates><DataTemplate DataType="x:String"><AccessText Text="{Binding}"/></DataTemplate></ContentPresenter.DataTemplates></ContentPresenter>
+            <Path x:Name="Tick" Grid.Column="2" Width="11" Height="9" Margin="18,0,1,0" Stretch="Uniform" VerticalAlignment="Center" Data="M1,5 L4.5,8.5 L11,1" Stroke="{DynamicResource MenuOn}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Opacity="0" IsVisible="False"/>
+            <Path x:Name="Arrow" Grid.Column="3" Width="5" Height="9" Margin="18,0,1,0" Stretch="Uniform" VerticalAlignment="Center" Data="M1,1 L5,5 L1,9" Stroke="{DynamicResource MenuFaint}" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"/>
+            <Popup x:Name="PART_Popup" WindowManagerAddShadowHint="False" Placement="RightEdgeAlignedTop" HorizontalOffset="6" VerticalOffset="-6" IsLightDismissEnabled="False" IsOpen="{TemplateBinding IsSubMenuOpen, Mode=TwoWay}">
+              <Border Background="{DynamicResource MenuBack}" BorderBrush="{DynamicResource MenuEdge}" BorderThickness="1" CornerRadius="11" Padding="5"><ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter x:Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/></ScrollViewer></Border>
+            </Popup>
+          </Grid>
+        </Border>
+      </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="MenuItem:icon /template/ ContentPresenter#Pic, MenuItem:toggle /template/ Path#Tick, MenuItem:radio /template/ Path#Tick"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector="MenuItem:checked /template/ Path#Tick"><Setter Property="Opacity" Value="1"/></Style>
+    <Style Selector="MenuItem:empty /template/ Path#Arrow"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="MenuItem:selected /template/ Border#root, MenuItem:open /template/ Border#root"><Setter Property="Background" Value="{DynamicResource MenuOver}"/></Style>
+    <Style Selector="MenuItem:disabled"><Setter Property="Opacity" Value=".55"/></Style>
+
+    <Style Selector="ContextMenu Separator, MenuFlyoutPresenter Separator">
+      <Setter Property="Height" Value="11"/><Setter Property="Margin" Value="0"/><Setter Property="Focusable" Value="False"/><Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="Template"><ControlTemplate><Border Height="1" Margin="9,5" Background="{DynamicResource MenuEdge}"/></ControlTemplate></Setter>
+    </Style>
+</Styles>

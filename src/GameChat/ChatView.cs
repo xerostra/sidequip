@@ -81,7 +81,7 @@ namespace GameChat
         }
 
         public string Hint { set { hint.Text = value; } }
-        public string Who { get { return Label(who).Text; } set { Label(who).Text = value; ((Path)((StackPanel)who.Child).Children[0]).Data = Style.Shape(value == "Only you" ? "me" : value == "To friends" ? "us" : "whisper"); } }
+        public string Who { get { return Label(who).Text; } set { Label(who).Text = value; ((Path)((StackPanel)who.Child).Children[0]).Data = Style.Shape(value == "Only you" ? "me" : value.StartsWith("To ") ? "us" : "whisper"); } }
 
         public double TextSize
         {
@@ -263,10 +263,13 @@ namespace GameChat
         }
 
         // Takes everything of one account off the screen.
-        public void Remove(string from)
+        public void Remove(string from) { Take(l => l.Message.From == from && !l.Own); }
+        // Another room. What the app itself told you stays.
+        public void Clear() { Take(l => l.Message.Name != null); reading = false; }
+        void Take(Func<Line, bool> which)
         {
-            if (chosen != null && chosen.Message.From == from) SetChosen(null); hovered = null; tools.IsVisible = false;
-            foreach (var l in lines.Where(l => l.Message.From == from && !l.Own).ToArray()) { lines.Remove(l); stack.Children.Remove(l.Plate); }
+            if (chosen != null && which(chosen)) SetChosen(null); hovered = null; tools.IsVisible = false;
+            foreach (var l in lines.Where(which).ToArray()) { lines.Remove(l); stack.Children.Remove(l.Plate); }
             for (int i = 0; i < lines.Count; i++) { bool f = i > 0 && lines[i].Message.Name != null && lines[i - 1].Message.Name == lines[i].Message.Name && lines[i - 1].Message.Whisper == lines[i].Message.Whisper; if (lines[i].Follows != f) { lines[i].Follows = f; Dress(lines[i]); } }
         }
 
@@ -427,7 +430,7 @@ namespace GameChat
                 var c = x; var t = new TextBlock { FontSize = size * .9, TextWrapping = TextWrapping.Wrap, Foreground = Paint(theme.Notice), Inlines = { new Run("/" + c.Kind + " ") { FontWeight = FontWeight.SemiBold, Foreground = Paint(theme.Text) }, new Run(many ? "" : c.Takes) } };
                 (many ? row.Children : suggestions.Children).Add(new Border { Child = t, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(size * .4, size * .12), CornerRadius = Style.Round(theme, 8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = at >= 0 && x == found[at] ? Paint(theme.Field) : Brushes.Transparent, Tag = (Action)(() => { if (CommandPicked != null) CommandPicked(c.Kind); }) });
             }
-            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + (found[0].Kind == "plan" || found[0].Private || found[0].Person ? "" : " Only you see it.") + more : at >= 0 && many ? found[at].Example : many ? "/plan is for everyone, /whisper and /reply for one person, the rest only for you. Tab goes through them." : "Tab goes through them.";
+            var tip = found.Count == 0 ? "There is no such command. To send it as a message, start with two slashes." : chosenOne ? found[0].Example + (found[0].Kind == "plan" || found[0].Kind == "room" || found[0].Private || found[0].Person ? "" : " Only you see it.") + more : at >= 0 && many ? found[at].Example : many ? "/plan is for everyone, /whisper and /reply for one person, the rest only for you. Tab goes through them." : "Tab goes through them.";
             suggestions.Children.Insert(0, new TextBlock { Text = tip, FontSize = size * .8, TextWrapping = TextWrapping.Wrap, MaxWidth = wide, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Paint(theme.Notice), Margin = new Thickness(size * .4, 6, 0, 2) });
         }
         void Fresh(Orientation o) { suggestions.Children.Clear(); suggestions.Orientation = o; suggestions.IsVisible = true; }

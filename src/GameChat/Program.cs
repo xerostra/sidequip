@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Themes.Simple;
 using Avalonia.Threading;
@@ -17,7 +18,7 @@ namespace GameChat
         public static string Data; public static bool Own;   // a settings folder of its own, with everything inside it
         MainWindow main; Overlay overlay; ITransport service; TrayIcon tray; Config cfg; ThemeStore themes; IPlatform platform; PlaceWindow placing; Gallery gallery; GalleryWindow browsing;
 
-        public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new SimpleTheme()); }
+        public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new SimpleTheme()); var menus = new Uri("avares://GameChat/Menus.axaml"); Styles.Add(new Avalonia.Markup.Xaml.Styling.StyleInclude(menus) { Source = menus }); }
 
         // Timpa used to be called Game chat, and then Sidequip. Whoever has a folder from then keeps using it.
         public static string Kept(string folder, string before) { var old = Path.Combine(folder, before); if (Directory.Exists(old)) return old; var later = Path.Combine(folder, "Sidequip"); return Directory.Exists(later) ? later : Path.Combine(folder, "Timpa"); }
@@ -96,16 +97,26 @@ namespace GameChat
             browsing = new GalleryWindow(gallery, themes.Get(cfg.Theme), platform.Recycle); browsing.View.Share = es => GalleryView.ShareWith(service, gallery, es); browsing.Closed += delegate { browsing = null; }; browsing.Show();
         }
 
-        void Pause(bool on) { overlay.Stop(on); main.Paused(on); if (pause != null) pause.Header = on ? "Start again" : "Pause"; if (tray != null) tray.ToolTipText = on ? "Timpa, paused" : "Timpa"; }
+        void Pause(bool on) { overlay.Stop(on); main.Paused(on); if (pause != null) { pause.Header = on ? "Start again" : "Pause"; pause.Icon = Picture(on ? "play" : "pause"); } if (tray != null) tray.ToolTipText = on ? "Timpa, paused" : "Timpa"; }
         NativeMenuItem pause;
+
+        // Only Windows shows our own menu. The others draw it themselves, in colors these might not show on.
+        static Bitmap Picture(string icon)
+        {
+            if (!OperatingSystem.IsWindows()) return null; if (icon == "") return MainWindow.DrawMark(32, false);
+            var i = Style.Icon(icon, ChatView.Paint(Style.Faint), icon == "window" || icon == "gallery" ? 32 : 25); i.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center; i.StrokeThickness = 3.2; var on = new Border { Width = 32, Height = 32, Child = i };
+            on.Measure(new Size(32, 32)); on.Arrange(new Rect(0, 0, 32, 32)); var b = new RenderTargetBitmap(new PixelSize(32, 32)); b.Render(on); return b;
+        }
+
+        public static NativeMenu TrayMenu(Action open, Action pictures, Action pausing, Action quit, out NativeMenuItem pause)
+        {
+            var menu = new NativeMenu(); Func<string, string, Action, NativeMenuItem> add = (icon, words, act) => { var i = new NativeMenuItem(words) { Icon = Picture(icon) }; i.Click += delegate { act(); }; menu.Add(i); return i; };
+            add("", "Open Timpa", open); add("gallery", "Gallery", pictures); pause = add("pause", "Pause", pausing); menu.Add(new NativeMenuItemSeparator()); add("close", "Quit", quit); return menu;
+        }
 
         void AddTray()
         {
-            var menu = new NativeMenu();
-            var open = new NativeMenuItem("Open Timpa"); open.Click += delegate { main.Open(); }; menu.Add(open);
-            var pics = new NativeMenuItem("Open gallery"); pics.Click += delegate { OpenGallery(); }; menu.Add(pics);
-            pause = new NativeMenuItem("Pause"); pause.Click += delegate { Pause(!overlay.Stopped); }; menu.Add(pause);
-            var quit = new NativeMenuItem("Quit"); quit.Click += delegate { main.Quit(); }; menu.Add(quit);
+            var menu = TrayMenu(main.Open, OpenGallery, () => Pause(!overlay.Stopped), main.Quit, out pause);
             tray = new TrayIcon { Icon = MainWindow.DrawIcon(), ToolTipText = "Timpa", Menu = menu };
             tray.Clicked += delegate { main.Open(); };
             TrayIcon.SetIcons(this, new TrayIcons { tray });
