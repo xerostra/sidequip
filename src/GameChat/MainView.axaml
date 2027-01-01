@@ -63,7 +63,7 @@
         <TextBlock Classes="note" Text="Closing this window keeps chat running."/>
         <Button x:Name="Quit" Classes="quiet" HorizontalAlignment="Left" Margin="-8,4,0,-8" Content="Quit Sidequip"/>
       </StackPanel>
-      <Grid>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False" Margin="0,0,-16,14"><StackPanel Margin="0,0,16,0">
         <StackPanel x:Name="SignedOut">
           <TextBlock Classes="heading" Text="Sign in to start chatting"/>
           <TextBlock Classes="note" Margin="0,8,0,20" Text="Sidequip uses Matrix, a free and open chat service. Your browser opens so you can sign in or create an account."/>
@@ -78,22 +78,34 @@
         </StackPanel>
         <StackPanel x:Name="NoRoom" IsVisible="False">
           <TextBlock Classes="heading" Text="Join your friends"/>
-          <TextBlock Classes="label" Margin="0,18,0,6" Text="Invite link"/><TextBox x:Name="Link" AutomationProperties.Name="Invite link"/>
-          <Button x:Name="Join" Classes="main" Margin="0,10,0,0" Content="Join room"/>
-          <TextBlock Classes="heading" Margin="0,34,0,0" Text="Or start a room"/>
-          <TextBlock Classes="label" Margin="0,18,0,6" Text="Room name"/><TextBox x:Name="NewName" MaxLength="60" AutomationProperties.Name="Room name"/>
-          <Button x:Name="Create" Margin="0,10,0,0" Content="Create room"/>
+          <TextBlock x:Name="NoRoomNote" Classes="note" Margin="0,8,0,0"/>
         </StackPanel>
         <StackPanel x:Name="InRoom" IsVisible="False">
-          <TextBlock x:Name="RoomName" Classes="heading" FontSize="26"/>
-          <TextBlock x:Name="RoomStatus" Classes="note" Margin="0,4,0,20"/>
+          <TextBlock x:Name="RoomName" Classes="heading" FontSize="26" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="RoomStatus" Classes="note" Margin="0,4,0,20" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
           <Button x:Name="Copy" Classes="main" Content="Copy invite link"/>
           <CheckBox x:Name="LetIn" Margin="0,18,0,0"><StackPanel><TextBlock Text="Let new people join"/><TextBlock Classes="note" Text="Anyone with the link can join while this is on."/></StackPanel></CheckBox>
+        </StackPanel>
+        <StackPanel x:Name="RoomsPart" IsVisible="False">
+          <StackPanel x:Name="ListPart" IsVisible="False" Margin="0,22,0,0">
+            <TextBlock FontSize="17" FontWeight="SemiBold" Text="Your rooms"/>
+            <TextBlock Classes="note" Margin="0,4,0,10" Text="The one you pick is used everywhere. A program can have its own, under Where it shows."/>
+            <StackPanel x:Name="Rooms" Spacing="6"/>
+            <TextBlock x:Name="LockedNote" Classes="note" Margin="0,10,0,0"/>
+          </StackPanel>
+          <Button x:Name="AddRoom" HorizontalAlignment="Left" Margin="0,12,0,0" Content="Add a room"/>
+          <StackPanel x:Name="AddPart">
+            <TextBlock Classes="label" Margin="0,18,0,6" Text="Invite link from a friend"/><TextBox x:Name="Link" AutomationProperties.Name="Invite link"/>
+            <Button x:Name="Join" Margin="0,10,0,0" Content="Join room"/>
+            <TextBlock Classes="label" Margin="0,22,0,6" Text="Or name a new room"/><TextBox x:Name="NewName" MaxLength="60" AutomationProperties.Name="Room name"/>
+            <Button x:Name="Create" Margin="0,10,0,0" Content="Create room"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="RoomNotes" IsVisible="False">
           <TextBlock Classes="note" Margin="0,18,0,0" Text="Messages aren't end-to-end encrypted, so keep private things out of this chat."/>
           <StackPanel x:Name="IgnoredPart" IsVisible="False" Margin="0,18,0,0"><TextBlock Text="People you ignore"/><StackPanel x:Name="Ignored" Margin="0,8,0,0" Spacing="6"/></StackPanel>
-          <Button x:Name="Leave" Classes="quiet" HorizontalAlignment="Left" Margin="-8,18,0,0" Content="Leave room"/>
         </StackPanel>
-      </Grid>
+      </StackPanel></ScrollViewer>
     </DockPanel>
   </Border>
   <Button x:Name="SignOut" Grid.Column="1" Classes="quiet" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,16" Content="Sign out"/>

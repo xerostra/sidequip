@@ -35,6 +35,8 @@
     <Style Selector="RadioButton:checked /template/ Border#B"><Setter Property="BorderBrush" Value="#FF8FA0"/><Setter Property="Background" Value="#4A3645"/></Style>
     <Style Selector="RadioButton:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="#FFFFFF"/></Style>
 
+    <Style Selector="Button.more"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="10,8"/></Style>
+
     <Style Selector="Slider:horizontal">
       <Setter Property="FocusAdorner" Value="{x:Null}"/>
       <Setter Property="Template"><ControlTemplate><Grid x:Name="G" Height="24" Background="Transparent"><Border Height="6" CornerRadius="3" Background="#5E4759"/>

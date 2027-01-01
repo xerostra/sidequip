@@ -40,7 +40,7 @@ public class MainWindow
     public MainWindow(Config cfg, Matrix matrix, string configPath, ThemeStore themes, IPlatform platform)
     {
         this.cfg = cfg; this.matrix = matrix; this.configPath = configPath; this.themes = themes; this.platform = platform;
-        seen.UnionWith(cfg.PerGame.Keys); seen.UnionWith(cfg.GameShow.Keys); seen.UnionWith(cfg.GameTheme.Keys); seen.UnionWith(cfg.GameSpot.Keys);
+        seen.UnionWith(cfg.PerGame.Keys); seen.UnionWith(cfg.GameShow.Keys); seen.UnionWith(cfg.GameTheme.Keys); seen.UnionWith(cfg.GameSpot.Keys); seen.UnionWith(cfg.GameRoom.Keys);
 
         var screen = Get<Canvas>("Screen");
         preview.FadeSeconds = 1000000;
@@ -67,11 +67,11 @@ public class MainWindow
 
         On("SignIn", () => { signingIn = new CancellationTokenSource(); var c = signingIn.Token; var server = Get<TextBox>("Server").Text ?? ""; Run(() => matrix.SignIn(server, c)); });
         On("CancelSignIn", () => { if (signingIn != null) signingIn.Cancel(); });
-        On("Join", () => { var l = Get<TextBox>("Link"); if ((l.Text ?? "").Trim() == "") Tell("Paste the invite link a friend sent you."); else { var t = l.Text; Run(() => matrix.JoinRoom(t), () => l.Clear()); } });
-        On("Create", () => { var n = Get<TextBox>("NewName"); if ((n.Text ?? "").Trim() == "") Tell("Give the room a name first."); else { var t = n.Text.Trim(); Run(() => matrix.CreateRoom(t), () => n.Clear()); } });
-        On("Copy", CopyLink);
-        var letIn = Get<CheckBox>("LetIn"); letIn.Click += delegate { bool on = letIn.IsChecked == true; Run(() => matrix.SetOpen(on)); };
-        On("Leave", () => { if (Sure("Leave", "Leave room? You'll need a link to return")) Run(matrix.LeaveRoom); });
+        On("Join", () => { var l = Get<TextBox>("Link"); if ((l.Text ?? "").Trim() == "") Tell("Paste the invite link a friend sent you."); else { var t = l.Text; Run(() => matrix.JoinRoom(t), () => { l.Clear(); Added(); }); } });
+        On("Create", () => { var n = Get<TextBox>("NewName"); if ((n.Text ?? "").Trim() == "") Tell("Give the room a name first."); else { var t = n.Text.Trim(); Run(() => matrix.CreateRoom(t), () => { n.Clear(); Added(); }); } });
+        On("AddRoom", () => { adding = !adding; ShowRoom(); if (adding) Get<TextBox>("Link").Focus(); });
+        On("Copy", () => CopyLink(matrix.Main));
+        var letIn = Get<CheckBox>("LetIn"); letIn.Click += delegate { bool on = letIn.IsChecked == true; var id = matrix.Main; Run(() => matrix.SetOpen(on, id)); };
         On("SignOut", () => { if (Sure("SignOut", "Really sign out?")) Run(matrix.SignOut); });
         On("Quit", Quit); On("OpenGallery", () => { if (GalleryAsked != null) GalleryAsked(); });
         Submit("Server", "SignIn"); Submit("Link", "Join"); Submit("NewName", "Create");
@@ -197,8 +197,14 @@ public class MainWindow
             var place = new Button { Content = cfg.GameSpot.ContainsKey(g) ? "Own position" : "Position", Padding = new Thickness(10, 5, 10, 5) };
             ToolTip.SetTip(place, "Place chat for this program");
             place.Click += delegate { if (PlaceAsked != null) PlaceAsked(g); };
-            row.Children.Add(place); row.Children.Add(look); row.Children.AddRange(modes);
-            list.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { show, row } });
+            row.Children.Add(place); row.Children.Add(look); row.Children.AddRange(modes); var all = new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { show, row } };
+            if (known.Length > 0 || matrix != null && matrix.SignedIn)
+            {
+                var own = cfg.RoomFor(g); var text = new TextBlock { Text = own == null ? "Chats in your main room" : "Chats in " + Called(own), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 380 };
+                var room = new Button { Content = text, Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0), IsVisible = cfg.Shows(g) }; ToolTip.SetTip(room, "Room for this program"); AutomationProperties.SetName(room, "Room for " + g);
+                room.Click += delegate { RoomMenu(g).Open(room); }; show.Click += delegate { room.IsVisible = cfg.Shows(g); }; all.Children.Add(room);
+            }
+            list.Children.Add(all);
         }
     }
 
@@ -222,13 +228,80 @@ public class MainWindow
     public void ShowRoom()
     {
         if (matrix == null) return;
-        bool waiting = signingIn != null, signedIn = matrix.SignedIn, inRoom = matrix.InRoom;
-        Show("Waiting", waiting); Show("SignedOut", !waiting && !signedIn); Show("NoRoom", !waiting && signedIn && !inRoom); Show("InRoom", !waiting && inRoom); Show("SignOut", !waiting && signedIn);
-        foreach (var b in new[] { "SignIn", "Join", "Create", "Leave", "SignOut" }) Get<Button>(b).IsEnabled = !busy;
-        ShowIgnored(inRoom ? matrix.Ignored : new string[0]); if (!inRoom) return;
-        Get<TextBlock>("RoomName").Text = matrix.RoomName ?? "Your room";
-        Get<TextBlock>("RoomStatus").Text = matrix.Status.StartsWith("Connected") ? "Connected as " + matrix.User : matrix.Status;
-        var letIn = Get<CheckBox>("LetIn"); letIn.IsEnabled = !busy; if (!busy) letIn.IsChecked = matrix.RoomOpen;
+        bool waiting = signingIn != null, signedIn = matrix.SignedIn, inRoom = matrix.Main != null;
+        Show("Waiting", waiting); Show("SignedOut", !waiting && !signedIn); Show("NoRoom", !waiting && signedIn && !inRoom); Show("InRoom", !waiting && inRoom); Show("RoomNotes", !waiting && inRoom); Show("RoomsPart", !waiting && signedIn); Show("SignOut", !waiting && signedIn);
+        Show("AddRoom", inRoom); Show("AddPart", !inRoom || adding); Get<Button>("AddRoom").Content = adding ? "Close" : "Add a room";
+        foreach (var b in new[] { "SignIn", "Join", "Create", "SignOut" }) Get<Button>(b).IsEnabled = !busy; Get<StackPanel>("Rooms").IsEnabled = !busy;
+        ShowRooms(signedIn ? matrix.Rooms : new RoomInfo[0], matrix.Main); ShowIgnored(inRoom ? matrix.Ignored : new string[0]); if (!inRoom) return;
+        Say("RoomName", Called(matrix.Main));
+        Say("RoomStatus", matrix.Status.StartsWith("Connected") ? "Connected as " + matrix.User : matrix.Status);
+        var letIn = Get<CheckBox>("LetIn"); letIn.IsEnabled = !busy; if (!busy) letIn.IsChecked = matrix.Room == matrix.Main ? matrix.RoomOpen : matrix.Rooms.Any(r => r.Id == matrix.Main && r.Open);
+    }
+
+    // On one line whatever it says, so nothing below it moves. Pointing at it shows all of it.
+    void Say(string name, string text) { var t = Get<TextBlock>(name); if (t.Text == text) return; t.Text = text; ToolTip.SetTip(t, text); }
+
+    bool adding; string listed = null; DateTime asking; RoomInfo[] known = new RoomInfo[0];
+    string Called(string id) { var r = known.FirstOrDefault(x => x.Id == id); return r != null && r.Name != null ? r.Name : matrix.Room == id && matrix.RoomName != null ? matrix.RoomName : id == matrix.Main ? "your room" : "a room you aren't in"; }
+
+    const double RowHeight = 56;   // with or without a second line, so picking another room moves nothing
+
+    // All rooms of the account, also those made in other Matrix apps. Drawn again only when something about them changed.
+    public void ShowRooms(RoomInfo[] rooms, string main)
+    {
+        known = rooms; var now = matrix.SignedIn + "|" + main + "|" + string.Join("|", rooms.Select(r => r.Id + r.Name + r.From + r.Open + r.Encrypted + r.Asked)) + "|" + string.Join("|", cfg.GameRoom.Select(g => g.Key + g.Value)); if (now == listed) return; listed = now; ShowGames();
+        var list = Get<StackPanel>("Rooms"); list.Children.Clear(); var locked = rooms.Where(r => r.Encrypted).Select(r => r.Name).ToArray(); Show("ListPart", rooms.Length > 0); Show("LockedNote", locked.Length > 0);
+        Get<TextBlock>("LockedNote").Text = "Encrypted, so Sidequip can't show " + (locked.Length == 1 ? "it" : "them") + " yet: " + string.Join(", ", locked.Take(5)) + (locked.Length > 5 ? " and " + (locked.Length - 5) + " more" : "") + ".";
+        Get<TextBlock>("NoRoomNote").Text = rooms.Any(r => r.Usable) ? "Pick one of your rooms, or add one." : "Paste the link a friend sent you, or start a room of your own.";
+        Func<string, string, Control> label = (name, note) => { var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = name, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis } } }; if (note != "") { var t = new TextBlock { Text = note, TextTrimming = TextTrimming.CharacterEllipsis }; t.Classes.Add("note"); t.TextWrapping = TextWrapping.NoWrap; s.Children.Add(t); } return s; };
+        foreach (var room in rooms.Where(r => r.Asked && !r.Encrypted))
+        {
+            var r = room; var join = new Button { Content = "Join", Padding = new Thickness(12, 6), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }; AutomationProperties.SetName(join, "Join " + r.Name); ToolTip.SetTip(join, "Invited by " + r.From);
+            join.Click += delegate { Tell(""); Run(() => matrix.JoinRoom(Uri.EscapeDataString(r.Id)), Added); }; DockPanel.SetDock(join, Dock.Right); list.Children.Add(new DockPanel { Margin = new Thickness(14, 0, 0, 0), Height = RowHeight, Children = { join, label(r.Name, "From " + r.From) } });
+        }
+        foreach (var room in rooms.Where(r => r.Usable))
+        {
+            var r = room; var name = r.Name ?? "Your room"; var used = cfg.GameRoom.Where(g => g.Value == r.Id).Select(g => g.Key).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToArray(); var note = (r.Id == main ? "Everywhere" : "") + (used.Length == 0 ? "" : (r.Id == main ? ", and " : "") + string.Join(", ", used));
+            var pick = new RadioButton { Content = label(name, note), GroupName = "room", IsChecked = r.Id == main }; AutomationProperties.SetName(pick, name); if (note != "") ToolTip.SetTip(pick, "Used in: " + note);
+            pick.Click += delegate { if (r.Id != matrix.Main) { Tell(""); Run(() => matrix.Choose(r.Id)); } };
+            var more = new Button { Content = "\u22EF", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) }; more.Classes.Add("more"); AutomationProperties.SetName(more, "More for " + name); more.Click += delegate { OneRoomMenu(r).Open(more); };
+            DockPanel.SetDock(more, Dock.Right); list.Children.Add(new DockPanel { Height = RowHeight, Children = { more, pick } });
+        }
+    }
+
+    ContextMenu OneRoomMenu(RoomInfo r)
+    {
+        var copy = new MenuItem { Header = "Copy invite link" }; copy.Click += delegate { CopyLink(r.Id); };
+        var open = new MenuItem { Header = "Let new people join", ToggleType = MenuItemToggleType.CheckBox, IsChecked = r.Open }; open.Click += delegate { bool on = !r.Open; Run(() => matrix.SetOpen(on, r.Id)); };
+        var sure = new MenuItem { Header = "Leave. I'll need an invite to return" }; sure.Click += delegate { Run(() => matrix.LeaveRoom(r.Id), () => { foreach (var g in cfg.GameRoom.Where(x => x.Value == r.Id).Select(x => x.Key).ToArray()) cfg.GameRoom.Remove(g); Edited(); }); };
+        // Programs by the name of their process, as everywhere else in the settings.
+        var use = new MenuItem { Header = "Use in a program" }; foreach (var name in seen.Union(Recent(), StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+        {
+            var g = name; var i = new MenuItem { Header = new TextBlock { Text = g }, ToggleType = MenuItemToggleType.CheckBox, IsChecked = cfg.RoomFor(g) == r.Id }; i.Click += delegate { if (cfg.RoomFor(g) == r.Id) cfg.GameRoom.Remove(g); else cfg.GameRoom[g] = r.Id; Edited(); SawGame(g); ShowRoom(); }; use.Items.Add(i);
+        }
+        if (use.Items.Count == 0) use.Items.Add(new MenuItem { Header = "Switch to the program once, then come back here", IsEnabled = false });
+        return new ContextMenu { Items = { use, copy, open, new Separator(), new MenuItem { Header = "Leave room", Items = { sure } } } };
+    }
+
+    ContextMenu RoomMenu(string game)
+    {
+        var menu = new ContextMenu(); var now = cfg.RoomFor(game); Action<string, string> set = (label, id) =>
+        {
+            var i = new MenuItem { Header = new TextBlock { Text = label }, ToggleType = MenuItemToggleType.Radio, IsChecked = now == id }; i.Click += delegate { if (id == null) cfg.GameRoom.Remove(game); else cfg.GameRoom[game] = id; Edited(); ShowRoom(); }; menu.Items.Add(i);
+        };
+        set("Your main room" + (matrix.Main == null ? "" : " (" + Called(matrix.Main) + ")"), null); menu.Items.Add(new Separator()); foreach (var r in known.Where(r => r.Usable)) set(r.Name ?? "Your room", r.Id); if (known.Any(r => r.Usable)) menu.Items.Add(new Separator());
+        var fresh = new MenuItem { Header = new TextBlock { Text = "New room called " + game } }; fresh.Click += delegate { string id = null; Tell(""); Run(() => id = matrix.CreateRoom(game), () => { cfg.GameRoom[game] = id; Edited(); Tell("Made a room for " + game + ". To invite friends, click the three dots next to it and copy its link."); }); }; menu.Items.Add(fresh);
+        return menu;
+    }
+
+    void Added() { adding = false; }
+
+    // Asked for when you come back to this window, such as after making a room in another app.
+    async void AskRooms()
+    {
+        if (matrix == null || !matrix.SignedIn || DateTime.UtcNow - asking < TimeSpan.FromSeconds(3)) return; asking = DateTime.UtcNow;
+        try { await Task.Run(matrix.LoadRooms); } catch (Exception e) { if (matrix.Rooms.Length == 0) Tell("Your rooms couldn't be loaded: " + Matrix.Friendly(e)); }
+        ShowRoom();
     }
 
     string[] ignored = new string[0];
@@ -244,10 +317,10 @@ public class MainWindow
 
     void Show(string name, bool on) { Get<Control>(name).IsVisible = on; }
 
-    async void CopyLink()
+    async void CopyLink(string id)
     {
-        try { await window.Clipboard.SetTextAsync(matrix.InviteLink()); } catch (Exception) { Tell("Another program is using the clipboard. Try again."); return; }
-        var b = Get<Button>("Copy"); b.Content = "Invite link copied"; await Task.Delay(2000); b.Content = "Copy invite link";
+        try { await window.Clipboard.SetTextAsync(matrix.InviteLink(id)); } catch (Exception) { Tell("Another program is using the clipboard. Try again."); return; }
+        if (id != matrix.Main) { Tell("Invite link for " + Called(id) + " copied."); return; } var b = Get<Button>("Copy"); b.Content = "Invite link copied"; await Task.Delay(2000); b.Content = "Copy invite link";
     }
 
     async void Run(Action work, Action done = null)
@@ -287,9 +360,10 @@ public class MainWindow
         {
             window = new Window { Title = "Sidequip", Content = Root, Width = 940, Height = 760, MinWidth = 860, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() };
             window.Closing += (o, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Flush(); refresh.Stop(); window.Hide(); } };
+            window.Activated += delegate { AskRooms(); };
             var screen = window.Screens.Primary; if (screen != null) window.Height = Math.Max(480, Math.Min(760, screen.WorkingArea.Height / screen.Scaling - 40));
         }
-        ShowRoom(); refresh.Start(); window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
+        ShowRoom(); AskRooms(); refresh.Start(); window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
     }
 }
 }
