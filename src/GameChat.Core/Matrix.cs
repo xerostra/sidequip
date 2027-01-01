@@ -51,7 +51,7 @@ namespace GameChat
         {
             get
             {
-                if (!InRoom) return "Not in a room yet. Open Sidequip to join one.";
+                if (!InRoom) return "Not in a room yet. Open Timpa to join one.";
                 if (!Status.StartsWith("Connected")) return "Reconnecting. You can still type.";
                 return "Message " + (RoomName ?? "your room");
             }
@@ -112,7 +112,7 @@ namespace GameChat
             }
             finally { listener.Stop(); }
 
-            var r = Call(baseUrl, null, "POST", "/login", new Json { { "type", "m.login.token" }, { "token", loginToken }, { "initial_device_display_name", "Sidequip" } }, cancel);
+            var r = Call(baseUrl, null, "POST", "/login", new Json { { "type", "m.login.token" }, { "token", loginToken }, { "initial_device_display_name", "Timpa" } }, cancel);
             var user = Str(r, "user_id"); var token = Str(r, "access_token"); if (user == null || token == null || !Regex.IsMatch(user, @"^@[^:\s]*:\S+$")) throw new Exception("The server's answer to the sign-in made no sense.");
             StopSync();
             session = new Session { Server = baseUrl, User = user, Token = token };
@@ -140,7 +140,7 @@ namespace GameChat
                         // Only our own one-time address counts, so other pages cannot inject a login.
                         var m = Regex.Match(line, "^GET /" + nonce + @"\?(?:[^ ]*&)?loginToken=([^& ]+)");
                         var page = m.Success ? "<h2>You're signed in</h2><p>You can close this tab and go back to your game.</p>" : "Not found";
-                        var body = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>Sidequip</title><body style='font-family:sans-serif;margin:3em'>" + page);
+                        var body = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8><title>Timpa</title><body style='font-family:sans-serif;margin:3em'>" + page);
                         var head = Encoding.ASCII.GetBytes("HTTP/1.1 " + (m.Success ? "200 OK" : "404 Not Found") + "\r\nContent-Type: text/html\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\n\r\n");
                         stream.Write(head, 0, head.Length); stream.Write(body, 0, body.Length);
                         if (m.Success) return Uri.UnescapeDataString(m.Groups[1].Value);
@@ -187,7 +187,7 @@ namespace GameChat
             if (s == null) return;
             try { Call(s.Server, s.Token, "POST", "/logout", new Json(), CancellationToken.None); }
             catch (MatrixError e) when (e.Status == 401) { }   // it had already ended
-            catch (Exception) { throw new Exception("You're signed out on this PC, but the server couldn't be told. To end this login there too, remove \"Sidequip\" (or \"Game chat overlay\", its first name) from your devices in another Matrix app."); }
+            catch (Exception) { throw new Exception("You're signed out on this PC, but the server couldn't be told. To end this login there too, remove \"Timpa\" (or \"Sidequip\" or \"Game chat overlay\", its earlier names) from your devices in another Matrix app."); }
         }
 
         // ---- Rooms
@@ -325,7 +325,7 @@ namespace GameChat
         public void Send(string text, Picture picture = null, DateTime? plan = null, string to = null)
         {
             var s = session; string peer = null;
-            if (s == null || s.Room == null) { Note("Not sent. Open Sidequip to " + (s == null ? "sign in." : "join a room.")); return; }
+            if (s == null || s.Room == null) { Note("Not sent. Open Timpa to " + (s == null ? "sign in." : "join a room.")); return; }
             if (to != null && (peer = Find(to)) == null) { Note("Not sent. There is nobody called " + to + " here."); return; }   // never to the room instead
             text = Emoji.Expand(text);
             var o = new Outgoing { Room = peer == null ? s.Room : null, Peer = peer, Txn = Guid.NewGuid().ToString("N"), Message = new Message { Name = NameOf(s.User), Text = text, Picture = picture, Own = true, Whisper = peer == null ? null : NameOf(peer) }, Epoch = epoch };
@@ -378,7 +378,7 @@ namespace GameChat
 
         public void Share(Bundle b)
         {
-            var s = session; int at = epoch; if (s == null || s.Room == null) { Note("Not shared. Open Sidequip to " + (s == null ? "sign in." : "join a room.")); return; } var room = s.Room;
+            var s = session; int at = epoch; if (s == null || s.Room == null) { Note("Not shared. Open Timpa to " + (s == null ? "sign in." : "join a room.")); return; } var room = s.Room;
             new Thread(() =>
             {
                 try
@@ -598,7 +598,7 @@ namespace GameChat
                 catch (MatrixError e)
                 {
                     if (stop.IsCancellationRequested) return;
-                    if (e.Status == 401) { StopSync(); session = null; Save(); Status = "Not signed in"; Note("Your login has expired. Open Sidequip to sign in again."); return; }
+                    if (e.Status == 401) { StopSync(); session = null; Save(); Status = "Not signed in"; Note("Your login has expired. Open Timpa to sign in again."); return; }
                     Status = "Reconnecting (" + e.Message + ")"; stop.WaitHandle.WaitOne(Math.Max(wait, e.RetryMs)); wait = Math.Min(wait * 2, 30000);
                 }
                 catch (Exception e)

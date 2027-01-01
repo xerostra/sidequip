@@ -8,6 +8,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
@@ -29,7 +30,7 @@ public class MainWindow
     readonly ChatView preview = new ChatView();
     readonly DispatcherTimer refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }, save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
     readonly SortedSet<string> seen = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-    Window window; string asked;
+    readonly ProgramIcons icons; Window window; string asked;
     CancellationTokenSource signingIn; bool busy, loading, picking;
     public event Action Changed;
     public event Action QuitAsked, GalleryAsked; public event Action<bool> PauseAsked; public Func<IEnumerable<string>> Recent = () => new string[0]; bool stopped;
@@ -39,8 +40,12 @@ public class MainWindow
 
     public MainWindow(Config cfg, Matrix matrix, string configPath, ThemeStore themes, IPlatform platform)
     {
-        this.cfg = cfg; this.matrix = matrix; this.configPath = configPath; this.themes = themes; this.platform = platform;
+        this.cfg = cfg; this.matrix = matrix; this.configPath = configPath; this.themes = themes; this.platform = platform; icons = new ProgramIcons(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configPath)), "icons"), platform.Icon);
         seen.UnionWith(cfg.PerGame.Keys); seen.UnionWith(cfg.GameShow.Keys); seen.UnionWith(cfg.GameTheme.Keys); seen.UnionWith(cfg.GameSpot.Keys);
+
+        var mark = Get<Image>("Mark"); mark.Source = DrawMark(104, false); RenderOptions.SetBitmapInterpolationMode(mark, BitmapInterpolationMode.HighQuality);
+        foreach (var p in pages) { var name = p; var b = Get<RadioButton>("Go" + name); Item(b, name == "Room" ? "us" : name == "Look" ? "fade" : name == "Chat" ? "whisper" : "window", name); b.IsCheckedChanged += delegate { if (b.IsChecked == true) Page(name); }; }
+        Item(Get<Button>("OpenGallery"), "gallery", "Gallery"); Item(Get<Button>("Pause"), "pause", "Pause Timpa"); Item(Get<Button>("Quit"), "close", "Quit Timpa");
 
         var screen = Get<Canvas>("Screen");
         preview.FadeSeconds = 1000000;
@@ -84,7 +89,32 @@ public class MainWindow
 
     void On(string button, Action a) { Get<Button>(button).Click += delegate { Tell(""); a(); }; }
     void Submit(string box, string button) { Get<TextBox>(box).KeyDown += (o, e) => { if (e.Key == Key.Enter) Get<Button>(button).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }; }
-    public void Tell(string text) { Get<TextBlock>("Notice").Text = text; }
+    public void Tell(string text) { Get<TextBlock>("Notice").Text = text; Show("NoticeBar", !string.IsNullOrEmpty(text)); }
+
+    // ---- The pages
+
+    static readonly string[] pages = { "Room", "Look", "Chat", "Programs" };
+    public void Page(string name) { Get<RadioButton>("Go" + name).IsChecked = true; foreach (var p in pages) Show("Page" + p, p == name); Get<ScrollViewer>("Pages").Offset = default(Vector); }
+
+    // A picture and words, in the color of the button they are on.
+    static void Item(ContentControl on, string icon, string words)
+    {
+        var i = Style.Icon(icon, null, icon == "pause" || icon == "play" || icon == "close" ? 12 : 16); i.StrokeThickness = 1.6; i.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, on.GetObservable(Avalonia.Controls.Primitives.TemplatedControl.ForegroundProperty));
+        on.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Children = { new Border { Width = 16, Child = i }, new TextBlock { Text = words, VerticalAlignment = VerticalAlignment.Center } } }; AutomationProperties.SetName(on, words);
+    }
+
+    void ShowShortcuts()
+    {
+        var list = Get<Grid>("Shortcuts"); list.Children.Clear(); list.RowDefinitions.Clear(); var key = platform.KeyLabel(cfg.Key); var brief = key.Split(new[] { " (" }, StringSplitOptions.None)[0];
+        Action<string, string[]> row = (what, keys) =>
+        {
+            var caps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 0, 18, 6) };
+            foreach (var k in keys) { var cap = new Border { Child = new TextBlock { Text = k } }; cap.Classes.Add("key"); caps.Children.Add(cap); }
+            var t = new TextBlock { Text = what, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
+            int at = list.RowDefinitions.Count; list.RowDefinitions.Add(new RowDefinition(GridLength.Auto)); Grid.SetRow(caps, at); Grid.SetRow(t, at); Grid.SetColumn(t, 1); list.Children.Add(caps); list.Children.Add(t);
+        };
+        row("Open and close the chat", new[] { key }); row("Snip a part of the screen", new[] { "Ctrl", brief }); row("Open your gallery", new[] { "Shift", brief }); row("With the chat open, add widgets and place everything", new[] { "F2" });
+    }
     public void Quit() { Flush(); if (QuitAsked != null) QuitAsked(); }
 
     // The first click turns the button into the question; a second one within a few seconds confirms it.
@@ -110,8 +140,7 @@ public class MainWindow
 
     void PlacePreview()
     {
-        var s = Get<Canvas>("Screen"); var b = cfg.Everywhere.On(s.Width, s.Height);
-        preview.Fill(cfg.Everywhere.TextSize, b); Canvas.SetLeft(preview, b.X); Canvas.SetTop(preview, b.Y);
+        preview.Fill(cfg.Everywhere.TextSize, new Box { W = 390, H = 184 }); Canvas.SetLeft(preview, 12); Canvas.SetTop(preview, 12);   // the letters at their real size
     }
 
     void ShowSettings()
@@ -122,26 +151,26 @@ public class MainWindow
         Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = "Messages stay for " + cfg.FadeSeconds + " seconds";
         Get<CheckBox>("Everywhere").IsChecked = cfg.ShowEverywhere; Get<TextBlock>("EverywhereNote").Text = cfg.ShowEverywhere ? "Games, movies, your browser, anything. Switch it off below for a program where you don't want it." : "It only shows over the programs you switch on below."; Get<CheckBox>("Pictures").IsChecked = cfg.Pictures; Get<CheckBox>("KeepPins").IsChecked = cfg.PinsWhilePlaying;
         Get<RadioButton>(cfg.Block ? "ModeBlock" : "ModeActive").IsChecked = true;
-        PlacePreview();
+        PlacePreview(); ShowShortcuts();
         loading = false;
     }
 
     // Each choice is a real message drawn in that look.
     void ShowThemes()
     {
-        var list = Get<WrapPanel>("Themes"); list.Children.Clear();
+        var list = Get<UniformGrid>("Themes"); list.Children.Clear();
         var current = themes.Get(cfg.Theme); preview.Look = current;
         foreach (var theme in themes.All)
         {
             var t = theme;
-            var sample = new TextBlock { FontFamily = new FontFamily(t.Font), FontSize = 14, Foreground = ChatView.Paint(t.Text), FontWeight = t.BoldText ? FontWeight.SemiBold : FontWeight.Normal };
+            var sample = new TextBlock { FontFamily = Style.Font(t.Font), FontSize = 14, Foreground = ChatView.Paint(t.Text), FontWeight = t.BoldText ? FontWeight.SemiBold : FontWeight.Normal };
             sample.Inlines.Add(new Run("Rin" + t.Separator) { Foreground = ChatView.Paint(t.People[0]), FontWeight = t.BoldNames ? FontWeight.Bold : FontWeight.Normal });
             sample.Inlines.Add(new Run("ready?"));
             if (t.Shadow) sample.Effect = new DropShadowEffect { BlurRadius = 4, OffsetX = 1, OffsetY = 1, Color = Colors.Black };
             var plate = new Border { Child = sample, Background = ChatView.Paint(t.Plate), BorderBrush = ChatView.Paint(t.Edge), BorderThickness = new Thickness(t.Edge == null ? 0 : 1), CornerRadius = new CornerRadius(t.Corner), Padding = new Thickness(7, 2, 7, 3), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var scene = new Border { Child = plate, Height = 50, CornerRadius = new CornerRadius(9), Background = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative), GradientStops = { new GradientStop(Color.Parse("#9A84BC"), 0), new GradientStop(Color.Parse("#E79CB4"), 1) } } };
-            var all = new StackPanel(); all.Children.Add(scene); all.Children.Add(new TextBlock { Text = t.Name, Margin = new Thickness(2, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
-            var r = new RadioButton { Content = all, Width = 132, Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(6), GroupName = "theme", IsChecked = t == current };
+            var scene = new Border { Child = plate, Height = 46, CornerRadius = new CornerRadius(7), Background = new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative), GradientStops = { new GradientStop(Color.Parse("#5E7598"), 0), new GradientStop(Color.Parse("#B9A9B4"), 1) } } };
+            var all = new StackPanel(); all.Children.Add(scene); all.Children.Add(new TextBlock { Text = t.Name, Margin = new Thickness(3, 4, 0, 0), FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            var r = new RadioButton { Content = all, Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(4), GroupName = "theme", IsChecked = t == current };
             if (t.Author != "") ToolTip.SetTip(r, "By " + t.Author);
             AutomationProperties.SetName(r, t.Name);
             r.IsCheckedChanged += delegate { if (r.IsChecked != true || cfg.Theme == t.Name) return; cfg.Theme = t.Name; preview.Look = t; Edited(); ShowGames(); };
@@ -164,15 +193,21 @@ public class MainWindow
         return menu;
     }
 
-    public void Paused(bool on) { stopped = on; Get<Button>("Pause").Content = on ? "Start Sidequip again" : "Pause Sidequip"; Tell(on ? "Paused. The chat key types normally and nothing shows over your programs." : ""); }
+    public void Paused(bool on) { stopped = on; Item(Get<Button>("Pause"), on ? "play" : "pause", on ? "Start Timpa again" : "Pause Timpa"); Tell(on ? "Paused. The chat key types normally and nothing shows over your programs." : ""); }
 
     ContextMenu ProgramMenu()
     {
-        var menu = new ContextMenu(); foreach (var n in Recent().Where(n => !seen.Contains(n)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)) { var name = n; var i = new MenuItem { Header = new TextBlock { Text = name } }; i.Click += delegate { cfg.Show(name, !cfg.ShowEverywhere); Edited(); SawGame(name); }; menu.Items.Add(i); }
+        var menu = new ContextMenu(); foreach (var n in Recent().Where(n => !seen.Contains(n)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase)) { var name = n; var i = new MenuItem { Header = Named(name, 20) }; i.Click += delegate { cfg.Show(name, !cfg.ShowEverywhere); Edited(); SawGame(name); }; menu.Items.Add(i); }
         if (menu.Items.Count == 0) menu.Items.Add(new MenuItem { Header = "Switch to the program once, then come back here", IsEnabled = false }); return menu;
     }
 
-    public void SawGame(string name) { if (name != "" && seen.Add(name)) ShowGames(); }
+    public void SawGame(string name) { if (name == "") return; bool icon = icons.Seen(name), first = seen.Add(name); if (first || icon) ShowGames(); }
+
+    DockPanel Named(string program, double size)
+    {
+        var face = icons.Face(program, size); DockPanel.SetDock(face, Dock.Left);
+        return new DockPanel { Children = { face, new TextBlock { Text = program, Margin = new Thickness(size * .4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } } };
+    }
 
     void ShowGames()
     {
@@ -180,25 +215,25 @@ public class MainWindow
         list.IsVisible = seen.Count > 0;
         foreach (var name in seen)
         {
-            var g = name; bool block = cfg.FullBlock(g);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 6, 0, 0), IsVisible = cfg.Shows(g) };
-            var show = new CheckBox { IsChecked = cfg.Shows(g), Content = new TextBlock { Text = g, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis } }; AutomationProperties.SetName(show, "Show over " + g); ToolTip.SetTip(show, "Show over this program");
-            show.Click += delegate { cfg.Show(g, show.IsChecked == true); row.IsVisible = cfg.Shows(g); Edited(); };
-            var modes = new List<Control>(); foreach (var option in new[] { false, true })
+            var g = name; Func<string> typing = () => cfg.FullBlock(g) ? "Block everything" : "Keep active";
+            // All on one line: what it is, how the chat is over it, and whether it is there at all.
+            var show = new CheckBox { IsChecked = cfg.Shows(g) }; AutomationProperties.SetName(show, "Show over " + g); ToolTip.SetTip(show, "Show over this program");
+            var mode = new Button { Content = typing() }; ToolTip.SetTip(mode, "What happens to this program while you type");
+            mode.Click += delegate
             {
-                bool value = option;
-                var r = new RadioButton { Content = value ? "Block everything" : "Keep active", GroupName = "game " + g, IsChecked = block == value, Padding = new Thickness(10, 5, 10, 5) };
-                r.IsCheckedChanged += delegate { if (r.IsChecked != true) return; if (value == cfg.Block) cfg.PerGame.Remove(g); else cfg.PerGame[g] = value; Edited(); };
-                modes.Add(r);
-            }
-            var look = new Button { Content = themes.Get(cfg.ThemeFor(g)).Name, Padding = new Thickness(10, 5, 10, 5), MinWidth = 84 };
-            ToolTip.SetTip(look, "Look for this program");
-            look.Click += delegate { ThemeMenu(g).Open(look); };
-            var place = new Button { Content = cfg.GameSpot.ContainsKey(g) ? "Own position" : "Position", Padding = new Thickness(10, 5, 10, 5) };
-            ToolTip.SetTip(place, "Place chat for this program");
-            place.Click += delegate { if (PlaceAsked != null) PlaceAsked(g); };
-            row.Children.Add(place); row.Children.Add(look); row.Children.AddRange(modes);
-            list.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 0, 14), Children = { show, row } });
+                var menu = new ContextMenu(); foreach (var option in new[] { false, true })
+                {
+                    bool value = option; var i = new MenuItem { Header = value ? "Block everything" : "Keep active", ToggleType = MenuItemToggleType.Radio, IsChecked = cfg.FullBlock(g) == value };
+                    i.Click += delegate { if (value == cfg.Block) cfg.PerGame.Remove(g); else cfg.PerGame[g] = value; mode.Content = typing(); Edited(); }; menu.Items.Add(i);
+                }
+                menu.Open(mode);
+            };
+            var look = new Button { Content = themes.Get(cfg.ThemeFor(g)).Name }; ToolTip.SetTip(look, "Look for this program"); look.Click += delegate { ThemeMenu(g).Open(look); };
+            var place = new Button { Content = cfg.GameSpot.ContainsKey(g) ? "Own position" : "Position" }; ToolTip.SetTip(place, "Place chat for this program"); place.Click += delegate { if (PlaceAsked != null) PlaceAsked(g); };
+            var more = new StackPanel { Orientation = Orientation.Horizontal, IsVisible = cfg.Shows(g) }; foreach (var b in new[] { mode, look, place }) { b.Classes.Add("quiet"); more.Children.Add(b); }
+            show.Click += delegate { cfg.Show(g, show.IsChecked == true); more.IsVisible = cfg.Shows(g); Edited(); };
+            var title = Named(g, 24); ((TextBlock)title.Children[1]).FontWeight = FontWeight.SemiBold; ToolTip.SetTip(title, g); Grid.SetColumn(more, 1); Grid.SetColumn(show, 2);
+            list.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), MinHeight = 32, Children = { title, more, show } });
         }
     }
 
@@ -223,7 +258,7 @@ public class MainWindow
     {
         if (matrix == null) return;
         bool waiting = signingIn != null, signedIn = matrix.SignedIn, inRoom = matrix.InRoom;
-        Show("Waiting", waiting); Show("SignedOut", !waiting && !signedIn); Show("NoRoom", !waiting && signedIn && !inRoom); Show("InRoom", !waiting && inRoom); Show("SignOut", !waiting && signedIn);
+        Show("Waiting", waiting); Show("SignedOut", !waiting && !signedIn); Show("NoRoom", !waiting && signedIn && !inRoom); Show("InRoom", !waiting && inRoom); Show("SignOut", !waiting && signedIn); Show("Leave", !waiting && inRoom); Show("Privacy", !waiting && signedIn); Show("EndLine", !waiting && signedIn);
         foreach (var b in new[] { "SignIn", "Join", "Create", "Leave", "SignOut" }) Get<Button>(b).IsEnabled = !busy;
         ShowIgnored(inRoom ? matrix.Ignored : new string[0]); if (!inRoom) return;
         Get<TextBlock>("RoomName").Text = matrix.RoomName ?? "Your room";
@@ -237,7 +272,7 @@ public class MainWindow
         if (names.SequenceEqual(ignored)) return; ignored = names; Show("IgnoredPart", names.Length > 0); var list = Get<StackPanel>("Ignored"); list.Children.Clear();
         foreach (var name in names)
         {
-            var n = name; var again = new Button { Content = "Stop ignoring", Padding = new Thickness(10, 5, 10, 5) }; AutomationProperties.SetName(again, "Stop ignoring " + n); again.Click += delegate { matrix.Ignore(n, false); ShowRoom(); }; DockPanel.SetDock(again, Dock.Right);
+            var n = name; var again = new Button { Content = "Stop ignoring", Padding = new Thickness(9, 4, 9, 4) }; AutomationProperties.SetName(again, "Stop ignoring " + n); again.Click += delegate { matrix.Ignore(n, false); ShowRoom(); }; DockPanel.SetDock(again, Dock.Right);
             var label = new TextBlock { Text = n, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 10, 0) }; ToolTip.SetTip(label, n); list.Children.Add(new DockPanel { Children = { again, label } });
         }
     }
@@ -263,16 +298,18 @@ public class MainWindow
 
     // ---- Window
 
-    // A speech bubble that is happy to see you.
-    public static WindowIcon DrawIcon() { var s = new MemoryStream(); DrawFace().Save(s, new PngBitmapEncoderOptions()); s.Position = 0; return new WindowIcon(s); }
-    public static RenderTargetBitmap DrawFace()
+    // Two sheets, one laid over the other, and the color where they overlap.
+    public static WindowIcon DrawIcon() { var s = new MemoryStream(); DrawMark(64).Save(s, new PngBitmapEncoderOptions()); s.Position = 0; return new WindowIcon(s); }
+    public static RenderTargetBitmap DrawMark(int size, bool tile = true)
     {
-        var b = new RenderTargetBitmap(new PixelSize(64, 64));
+        // Whole pixels, so the edges are sharp in a taskbar too.
+        var b = new RenderTargetBitmap(new PixelSize(size, size)); double edge = Math.Round(size * (tile ? .1875 : .03)), side = Math.Round((size - edge * 2) * .65), far = size - edge - side, round = side * .25;
+        Rect under = new Rect(edge, edge, side, side), over = new Rect(far, far, side, side);
         using (var c = b.CreateDrawingContext())
         {
-            var melon = new SolidColorBrush(Color.Parse("#FF8FA0")); var ink = new SolidColorBrush(Color.Parse("#281C27"));
-            c.DrawGeometry(melon, new Pen(melon, 4, lineJoin: PenLineJoin.Round), Geometry.Parse("M14,44 L12,59 L30,48 Z")); c.DrawRectangle(melon, null, new Rect(2, 5, 60, 46), 19, 19);
-            c.DrawEllipse(ink, null, new Point(22, 25), 4.5, 5.5); c.DrawEllipse(ink, null, new Point(42, 25), 4.5, 5.5); c.DrawGeometry(null, new Pen(ink, 4, lineCap: PenLineCap.Round), Geometry.Parse("M25,36 Q32,43 39,36"));
+            if (tile) c.DrawRectangle(ChatView.Paint("#111214"), null, new Rect(0, 0, size, size), size * .23, size * .23);
+            c.DrawRectangle(Brushes.White, null, under, round, round); c.DrawRectangle(ChatView.Paint(Style.Warm), null, over, round, round);
+            c.DrawRectangle(ChatView.Paint("#FFEE94"), null, new RoundedRect(under.Intersect(over), round, 0, round, 0));
         }
         return b;
     }
@@ -285,9 +322,9 @@ public class MainWindow
     {
         if (window == null)
         {
-            window = new Window { Title = "Sidequip", Content = Root, Width = 940, Height = 760, MinWidth = 860, MinHeight = 480, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() };
+            window = new Window { Title = "Timpa", Content = Root, Width = 780, Height = 600, MinWidth = 720, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() };
             window.Closing += (o, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Flush(); refresh.Stop(); window.Hide(); } };
-            var screen = window.Screens.Primary; if (screen != null) window.Height = Math.Max(480, Math.Min(760, screen.WorkingArea.Height / screen.Scaling - 40));
+            var screen = window.Screens.Primary; if (screen != null) window.Height = Math.Max(420, Math.Min(600, screen.WorkingArea.Height / screen.Scaling - 40));
         }
         ShowRoom(); refresh.Start(); window.Show(); if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal; window.Activate();
     }

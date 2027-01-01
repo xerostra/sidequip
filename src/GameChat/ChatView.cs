@@ -45,8 +45,8 @@ namespace GameChat
         readonly StackPanel stack = new StackPanel();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalAlignment = VerticalAlignment.Bottom, Focusable = false };
         readonly StackPanel side = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 4 }; readonly DockPanel foot = new DockPanel { Margin = new Thickness(0, 6, 0, 0) }; readonly Border who;
-        readonly StackPanel tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, IsVisible = false }, attached = new StackPanel { Spacing = 4, IsVisible = false, Margin = new Thickness(0, 6, 0, 0) };
-        readonly Canvas over = new Canvas { IsHitTestVisible = false }; Line hovered; Border lit;
+        readonly StackPanel tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, IsVisible = false }, attached = new StackPanel { Spacing = 4, IsVisible = false, Margin = new Thickness(0, 6, 0, 0) };
+        readonly Canvas over = new Canvas { IsHitTestVisible = false }; Line hovered; Border lit; readonly Border bar; readonly TextBlock does = new TextBlock { VerticalAlignment = VerticalAlignment.Center };   // what the one you point at does
         readonly List<Line> lines = new List<Line>();
         Line chosen;
         readonly DispatcherTimer clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
@@ -69,7 +69,8 @@ namespace GameChat
             box.Children.Add(Input); box.Children.Add(hint); box.Children.Add(canvas); Grid.SetRow(foot, 1); box.Children.Add(foot);
             who = Button("To friends", "us", () => { if (WhoAsked != null) WhoAsked(); }); DockPanel.SetDock(who, Dock.Left); foot.Children.Add(who); foot.Children.Add(side);
             side.Children.Add(Button("Paste", "paste", () => { if (PasteAsked != null) PasteAsked(); })); side.Children.Add(Button("Snip", "snip", () => { if (SnipAsked != null) SnipAsked(); })); side.Children.Add(Button("Gallery", "gallery", () => { if (GalleryAsked != null) GalleryAsked(); }));
-            tools.Children.Add(Button("Copy", "copy", () => { if (hovered != null && CopyAsked != null) CopyAsked(hovered.Message); })); tools.Children.Add(Button("Pin", "pin", () => { if (hovered != null && PinAsked != null) PinAsked(hovered.Message); })); tools.Children.Add(Button("Save", "save", () => { if (hovered != null && SaveAsked != null) SaveAsked(hovered.Message); })); tools.Children.Add(Button("Whisper", "whisper", () => { if (hovered != null && WhisperAsked != null) WhisperAsked(hovered.Message); })); tools.Children.Add(Button("Ignore", "ignore", () => { if (hovered != null && IgnoreAsked != null) IgnoreAsked(hovered.Message); })); over.Children.Add(tools);
+            tools.Children.Add(Button("Copy", "copy", () => { if (hovered != null && CopyAsked != null) CopyAsked(hovered.Message); })); tools.Children.Add(Button("Pin", "pin", () => { if (hovered != null && PinAsked != null) PinAsked(hovered.Message); })); tools.Children.Add(Button("Save", "save", () => { if (hovered != null && SaveAsked != null) SaveAsked(hovered.Message); })); tools.Children.Add(Button("Whisper", "whisper", () => { if (hovered != null && WhisperAsked != null) WhisperAsked(hovered.Message); })); tools.Children.Add(Button("Ignore", "ignore", () => { if (hovered != null && IgnoreAsked != null) IgnoreAsked(hovered.Message); })); 
+            bar = new Border { BorderThickness = new Thickness(1), Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { does, tools } } }; bar.Bind(IsVisibleProperty, tools.GetObservable(IsVisibleProperty)); Canvas.SetRight(bar, 2); over.Children.Add(bar);
             scroll.Content = stack; scroll.ScrollChanged += (o, e) => { LoadSeen(); if (open && chosen == null && (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)) ToEnd(); };   // also when a hint takes some of the room
             var dock = new DockPanel();
             DockPanel.SetDock(box, Dock.Bottom); DockPanel.SetDock(suggestions, Dock.Bottom); DockPanel.SetDock(attached, Dock.Bottom);
@@ -121,7 +122,7 @@ namespace GameChat
             set
             {
                 theme = value;
-                var font = new FontFamily(theme.Font); TextElement.SetFontFamily(this, font); Input.FontFamily = font;
+                var font = Style.Font(theme.Font); TextElement.SetFontFamily(this, font); Input.FontFamily = font;
                 Input.Background = Paint(theme.Field); Input.Foreground = Paint(theme.Text); hint.Foreground = Paint(theme.Notice);
                 Input.BorderBrush = Input.CaretBrush = caret.Fill = Paint(theme.Accent);
                 var c = Color.Parse(theme.Accent); Input.SelectionBrush = new SolidColorBrush(new Color(110, c.R, c.G, c.B)); Input.SelectionForegroundBrush = Input.Foreground;
@@ -131,7 +132,7 @@ namespace GameChat
             }
         }
 
-        void Frame() { Background = open ? Paint(theme.Panel) : null; BorderBrush = open ? Paint(theme.PanelEdge) : null; }
+        void Frame() { Background = open ? Paint(theme.Panel) : null; BorderBrush = !open ? null : theme.PanelEdge == null && Style.Soft(theme) ? Style.Tint(theme, .1) : Paint(theme.PanelEdge); }
 
         bool Same(Line l) { return open && theme.Faces && l.Follows; }   // the name is already above it
 
@@ -351,17 +352,26 @@ namespace GameChat
             bool soft = Style.Soft(theme);
             foreach (var b in All)
             {
-                bool small = Width < size * 26 && (side.Children.Contains(b) || tools.Children.Contains(b)); Label(b).IsVisible = !small;   // only pictures when there is little room
-                b.Padding = soft ? new Thickness(size * .55, size * .22) : new Thickness(size * .4, size * .12); b.CornerRadius = Style.Round(theme, soft ? 10 : 6); Light(b, b == lit); var t = Label(b); t.FontSize = size * .75; t.Foreground = Paint(theme.Text); t.FontWeight = soft ? FontWeight.SemiBold : FontWeight.Normal;
-                foreach (var i in ((StackPanel)b.Child).Children.OfType<Path>()) { i.IsVisible = soft || small; i.Stroke = Paint(theme.Text); i.Width = i.Height = size * .72; i.Margin = new Thickness(0, size * .06, small ? 0 : size * .35, 0); }
+                bool tool = tools.Children.Contains(b), small = tool || Width < size * 26 && side.Children.Contains(b); Label(b).IsVisible = !small;   // only pictures when there is little room
+                b.Padding = soft ? new Thickness(size * .55, size * .22) : new Thickness(size * .4, size * .12); b.CornerRadius = Style.Round(theme, soft ? 10 : 6); Light(b, b == lit); var t = Label(b); t.FontSize = size * .75; t.FontWeight = soft ? FontWeight.SemiBold : FontWeight.Normal;
+                foreach (var i in ((StackPanel)b.Child).Children.OfType<Path>()) { i.IsVisible = soft || small; i.Width = i.Height = size * (tool ? .8 : .72); i.Margin = new Thickness(0, size * .06, small ? 0 : size * .35, 0); }
+                if (tool) { b.Padding = new Thickness(size * .38, size * .3); b.CornerRadius = Style.Round(theme, 7); }
             }
+            var c = Color.Parse(theme.Panel ?? Style.Ink); var text = Color.Parse(theme.Text); Func<byte, byte, byte> mix = (x, y) => (byte)(x + (y - x) * (soft ? .13 : 0));
+            bar.Background = new SolidColorBrush(Color.FromRgb(mix(c.R, text.R), mix(c.G, text.G), mix(c.B, text.B))).ToImmutable(); bar.BorderBrush = soft ? Style.Tint(theme, .12) : Paint(theme.PanelEdge ?? theme.Notice); bar.CornerRadius = Style.Round(theme, 10); bar.Padding = new Thickness(2);
+            does.FontSize = size * .75; does.Foreground = Paint(theme.Text); does.FontWeight = soft ? FontWeight.SemiBold : FontWeight.Normal; does.Margin = new Thickness(size * .5, 0, size * .25, size * .05);
         }
         void Light(Border b, bool on)
         {
+            // Those on a message, and those that are always there, stay quiet until you point at them.
+            bool tool = tools.Children.Contains(b), still = side.Children.Contains(b) || b == who; var inside = b.Child as StackPanel;
+            if (inside != null) { var ink = Paint(still && !on && Style.Soft(theme) ? theme.Notice : theme.Text); foreach (var x in inside.Children) { var t = x as TextBlock; var i = x as Path; if (t != null) t.Foreground = ink; else if (i != null) i.Stroke = ink; } }
+            if (tool) { b.BorderBrush = null; b.Background = on ? Style.Tint(theme, .16) : null; does.IsVisible = tools.Children.Contains(lit); if (on) does.Text = Label(b).Text; return; }
+            if (still && !on && Style.Soft(theme)) { b.Background = b.BorderBrush = null; return; }
             if (Style.Soft(theme))
             {
                 // Over messages it needs a solid background to be readable.
-                var c = Color.Parse(theme.Panel ?? "#281C27"); var text = Color.Parse(theme.Text); double how = tools.Children.Contains(b) ? .2 : .1; if (on) how += .14; Func<byte, byte, byte> mix = (x, y) => (byte)(x + (y - x) * how);
+                var c = Color.Parse(theme.Panel ?? Style.Ink); var text = Color.Parse(theme.Text); double how = .1; if (on) how += .14; Func<byte, byte, byte> mix = (x, y) => (byte)(x + (y - x) * how);
                 b.Background = new SolidColorBrush(Color.FromRgb(mix(c.R, text.R), mix(c.G, text.G), mix(c.B, text.B))).ToImmutable(); b.BorderBrush = Brushes.Transparent; return;
             }
             b.Background = Paint(theme.Panel); b.BorderBrush = Paint(on ? theme.Accent : theme.PanelEdge ?? theme.Notice);
@@ -374,13 +384,13 @@ namespace GameChat
         {
             if (!open) return;
             var p = at ?? new Point(-1, -1); var b = ButtonAt(p);
-            if (b != lit) { if (lit != null) Light(lit, false); lit = b; if (b != null) Light(b, true); }
-            if (b != null && tools.Children.Contains(b)) return;
+            if (b != lit) { var was = lit; lit = b; if (was != null) Light(was, false); if (b != null) Light(b, true); }
+            if (Over(bar, p)) return;
             var l = Over(scroll, p) ? lines.FirstOrDefault(x => x.Plate.IsVisible && Row(x).Contains(p)) : null;
             if (l == hovered && (l == null || tools.IsVisible)) return;
             hovered = l; tools.IsVisible = l != null; if (l == null) return;
-            tools.Children[1].IsVisible = tools.Children[2].IsVisible = l.Message.Name != null; tools.Children[3].IsVisible = l.Message.Name != null && (!l.Message.Own || l.Message.Whisper != null); Label((Border)tools.Children[2]).Text = l.Message.Bundle != null && l.Message.Bundle.Posts.Count > 1 ? "Save all" : "Save"; tools.Children[4].IsVisible = l.Message.From != null && !l.Message.Own; tools.Measure(Size.Infinity);
-            var row = Row(l); var top = scroll.TranslatePoint(default(Point), over).Value.Y; Canvas.SetLeft(tools, over.Bounds.Width - tools.DesiredSize.Width - 2); Canvas.SetTop(tools, Math.Max(top, row.Y - Padding.Top - 1));
+            tools.Children[1].IsVisible = tools.Children[2].IsVisible = l.Message.Name != null; tools.Children[3].IsVisible = l.Message.Name != null && (!l.Message.Own || l.Message.Whisper != null); Label((Border)tools.Children[2]).Text = l.Message.Bundle != null && l.Message.Bundle.Posts.Count > 1 ? "Save all" : "Save"; tools.Children[4].IsVisible = l.Message.From != null && !l.Message.Own; bar.Measure(Size.Infinity);
+            var row = Row(l); var top = scroll.TranslatePoint(default(Point), over).Value.Y; Canvas.SetTop(bar, Math.Max(top, row.Y - Padding.Top - bar.DesiredSize.Height + size * .5));   // over the end of the line above, so what you point at can still be read
         }
         Rect Row(Line l) { var at = l.Plate.TranslatePoint(default(Point), this) ?? default(Point); return new Rect(0, at.Y - 1, Width, l.Plate.Bounds.Height + 2); }
 

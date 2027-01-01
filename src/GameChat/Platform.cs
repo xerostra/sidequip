@@ -89,5 +89,6 @@ namespace GameChat
         void Raise(Window overlay);
         void Focus(IntPtr window);
         bool Bring(string game);                              // its window to the front, if it is running
+        byte[] Icon(string game);                             // blocking; its icon as a PNG, null when it can't be found
     }
 }

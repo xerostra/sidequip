@@ -38,11 +38,11 @@ namespace GameChat
         public event Action<IEnumerable<Step>> Stepped;   // a button of a widget someone put together
         public event Action<string, Item> Did;   // a widget's button: plus, minus, toggle, reset, edit, add, tick, line, clear
 
-        public PinCard(Pin pin, Theme theme, PixelRect screen, double scale, Func<Pin, Task<Bitmap>> loader) : base("Sidequip pin")
+        public PinCard(Pin pin, Theme theme, PixelRect screen, double scale, Func<Pin, Task<Bitmap>> loader) : base("Timpa pin")
         {
             bool soft = Style.Soft(theme); Pin = pin; this.screen = screen; Look = theme; Scale = scale; var m = pin.Message;
             root.Background = ChatView.Paint(theme.Plate); root.BorderBrush = ChatView.Paint(theme.Accent); root.BorderThickness = new Thickness(soft ? 0 : 3, 0, 0, 0); root.CornerRadius = new CornerRadius(theme.Corner);
-            TextElement.SetFontFamily(root, new FontFamily(theme.Font)); text.Foreground = ChatView.Paint(theme.Text);
+            TextElement.SetFontFamily(root, Style.Font(theme.Font)); text.Foreground = ChatView.Paint(theme.Text);
             close = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = ChatView.Paint(theme.Accent), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsVisible = false,
                 Child = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M0,0 L9,9 M9,0 L0,9"), Stroke = Style.On(theme.Accent), StrokeThickness = 2, StrokeLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             if (pin.Kind == null)
@@ -81,6 +81,9 @@ namespace GameChat
             var c = ((ISolidColorBrush)ink).Color; return new Border { Child = row, MinWidth = 32, Height = 28, Padding = new Thickness(9, 0), CornerRadius = Style.Round(Look, 10), Background = new SolidColorBrush(new Color(36, c.R, c.G, c.B)).ToImmutable(), Tag = (Action)(() => { if (Did != null) Did(act, null); }) };
         }
 
+        // Digits that are all equally wide, so a running clock stands still.
+        void Number(TextBlock t) { t.FontFamily = Style.Title(Look); t.FontWeight = FontWeight.Bold; t.FontFeatures = FontFeatureCollection.Parse("+tnum"); }
+
         // Draws it from what the pin says now.
         public void Draw()
         {
@@ -89,7 +92,7 @@ namespace GameChat
             if (note) { DrawNote(soft); Fit(); return; } if (Pin.Kind == "own") { DrawOwn(); Fit(); return; } if (Pin.Kind == "volume") { DrawVolume(); Fit(); return; } if (Pin.Kind == "microphone") { DrawMic(); Fit(); return; } if (Pin.Kind == "music") { DrawMusic(); Fit(); return; } if (Pin.Kind == "performance") { DrawLoad(); Fit(); return; }
             bool clock = Pin.Kind == "clock", plan = Pin.Kind == "plan", rest = Pin.Kind == "break", told = clock || plan || Pin.Kind == "reset";
             var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open && plan ? 30 : 0, 2); if (rest && !name.IsVisible) { name.Text = Heading; name.IsVisible = true; } body.Children.Add(name);
-            big = Words("", 32, false); big.FontWeight = FontWeight.Bold; big.TextWrapping = TextWrapping.NoWrap; body.Children.Add(big);
+            big = Words("", 34, false); Number(big); big.TextWrapping = TextWrapping.NoWrap; body.Children.Add(big);
             if (told) { under = Words("", 13, true); under.HorizontalAlignment = HorizontalAlignment.Left; under.Margin = new Thickness(1, 0, 0, 1); body.Children.Add(under); }
             if (Pin.Kind == "goal" || Pin.Kind == "countdown" || rest) { fill = new Border { Height = 7, CornerRadius = new CornerRadius(3.5), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left }; body.Children.Add(new Border { Width = Bar, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Style.Tint(Look, .16), Child = fill, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 3) }); }
             if (open)
@@ -114,7 +117,7 @@ namespace GameChat
             foreach (var x in Pin.Parts)
             {
                 var p = x; if (p.Type != "button") beside = null;
-                if (p.Type == "text") { if (p.Text == "") continue; var t = Words(p.Text, p.Big ? 22 : 14, !p.Big); if (p.Big) t.FontWeight = FontWeight.Bold; t.MaxWidth = Wide; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(0, 2); body.Children.Add(t); }
+                if (p.Type == "text") { if (p.Text == "") continue; var t = Words(p.Text, p.Big ? 22 : 14, !p.Big); if (p.Big) { t.FontWeight = FontWeight.Bold; t.FontFamily = Style.Title(Look); } t.MaxWidth = Wide; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(0, 2); body.Children.Add(t); }
                 else if (p.Type == "number")
                 {
                     var s = Own.Value(p); var v = Words(s, s.Length > 15 ? 13 : s.Length > 9 ? 16 : 22, false, p.Most > 0 && p.Count >= p.Most ? ChatView.Paint(Look.Accent) : null); v.FontWeight = FontWeight.Bold; v.TextWrapping = TextWrapping.NoWrap; v.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(v, Dock.Right); var n = Words(p.Text, 14, true); n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -284,7 +287,7 @@ namespace GameChat
         void DrawLoad()
         {
             values.Clear(); if (load == null) { body.Children.Add(Words("Measuring", 14, false)); return; }
-            if (load.Frames != null) { big = Words(Math.Round(load.Frames.Value).ToString(), 32, false); big.FontWeight = FontWeight.Bold; var u = Words("frames per second", 12, true); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(0, 0, 0, 7); body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { big, u } }); }
+            if (load.Frames != null) { big = Words(Math.Round(load.Frames.Value).ToString(), 34, false); Number(big); var u = Words("frames per second", 12, true); u.VerticalAlignment = VerticalAlignment.Bottom; u.Margin = new Thickness(0, 0, 0, 7); body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { big, u } }); }
             var names = new[] { "Graphics", "Processor", "Memory" }; var v = Values;
             for (int i = 0; i < 3; i++) { var n = Words(names[i], 13, true); n.HorizontalAlignment = HorizontalAlignment.Left; var t = Words(v[i], 13, false, Hot(i)); t.FontWeight = FontWeight.SemiBold; t.HorizontalAlignment = HorizontalAlignment.Right; values.Add(t); body.Children.Add(new Panel { Width = 176, Margin = new Thickness(0, 1), Children = { n, t } }); }
             if (!open || load.Frames != null || load.NoFrames) return; var tip = Words(load.FramesRefused ? "To see frames per second, add your Windows account to the group \"Performance Log Users\", then sign in to Windows again." : "Frames per second show while a DirectX game is drawing.", 12, true); tip.MaxWidth = 176; tip.HorizontalAlignment = HorizontalAlignment.Left; tip.Margin = new Thickness(0, 6, 0, 0); body.Children.Add(tip);
@@ -352,7 +355,7 @@ namespace GameChat
     public class Viewer : Glass
     {
         protected Viewer(string title) : base(title) { }
-        public Viewer(Picture p, PixelRect screen, double scale, Task<Bitmap> small, Func<Task<Bitmap>> full) : base("Sidequip picture")
+        public Viewer(Picture p, PixelRect screen, double scale, Task<Bitmap> small, Func<Task<Bitmap>> full) : base("Timpa picture")
         {
             Scale = scale; var image = new Smooth { Stretch = Stretch.Uniform }; var root = new Border { Child = image, Background = Brushes.Black, Padding = new Thickness(2) }; Content = root;
             Action<Bitmap> show = b =>
@@ -372,13 +375,13 @@ namespace GameChat
         public enum Act { None, Toggle, Seek, Close }
         const double High = 46; readonly PixelRect screen; readonly Smooth image = new Smooth { Stretch = Stretch.Uniform }; readonly TextBlock note, time; readonly Border toggle, close, track, played, root; readonly Theme look; string sign; WriteableBitmap paper; double shape;
 
-        public Film(Theme t, PixelRect screen, double scale, double w, double h, Task<Bitmap> still) : base("Sidequip video")
+        public Film(Theme t, PixelRect screen, double scale, double w, double h, Task<Bitmap> still) : base("Timpa video")
         {
             this.screen = screen; Scale = scale; look = t; Func<double, TextBlock> words = s => new TextBlock { FontSize = s, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }; note = words(15); note.HorizontalAlignment = HorizontalAlignment.Center; note.TextAlignment = TextAlignment.Center; note.Margin = new Thickness(20); time = words(13); time.TextWrapping = TextWrapping.NoWrap; time.Margin = new Thickness(12, 0, 6, 0);
             Func<Border> button = () => new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = ChatView.Paint(t.Accent), VerticalAlignment = VerticalAlignment.Center }; toggle = button(); close = button(); var x = Style.Icon("close", Style.On(t.Accent), 15); x.HorizontalAlignment = HorizontalAlignment.Center; close.Child = x;
             played = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = ChatView.Paint(t.Accent), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; track = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.Parse("#50FFFFFF")), Child = played, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             var bar = new DockPanel { Height = High, Margin = new Thickness(8, 0) }; DockPanel.SetDock(toggle, Dock.Left); DockPanel.SetDock(close, Dock.Right); DockPanel.SetDock(time, Dock.Right); foreach (var c in new Control[] { toggle, close, time, track }) bar.Children.Add(c);
-            var whole = new StackPanel { Children = { new Panel { Children = { image, new Border { Child = note, Background = new SolidColorBrush(Color.Parse("#90000000")), CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } } }, bar } }; TextElement.SetFontFamily(whole, new FontFamily(t.Font));
+            var whole = new StackPanel { Children = { new Panel { Children = { image, new Border { Child = note, Background = new SolidColorBrush(Color.Parse("#90000000")), CornerRadius = new CornerRadius(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } } }, bar } }; TextElement.SetFontFamily(whole, Style.Font(t.Font));
             root = new Border { Child = whole, Background = Brushes.Black, CornerRadius = new CornerRadius(Math.Min(t.Corner, 12)), ClipToBounds = true }; Content = root; Fit(w >= 1 && h >= 1 ? w / h : 16 / 9.0); Tell(0, 0, true, "Loading video"); First(still);
         }
         async void First(Task<Bitmap> still) { try { if (still != null) { var b = await still; if (paper == null) image.Source = b; } } catch (Exception) { } }
@@ -409,9 +412,9 @@ namespace GameChat
     // Our own mouse pointer: the game may hide, lock or recenter the real one.
     public class Pointer : Glass
     {
-        public Pointer() : base("Sidequip pointer")
+        public Pointer() : base("Timpa pointer")
         {
-            Content = new Canvas { Width = 22, Height = 28, Children = { new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,1 L1,20 L6,15.5 L9.5,23.5 L13,22 L9.5,14 L16,14 Z"), Fill = Brushes.White, Stroke = ChatView.Paint("#281C27"), StrokeThickness = 1.6, StrokeJoin = PenLineJoin.Round } } };
+            Content = new Canvas { Width = 22, Height = 28, Children = { new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M1,1 L1,20 L6,15.5 L9.5,23.5 L13,22 L9.5,14 L16,14 Z"), Fill = Brushes.White, Stroke = ChatView.Paint(Style.Ink), StrokeThickness = 1.6, StrokeJoin = PenLineJoin.Round } } };
         }
     }
 
@@ -419,13 +422,13 @@ namespace GameChat
     public class SnipView : Control
     {
         readonly Bitmap clean, full; readonly double scale; PixelPoint? from; PixelPoint at; Rect whole, mode, mark, forget;
-        static readonly IBrush veil = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)).ToImmutable(), accent = ChatView.Paint("#FF8FA0"), plate = ChatView.Paint("#F5281C27");
+        static readonly IBrush veil = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)).ToImmutable(), accent = ChatView.Paint(Style.Paper), plate = ChatView.Paint("#F517181B");
         public bool Ours;   // our own chat and pins are in the picture
         public SnipView(Bitmap clean, Bitmap full, double scale) { this.clean = clean; this.full = full; this.scale = scale; Width = clean.PixelSize.Width / scale; Height = clean.PixelSize.Height / scale; }
 
         // The place where the game shows its coordinates, which goes along with every snip.
         public PixelRect? Marked; public bool Marking; public string Told;
-        static readonly IBrush faint = ChatView.Paint("#D9C3CF"); static readonly Pen dashed = new Pen(accent, 1.5, new DashStyle(new double[] { 4, 3 }, 0));
+        static readonly IBrush faint = ChatView.Paint(Style.Faint); static readonly Pen dashed = new Pen(accent, 1.5, new DashStyle(new double[] { 4, 3 }, 0));
 
         public bool Dragging { get { return from != null; } }
         public PixelRect Selection { get { if (from == null) return default(PixelRect); var f = from.Value; return new PixelRect(Math.Min(f.X, at.X), Math.Min(f.Y, at.Y), Math.Abs(f.X - at.X), Math.Abs(f.Y - at.Y)); } }
@@ -434,7 +437,7 @@ namespace GameChat
         public void Clear() { from = null; InvalidateVisual(); }
         public EditKey ButtonAt(PixelPoint p) { var q = new Point(p.X / scale, p.Y / scale); return from != null ? EditKey.None : whole.Contains(q) ? EditKey.Enter : mode.Contains(q) ? EditKey.Tab : mark.Contains(q) ? EditKey.Place : forget.Contains(q) ? EditKey.Delete : EditKey.None; }
 
-        static FormattedText Say(string s, IBrush b) { return new FormattedText(s, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans"), 16, b); }
+        static FormattedText Say(string s, IBrush b) { return new FormattedText(s, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Style.Font("Hanken Grotesk, Segoe UI, Inter, Noto Sans")), 16, b); }
 
         public override void Render(DrawingContext c)
         {
@@ -459,7 +462,7 @@ namespace GameChat
             for (int i = 0; i < parts.Count; i++)
             {
                 var b = new Rect(px - 10, 27, parts[i].Width + 20, 34); bool button = does[i] != EditKey.None && does[i] != EditKey.Esc; var real = b.TransformToAABB(fit); if (does[i] == EditKey.Enter) whole = real; else if (does[i] == EditKey.Tab) mode = real; else if (does[i] == EditKey.Place) mark = real; else if (does[i] == EditKey.Delete) forget = real;
-                if (button) { bool on = real.Contains(new Point(x, y)); if (on) parts[i].SetForegroundBrush(ChatView.Paint("#281C27")); c.DrawRectangle(on ? accent : ChatView.Paint("#4A3645"), null, b, 10, 10); } c.DrawText(parts[i], new Point(px, 27 + (34 - parts[i].Height) / 2)); px += parts[i].Width + 28;
+                if (button) { bool on = real.Contains(new Point(x, y)); if (on) parts[i].SetForegroundBrush(ChatView.Paint(Style.Ink)); c.DrawRectangle(on ? accent : ChatView.Paint("#34373D"), null, b, 10, 10); } c.DrawText(parts[i], new Point(px, 27 + (34 - parts[i].Height) / 2)); px += parts[i].Width + 28;
             } }
         }
     }
@@ -468,9 +471,9 @@ namespace GameChat
     {
         public readonly SnipView View; readonly Shot clean, full; public Shot Clean { get { return clean; } }
         public Shot Shot { get { return View.Ours && full != null ? full : clean; } }
-        public SnipWindow(Shot clean, Shot full, bool ours, double scale) : base("Sidequip snip") { this.clean = clean; this.full = full; Scale = scale; Content = View = new SnipView(clean.ToBitmap(), full == null ? null : full.ToBitmap(), scale) { Ours = ours }; }
+        public SnipWindow(Shot clean, Shot full, bool ours, double scale) : base("Timpa snip") { this.clean = clean; this.full = full; Scale = scale; Content = View = new SnipView(clean.ToBitmap(), full == null ? null : full.ToBitmap(), scale) { Ours = ours }; }
     }
 
     // Holds the gallery over the game.
-    public class GalleryGlass : Glass { public GalleryGlass(GalleryView view, double scale) : base("Sidequip gallery") { Scale = scale; Content = view; } }
+    public class GalleryGlass : Glass { public GalleryGlass(GalleryView view, double scale) : base("Timpa gallery") { Scale = scale; Content = view; } }
 }

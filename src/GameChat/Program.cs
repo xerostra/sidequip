@@ -19,15 +19,15 @@ namespace GameChat
 
         public override void Initialize() { RequestedThemeVariant = ThemeVariant.Dark; Styles.Add(new SimpleTheme()); }
 
-        // Sidequip used to be called Game chat. Whoever has a folder from then keeps using it.
-        public static string Kept(string folder, string before) { var old = Path.Combine(folder, before); return Directory.Exists(old) ? old : Path.Combine(folder, "Sidequip"); }
+        // Timpa used to be called Game chat, and then Sidequip. Whoever has a folder from then keeps using it.
+        public static string Kept(string folder, string before) { var old = Path.Combine(folder, before); if (Directory.Exists(old)) return old; var later = Path.Combine(folder, "Sidequip"); return Directory.Exists(later) ? later : Path.Combine(folder, "Timpa"); }
 
         public static IPlatform MakePlatform()
         {
             if (OperatingSystem.IsWindows()) return new Windows.WindowsPlatform();
             if (OperatingSystem.IsLinux()) return new Linux.X11Platform();
             if (OperatingSystem.IsMacOS()) return new Mac.MacPlatform();
-            throw new PlatformNotSupportedException("Sidequip doesn't run on this system yet.");
+            throw new PlatformNotSupportedException("Timpa doesn't run on this system yet.");
         }
 
         public override void OnFrameworkInitializationCompleted()
@@ -96,17 +96,17 @@ namespace GameChat
             browsing = new GalleryWindow(gallery, themes.Get(cfg.Theme), platform.Recycle); browsing.View.Share = es => GalleryView.ShareWith(service, gallery, es); browsing.Closed += delegate { browsing = null; }; browsing.Show();
         }
 
-        void Pause(bool on) { overlay.Stop(on); main.Paused(on); if (pause != null) pause.Header = on ? "Start again" : "Pause"; if (tray != null) tray.ToolTipText = on ? "Sidequip, paused" : "Sidequip"; }
+        void Pause(bool on) { overlay.Stop(on); main.Paused(on); if (pause != null) pause.Header = on ? "Start again" : "Pause"; if (tray != null) tray.ToolTipText = on ? "Timpa, paused" : "Timpa"; }
         NativeMenuItem pause;
 
         void AddTray()
         {
             var menu = new NativeMenu();
-            var open = new NativeMenuItem("Open Sidequip"); open.Click += delegate { main.Open(); }; menu.Add(open);
+            var open = new NativeMenuItem("Open Timpa"); open.Click += delegate { main.Open(); }; menu.Add(open);
             var pics = new NativeMenuItem("Open gallery"); pics.Click += delegate { OpenGallery(); }; menu.Add(pics);
             pause = new NativeMenuItem("Pause"); pause.Click += delegate { Pause(!overlay.Stopped); }; menu.Add(pause);
             var quit = new NativeMenuItem("Quit"); quit.Click += delegate { main.Quit(); }; menu.Add(quit);
-            tray = new TrayIcon { Icon = MainWindow.DrawIcon(), ToolTipText = "Sidequip", Menu = menu };
+            tray = new TrayIcon { Icon = MainWindow.DrawIcon(), ToolTipText = "Timpa", Menu = menu };
             tray.Clicked += delegate { main.Open(); };
             TrayIcon.SetIcons(this, new TrayIcons { tray });
         }
@@ -129,7 +129,7 @@ namespace GameChat
             return read.Wait(1000) && read.Result == b.Length && System.Text.Encoding.UTF8.GetString(b) != build;
         }
 
-        // Usage: Sidequip [--data folder]
+        // Usage: Timpa [--data folder]
         [STAThread]
         static int Main(string[] args)
         {

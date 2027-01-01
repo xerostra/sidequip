@@ -25,7 +25,7 @@ namespace GameChat
     {
         public string Text = "", Hint = "", Font = "Segoe UI"; public int Caret, Anchor; public bool Live; public double Size = 16; public FontWeight Weight = FontWeight.Normal; public IBrush Ink, Faint, Mark, Select; double shift;
 
-        TextLayout Lay(string s, IBrush b) { return new TextLayout(s, new Typeface(Font, FontStyle.Normal, Weight), Size, b); }
+        TextLayout Lay(string s, IBrush b) { return new TextLayout(s, new Typeface(Style.Font(Font), FontStyle.Normal, Weight), Size, b); }
         protected override Size MeasureOverride(Size room) { return new Size(double.IsInfinity(room.Width) ? 200 : room.Width, Math.Ceiling(Size * 1.45)); }
 
         public override void Render(DrawingContext c)
@@ -65,7 +65,7 @@ namespace GameChat
 
         public static string ShareWith(ITransport to, Gallery store, Entry[] es)
         {
-            if (to.Room == null) return "To share with friends, join a room in the Sidequip window first."; if (es.Length == 0) return "There is nothing here to share.";
+            if (to.Room == null) return "To share with friends, join a room in the Timpa window first."; if (es.Length == 0) return "There is nothing here to share.";
             var s = store.Find(es[0].Section); var b = new Bundle { Game = s.Game ?? "", Section = s.Id == Gallery.General ? "" : s.Name };
             foreach (var e in es.Take(Bundle.Most)) { var path = store.PathOf(e); b.Posts.Add(new Post { Text = e.Text, Tab = e.Tab, Open = path == null ? (Func<Picture>)null : () => Pictures.ForFriends(path) }); }
             to.Share(b); return es.Length == 1 ? "Sending it to the room." : "Sending " + b.Posts.Count + " things to the room. You can go on playing.";
@@ -77,9 +77,9 @@ namespace GameChat
         public GalleryView(Gallery store, Theme theme, double textSize, Section start, bool desktop)
         {
             this.store = store; this.theme = theme; this.desktop = desktop; soft = Style.Soft(theme); size = textSize; section = start; tab = start != null && start.Current != "" && start.Tabs.Contains(start.Current) ? start.Current : null;
-            var c = Color.Parse(theme.Panel ?? "#172430"); Background = new SolidColorBrush(new Color(desktop ? (byte)255 : (byte)248, c.R, c.G, c.B)).ToImmutable();
+            var c = Color.Parse(theme.Panel ?? Style.Ink); Background = new SolidColorBrush(new Color(desktop ? (byte)255 : (byte)248, c.R, c.G, c.B)).ToImmutable();
             if (!desktop) { BorderThickness = new Thickness(soft ? 0 : 1); BorderBrush = Ink(theme.PanelEdge ?? theme.Accent); CornerRadius = new CornerRadius(theme.Corner == 0 ? 0 : theme.Corner + (soft ? 9 : 3)); }
-            TextElement.SetFontFamily(this, new FontFamily(theme.Font)); Padding = new Thickness(size * (soft ? 1.3 : 1));
+            TextElement.SetFontFamily(this, Style.Font(theme.Font)); Padding = new Thickness(size * (soft ? 1.3 : 1));
             notice.FontSize = size * .85; notice.Foreground = Ink(theme.Notice);
             sideScroll.Content = side; sideScroll.Width = size * 12; sideScroll.Margin = new Thickness(0, 0, size, 0); foot.Margin = new Thickness(0, size * .5, 0, 0);
             var right = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); right.Children.Add(head); right.Children.Add(foot); body.Margin = new Thickness(0, size * .7, 0, 0); right.Children.Add(body);
@@ -146,7 +146,7 @@ namespace GameChat
             head.Children.Clear();
             var top = new DockPanel(); var find = Box(Field.Search, search, "Type to search", size * 14); DockPanel.SetDock(find, Dock.Right);
             if (!desktop) { var x = Chip("Close", false, () => { if (Closed != null) Closed(); }, false, "close"); DockPanel.SetDock(x, Dock.Right); top.Children.Add(x); }
-            top.Children.Add(find); var title = Words(section == null ? "Everything" : section.Name, soft ? 1.75 : 1.5); title.FontWeight = FontWeight.SemiBold; title.Margin = new Thickness(0, 0, size, 0); top.Children.Add(title); head.Children.Add(top);
+            top.Children.Add(find); var title = Words(section == null ? "Everything" : section.Name, soft ? 1.75 : 1.5); title.FontFamily = Style.Title(theme); title.FontWeight = FontWeight.SemiBold; title.Margin = new Thickness(0, 0, size, 0); top.Children.Add(title); head.Children.Add(top);
 
             var tabs = new WrapPanel();
             if (section != null)
@@ -159,6 +159,7 @@ namespace GameChat
                 }
                 tabs.Children.Add(mode == Field.NewTab ? Box(Field.NewTab, "", "Tab name", size * 10) : Chip("New tab", false, () => Begin(Field.NewTab, ""), true, "plus"));
             }
+            if (section != null) tabs.Children.Add(new Border { Width = 1, Height = size * 1.3, Background = Style.Tint(theme, .2), Margin = new Thickness(size * .35, 0, size * .7, size * .35) });
             tabs.Children.Add(Chip("New note", false, () => Begin(Field.Note, ""), true, "note"));
             if (store.Entries.Any(e => e.Done)) tabs.Children.Add(Chip(hideDone ? "Show done" : "Hide done", false, () => { hideDone = !hideDone; Build(); }, true, "check"));
             if (section != null) tabs.Children.Add(Chip("Organize", organize, () => { organize = !organize; Build(); }, !organize, "tidy"));
@@ -437,7 +438,7 @@ namespace GameChat
 
         public GalleryWindow(Gallery store, Theme theme, Action<string> recycle)
         {
-            Title = "Sidequip gallery"; Width = 1120; Height = 760; MinWidth = 640; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Icon = MainWindow.DrawIcon();
+            Title = "Timpa gallery"; Width = 1120; Height = 760; MinWidth = 640; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; Icon = MainWindow.DrawIcon();
             View = new GalleryView(store, theme, 16, null, true) { Recycle = recycle }; Content = new Panel { Children = { engine, View } }; View.Closed += Close; View.Engine = engine;
             AddHandler(PointerMovedEvent, (o, e) => View.Move(e.GetPosition(View)), Avalonia.Interactivity.RoutingStrategies.Tunnel);
             AddHandler(PointerPressedEvent, (o, e) => { e.Handled = true; engine.Focus(); if (e.GetCurrentPoint(View).Properties.IsLeftButtonPressed) View.Press(e.GetPosition(View)); }, Avalonia.Interactivity.RoutingStrategies.Tunnel);

@@ -10,7 +10,7 @@ namespace GameChat
     public class Theme
     {
         public string Name = "Classic", Author = "", Separator = ": ", Motion = "fade";
-        public string Font = "Segoe UI";
+        public string Font = "Segoe UI", Big;   // Big = for titles and large numbers, null = the same one
         public string Text = "#F4F7F5", Notice = "#C4D0D6", Own = "#FFC857", Plate = "#BF101B23", Edge, Panel = "#D9172430", PanelEdge, Field = "#F20D161D", Accent = "#FFC857";
         public string[] People = { "#7FD1FF", "#FF9E8A", "#9BE28F", "#D6B0FF", "#FFB3D9", "#6FE3D2" };
         public string[] Colors;   // the 16 to pick from for notes; null = made from the other colors
@@ -18,11 +18,11 @@ namespace GameChat
         public bool Shadow, BoldNames = true, BoldText, Faces;
 
         // The look people start with. The values above are only what a theme file gets for things it doesn't mention.
-        public const string Start = "Sherbet";
+        public const string Start = "Graphite";
         public static Theme Default()
         {
-            return new Theme { Name = Start, Font = "Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans", Text = "#FFF4EE", Notice = "#D9C3CF", Own = "#FF9DAC", People = new[] { "#8ED6FF", "#FFC38F", "#9FE8B6", "#D5B8FF", "#FFE38A", "#86E3DA" }, Colors = "#FF8FA0 #FFB08A #FFC38F #FFE38A #D9EE92 #9FE8B6 #86E3DA #8ED6FF #A3B8FF #D5B8FF #F5B5EA #FFF4EE #D9C3CF #7A5470 #45304A #281C27".Split(' '),
-                Plate = "#DB281C27", Panel = "#F0281C27", Field = "#FF1B121A", Accent = "#FF8FA0", Corner = 13, Separator = "  ", Motion = "slide", Faces = true };
+            return new Theme { Name = Start, Font = "Hanken Grotesk, Segoe UI Variable Text, Segoe UI, Inter, Noto Sans", Big = "Gabarito, Segoe UI Variable Display, Segoe UI, Inter, Noto Sans", Text = "#F4F4F2", Notice = "#A9ACB3", Own = "#FFD91A", People = new[] { "#8CC8FF", "#FF9F8C", "#86DDA9", "#C9B2FF", "#F7A8C4", "#7FDAD6" }, Colors = "#F4F4F2 #F2D675 #FFC48A #FF9F8C #F7A8C4 #C9B2FF #A6B6FF #8CC8FF #7FDAD6 #86DDA9 #C6DE86 #A9ACB3 #6C7078 #3F4248 #2A2C31 #17181B".Split(' '),
+                Plate = "#E017181B", Panel = "#F217181B", Field = "#FF0F1012", Accent = "#FFD91A", Corner = 12, Separator = "  ", Motion = "slide", Faces = true };
         }
 
         // What the theme gives, filled up with the colors it has anyway, their darker sisters, and then plain ones.
@@ -54,10 +54,10 @@ namespace GameChat
                 switch (k)
                 {
                     case "author": t.Author = v.Length > 60 ? v.Substring(0, 60) : v; break;
-                    case "font":
+                    case "font": case "bigfont":
                         // Names of installed fonts only: interface toolkits may otherwise accept file paths and web addresses here.
                         if (!Regex.IsMatch(v, @"^[\p{L}\p{N} ,\-]{1,100}$")) throw new Exception("font must be the name of an installed font");
-                        t.Font = v; break;
+                        if (k == "font") t.Font = v; else t.Big = v; break;
                     case "text": t.Text = ParseColor(v, k) ?? t.Text; break;
                     case "notice": t.Notice = ParseColor(v, k) ?? t.Notice; break;
                     case "own": t.Own = ParseColor(v, k) ?? t.Own; break;

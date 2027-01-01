@@ -81,7 +81,7 @@ static class Program {
       Check("chat fits every screen", new[] { 640, 1280, 1920, 3840, 5120 }.All(sw => { double sh = sw * 9 / 16.0; var bx = o.On(sw, sh); return bx.X >= 15.9 && bx.Y >= 15.9 && bx.X + bx.W <= sw - 15.9 && bx.Y + bx.H <= sh - 15.9; }), "");
       File.WriteAllText(q, "key=`\n[Shooter.exe]\nmode=block\n"); r = Config.Load(q); Check("old settings files still load", r.Key == "Oem3" && r.FullBlock("shooter") && !r.FullBlock("x"), r.Key);
       File.WriteAllText(q, "mode=nope"); Check("bad mode is reported", Throws(() => Config.Load(q)) != null, "");
-      var shipped = new ThemeStore(Path.Combine(AppContext.BaseDirectory, "themes")); Check("all shipped themes load", shipped.All.Count() == 6 && shipped.Problem == "", shipped.All.Count() + shipped.Problem);
+      var shipped = new ThemeStore(Path.Combine(AppContext.BaseDirectory, "themes")); Check("all shipped themes load", shipped.All.Count() == 7 && shipped.Problem == "", shipped.All.Count() + shipped.Problem);
       var tf = Path.Combine(dir, "Mine.theme"); File.WriteAllText(tf, "own=#112233\nfuture=thing"); var st = new ThemeStore(dir); Check("own theme loads, unknown settings ignored", st.Get("mine").Own == "#112233" && st.Problem == "", st.Problem);
       File.WriteAllText(tf, "own=oops!"); Check("broken edit explained, last good version kept", st.Refresh() && st.Problem.Contains("own must be a color") && st.Get("Mine").Own == "#112233" && !st.Refresh(), st.Problem);
       Check("themes can't load fonts from files or the internet", new[] { "file:///c:/x/#E", "http://e.com/#E", "avares://a/b#E", "./#E", "fonts:x#E" }.All(f => { File.WriteAllText(tf, "font=" + f); return Throws(() => Theme.Load(tf)) != null; }), "");

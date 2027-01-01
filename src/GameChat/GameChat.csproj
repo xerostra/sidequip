@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Icon/Timpa.ico</ApplicationIcon>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -18,6 +19,7 @@
     <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <InternalsVisibleTo Include="GameChat.App.Tests" />
+    <AvaloniaResource Include="Assets/**" />
     <Content Include="../../themes/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

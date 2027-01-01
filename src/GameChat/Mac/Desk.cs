@@ -37,7 +37,7 @@ namespace GameChat.Mac
 
         static readonly string[] players = { "com.spotify.client", "Spotify", "com.apple.Music", "Apple Music" }; static readonly HashSet<string> asked = new HashSet<string>();
         static bool Running(string id) { return M.Pool(() => { var s = M.Text(id); try { return M.Call(M.Call(M.Class("NSRunningApplication"), "runningApplicationsWithBundleIdentifier:", s), "count") != IntPtr.Zero; } finally { M.CFRelease(s); } }); }
-        // The first time, the Mac asks whether Sidequip may do this, and waits for the answer.
+        // The first time, the Mac asks whether Timpa may do this, and waits for the answer.
         static string Tell(string id, string what) { bool first; lock (asked) first = asked.Add(id); return Tool.Run("osascript", first ? 60000 : 2000, "-e", "tell application id \"" + id + "\"" + (what.Contains('\n') ? "\n" + what + "\nend tell" : " to " + what)); }
         // Radio has no length, so the times may be missing. Whole seconds, because a Mac may write a part with a comma.
         const string Ask = "set r to (player state as text) & linefeed & (name of current track) & linefeed & (artist of current track)\ntry\nset r to r & linefeed & (player position div 1) & linefeed & (duration of current track div 1)\nend try\nreturn r";

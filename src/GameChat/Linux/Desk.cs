@@ -54,7 +54,7 @@ namespace GameChat.Linux
             {
                 streams.Clear(); foreach (var i in list)
                 {
-                    var name = At(i, "properties", "application.name") as string ?? ""; var program = At(i, "properties", "application.process.binary") as string ?? ""; if (program == "Sidequip" || name == "Sidequip" || program == "GameChat" || name == "GameChat") continue;
+                    var name = At(i, "properties", "application.name") as string ?? ""; var program = At(i, "properties", "application.process.binary") as string ?? ""; if (program == "Timpa" || name == "Timpa" || program == "Sidequip" || name == "Sidequip" || program == "GameChat" || name == "GameChat") continue;
                     var id = name == "" ? program : name; if (id == "") id = At(i, "properties", "media.name") as string ?? "Something"; List<string> l; if (streams.TryGetValue(id, out l)) { l.Add(At(i, "index") + ""); continue; } streams[id] = new List<string> { At(i, "index") + "" };
                     var volume = At(i, "volume") as Json; var first = volume == null ? null : volume.Values.FirstOrDefault(); Func<string, bool> same = n => game != "" && string.Equals(Regex.Replace(n, @"\.exe$", "", RegexOptions.IgnoreCase), game, StringComparison.OrdinalIgnoreCase); bool mine = same(name) || same(program);
                     found.Add(new Sound { Id = id, Name = mine ? "This game" : Regex.Replace(id, @"\.exe$", "", RegexOptions.IgnoreCase), Game = mine, Level = Level(At(first, "value_percent") as string), Muted = At(i, "mute") is bool && (bool)At(i, "mute"), Playing = !(At(i, "corked") is bool && (bool)At(i, "corked")) });

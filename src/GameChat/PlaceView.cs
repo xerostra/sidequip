@@ -65,8 +65,8 @@ namespace GameChat
         {
             desk = all; platform = on; this.origin = origin; this.scale = scale; area = new PixelRect(origin, new PixelSize((int)Math.Round(w * scale), (int)Math.Round(h * scale)));
             Get<TextBlock>("Heading").Text = game == "" ? "Your chat and widgets" : "Your chat and widgets in " + game; usual = Get<TextBlock>("Help").Text = Get<TextBlock>("Help").Text.Split(new[] { "Drag the chat" }, StringSplitOptions.None)[0] + "Drag anything to move it. Scroll over a widget to resize it, and drag the chat's edges. Arrow keys move what you clicked last."; Get<Button>("Save").Content = "Save";
-            var add = Get<Button>("Add"); add.IsVisible = true; add.Content = Labelled("plus", "Add widget", "#281C27"); add.Click += delegate { OpenTray(); };
-            Get<Button>("Pinned").Click += delegate { if (near == null) return; near.NextShow(); if (near.Pin.Hide && !typing) near.Hide(); Say(near.Pin.Hide ? "It only shows while the chat is open." : desk.WhilePlaying ? null : "Pins while playing are turned off in the Sidequip window."); if (!near.IsVisible) near = picked = null; Draw(); };
+            var add = Get<Button>("Add"); add.IsVisible = true; add.Content = Labelled("plus", "Add widget", Style.Paper); add.Click += delegate { OpenTray(); };
+            Get<Button>("Pinned").Click += delegate { if (near == null) return; near.NextShow(); if (near.Pin.Hide && !typing) near.Hide(); Say(near.Pin.Hide ? "It only shows while the chat is open." : desk.WhilePlaying ? null : "Pins while playing are turned off in the Timpa window."); if (!near.IsVisible) near = picked = null; Draw(); };
             Get<Button>("Edit").Click += delegate { if (near != null) Change(near, null); }; Get<Button>("Fade").Click += delegate { if (near == null) return; near.NextFade(); Draw(); }; Get<Button>("Remove").Click += delegate { TakeOff(near); };
             AddHandler(PointerPressedEvent, Pressed, RoutingStrategies.Tunnel); AddHandler(PointerMovedEvent, Moved, RoutingStrategies.Tunnel); AddHandler(PointerReleasedEvent, Released, RoutingStrategies.Tunnel);
             AddHandler(PointerWheelChangedEvent, (o, e) =>
@@ -174,8 +174,8 @@ namespace GameChat
         void ShowTools()
         {
             var bar = Get<Border>("Tools"); bar.IsVisible = near != null && near.IsVisible && held == null && from == null && panel == null && tray == null; if (!bar.IsVisible) return; var p = near.Pin; bool on = !p.Hide;
-            var pin = Get<Button>("Pinned"); pin.IsVisible = p.Kind != "plan"; pin.Classes.Set("main", on); var row = (StackPanel)Labelled("pin", on ? "Always shown" : "Only with the chat", on ? "#281C27" : "#FFF4EE"); var icon = (Avalonia.Controls.Shapes.Path)row.Children[0]; if (on) icon.Fill = icon.Stroke; else icon.RenderTransform = new RotateTransform(45); pin.Content = row;
-            Get<Button>("Edit").IsVisible = Editable(near); Get<Button>("Edit").Content = Labelled("edit", Widget.Bare(p.Kind) ? "Choose keys" : "Edit", "#FFF4EE"); Get<Button>("Fade").IsVisible = near.Fades; Get<Button>("Fade").Content = "Solid " + Math.Round(p.Fade * 100) + "%";
+            var pin = Get<Button>("Pinned"); pin.IsVisible = p.Kind != "plan";  var row = (StackPanel)Labelled("pin", on ? "Always shown" : "Only with the chat", on ? Style.Warm : Style.Paper); var icon = (Avalonia.Controls.Shapes.Path)row.Children[0]; if (on) icon.Fill = icon.Stroke; else icon.RenderTransform = new RotateTransform(45); pin.Content = row;
+            Get<Button>("Edit").IsVisible = Editable(near); Get<Button>("Edit").Content = Labelled("edit", Widget.Bare(p.Kind) ? "Choose keys" : "Edit", Style.Paper); Get<Button>("Fade").IsVisible = near.Fades; Get<Button>("Fade").Content = "Solid " + Math.Round(p.Fade * 100) + "%";
             if (!sized) { sized = true; bar.SizeChanged += delegate { PutTools(); }; } PutTools();
         }
         bool sized;

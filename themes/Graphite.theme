@@ -1,0 +1,39 @@
+// To make your own look, copy this file, rename it and edit it.
+// The file name is the theme's name. Changes show up right away while Timpa's window is open.
+// Colors are #RRGGBB, or #AARRGGBB where AA is how solid it is (00 clear, FF solid). "none" removes a part.
+
+author=Timpa
+// Any font installed on the PC, or Hanken Grotesk and Gabarito, which come with Timpa. List several to have fallbacks.
+font=Hanken Grotesk, Segoe UI Variable Text, Segoe UI, Inter, Noto Sans
+// For titles and the large numbers of widgets. Leave it out to use the same font.
+bigFont=Gabarito, Segoe UI Variable Display, Segoe UI, Inter, Noto Sans
+
+// Message text, notices from the app, and your own name
+text=#F4F4F2
+notice=#A9ACB3
+own=#FFD91A
+// Colors for other people. Each person keeps the same one.
+people=#8CC8FF, #FF9F8C, #86DDA9, #C9B2FF, #F7A8C4, #7FDAD6
+// The 16 colors to pick from for notes
+colors=#F4F4F2, #F2D675, #FFC48A, #FF9F8C, #F7A8C4, #C9B2FF, #A6B6FF, #8CC8FF, #7FDAD6, #86DDA9, #C6DE86, #A9ACB3, #6C7078, #3F4248, #2A2C31, #17181B
+
+// The plate behind each message while you play, and its outline
+plate=#E017181B
+edge=none
+// The background while the chat is open, and its outline
+panel=#F217181B
+panelEdge=none
+// The box you type in, and the accent used for the cursor and highlights
+field=#FF0F1012
+accent=#FFD91A
+
+// Roundness (0 to 30), what goes between name and text, and how messages come and go (none, fade, slide)
+corner=12
+separator="  "
+motion=slide
+// A small face with the first letter of each name
+faces=true
+// Shadow behind the text: useful without a plate
+shadow=false
+boldNames=true
+boldText=false

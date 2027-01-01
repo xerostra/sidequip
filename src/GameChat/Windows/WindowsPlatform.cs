@@ -268,6 +268,7 @@ namespace GameChat.Windows
         // Windows only lets the program that got the last input change the active window, so send an empty mouse move first.
         public void Focus(IntPtr window) { SendInput(1, new INPUT[1], Marshal.SizeOf<INPUT>()); SetForegroundWindow(window); }
 
+        public byte[] Icon(string game) { return ProgramIcon.Of(game); }
         public bool Bring(string game)
         {
             foreach (var p in System.Diagnostics.Process.GetProcessesByName(game)) using (p)

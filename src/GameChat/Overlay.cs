@@ -35,7 +35,7 @@ namespace GameChat
         public Overlay(Config cfg, ITransport transport, ThemeStore themes, IPlatform platform, PinStore pins, Gallery store)
         {
             this.cfg = cfg; this.transport = transport; this.themes = themes; this.platform = platform; this.pins = pins; this.store = store;
-            window = new Window { Title = "Sidequip overlay", Content = view, WindowDecorations = WindowDecorations.None, Background = Brushes.Transparent, TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
+            window = new Window { Title = "Timpa overlay", Content = view, WindowDecorations = WindowDecorations.None, Background = Brushes.Transparent, TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
                 ShowInTaskbar = false, ShowActivated = false, Topmost = true, CanResize = false, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.Manual };
             window.Deactivated += delegate { if (open && fullBlock) Close(false); };   // e.g. Alt+Tab
             view.Input.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
@@ -394,7 +394,7 @@ namespace GameChat
         void ShowWho() { view.Who = Alone ? "Only you" : "To friends"; view.Hint = Alone ? "Write a note to yourself" : transport.Hint; }
         void SwitchWho()
         {
-            if (transport.Room == null) { view.Tell("To write to friends, join a room in the Sidequip window first."); return; }
+            if (transport.Room == null) { view.Tell("To write to friends, join a room in the Timpa window first."); return; }
             if (!cfg.Solo.Remove(game.Name)) cfg.Solo.Add(game.Name); if (SettingsChanged != null) SettingsChanged(); ShowWho(); if (attachment != null) Attach(attachment, caption);
             view.Tell(Alone ? "Here, what you write is saved for you and not sent." : "Here, what you write goes to your friends again.");
         }
@@ -487,7 +487,7 @@ namespace GameChat
         {
             if (m == playing) { if (player != null && player.Trouble == null || player == null) { Toggle(); return; } } EndView(); EndPlay(); playing = m; var c = m.Clip; string file = null, no = null;
             if (c.Video) { viewer = new Film(themes.Get(cfg.ThemeFor(game.Name)), game.Screen, Scale, m.Picture == null ? 0 : m.Picture.W, m.Picture == null ? 0 : m.Picture.H, m.Picture == null ? null : Load(m.Picture)); view.Hover(null); viewer.Present(platform); platform.Raise(pointer); } else view.Progress(m, 0, 0, true, "Loading");
-            try { file = await Task.Run(() => { var data = transport.Fetch(c); var f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sidequip-" + Guid.NewGuid().ToString("N") + c.Ending); System.IO.File.WriteAllBytes(f, data); return f; }); } catch (Exception e) { no = "Couldn't load it: " + e.Message; }
+            try { file = await Task.Run(() => { var data = transport.Fetch(c); var f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "timpa-" + Guid.NewGuid().ToString("N") + c.Ending); System.IO.File.WriteAllBytes(f, data); return f; }); } catch (Exception e) { no = "Couldn't load it: " + e.Message; }
             if (playing != m) { if (file != null) Forget(file); return; } if (no != null) { var v = viewer as Film; if (v != null) v.Tell(0, 0, false, no); else view.Progress(m, 0, 0, false, no); playing = null; return; }
             playFile = file; player = platform.Play(file, c.Video); film.Start();
         }
@@ -568,13 +568,13 @@ namespace GameChat
             if (o.Kind == "here") { if (open) Here(o.Text); return false; }
             if (o.Kind == "ignore" || o.Kind == "unignore")
             {
-                bool on = o.Kind == "ignore"; var none = transport.Ignored; string id = null, no = transport.Room == null ? "To ignore someone, join a room in the Sidequip window first." : !on && none.Length == 0 ? "You aren't ignoring anyone." : o.Text == "" ? "Write a name. Tab goes through the names." : (id = transport.Ignore(o.Text, on)) == null ? on ? "Nobody here has that name. Type /ignore and press Tab to go through the names." : "You aren't ignoring anyone called that. You ignore " + string.Join(", ", none) + "." : null;
+                bool on = o.Kind == "ignore"; var none = transport.Ignored; string id = null, no = transport.Room == null ? "To ignore someone, join a room in the Timpa window first." : !on && none.Length == 0 ? "You aren't ignoring anyone." : o.Text == "" ? "Write a name. Tab goes through the names." : (id = transport.Ignore(o.Text, on)) == null ? on ? "Nobody here has that name. Type /ignore and press Tab to go through the names." : "You aren't ignoring anyone called that. You ignore " + string.Join(", ", none) + "." : null;
                 if (no != null) { Notice(no, open); return false; } var name0 = transport.NameOf(id); if (on) { view.Remove(id); if (lastFrom == name0) lastFrom = null; }
                 AddLine(new Message { Text = on ? "You won't see anything from " + name0 + " any more, and they aren't told. To undo it, type /unignore " + name0 + "." : "You see what " + name0 + " writes again, from now on." }); return true;
             }
             if (o.Kind == "plan")
             {
-                if (Alone) { Notice(transport.Room == null ? "To plan with friends, join a room in the Sidequip window first." : "You're writing only to yourself here. Switch to friends first, or use /clock for just you.", open); return false; }
+                if (Alone) { Notice(transport.Room == null ? "To plan with friends, join a room in the Timpa window first." : "You're writing only to yourself here. Switch to friends first, or use /clock for just you.", open); return false; }
                 var w = Widget.Make("clock", Emoji.Expand(o.Text)); transport.Send(w.Message.Text, null, DateTime.UtcNow + Widget.Left(w, DateTime.Now)); Remember(text.Trim()); return true;
             }
             if (o.Text == "" && o.Up == null && o.Down == null && open) { Clear(); var c = Add(o.Kind); if (!Widget.Bare(o.Kind)) OpenPanel(c, null); return false; }
@@ -590,7 +590,7 @@ namespace GameChat
         string Whom(Command.Order o, out string words) { words = o.Text; return o.Kind == "reply" ? lastFrom : Command.Whom(o.Text, transport.People, out words); }
         bool Whisper(Command.Order o, Picture p, bool tell)
         {
-            string words; var to = Whom(o, out words); string no = transport.Room == null ? "To whisper, join a room in the Sidequip window first." : to == null ? o.Kind == "reply" ? "Nobody has whispered to you yet." : o.Text == "" ? "Write a name and a message. Tab goes through the names." : Command.Whom(o.Text, transport.Ignored, out words) != null ? "You are ignoring them. Type /unignore first." : "Nobody here has that name. Type /w and press Tab to go through the names." : words == "" && p == null ? "Write something for " + to + " too." : null;
+            string words; var to = Whom(o, out words); string no = transport.Room == null ? "To whisper, join a room in the Timpa window first." : to == null ? o.Kind == "reply" ? "Nobody has whispered to you yet." : o.Text == "" ? "Write a name and a message. Tab goes through the names." : Command.Whom(o.Text, transport.Ignored, out words) != null ? "You are ignoring them. Type /unignore first." : "Nobody here has that name. Type /w and press Tab to go through the names." : words == "" && p == null ? "Write something for " + to + " too." : null;
             if (no != null) { Notice(no, tell); return false; } transport.Send(words, p, null, to); return true;
         }
 

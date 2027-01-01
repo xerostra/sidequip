@@ -28,8 +28,8 @@ namespace GameChat.Linux
 
         void Begin()
         {
-            X.XInitThreads(); X.setlocale(0, ""); d = X.XOpenDisplay(null); if (d == IntPtr.Zero) throw new Exception("Sidequip needs X11 or XWayland, and there is none here.");
-            root = X.XDefaultRootWindow(d); int ev, er, major = 2, minor = 2; if (X.XQueryExtension(d, "XInputExtension", out input, out ev, out er) == 0 || X.XIQueryVersion(d, ref major, ref minor) != 0) throw new Exception("This desktop is too old for Sidequip: it has no XInput 2.2.");
+            X.XInitThreads(); X.setlocale(0, ""); d = X.XOpenDisplay(null); if (d == IntPtr.Zero) throw new Exception("Timpa needs X11 or XWayland, and there is none here.");
+            root = X.XDefaultRootWindow(d); int ev, er, major = 2, minor = 2; if (X.XQueryExtension(d, "XInputExtension", out input, out ev, out er) == 0 || X.XIQueryVersion(d, ref major, ref minor) != 0) throw new Exception("This desktop is too old for Timpa: it has no XInput 2.2.");
             onError = OnError; before = X.XSetErrorHandler(Marshal.GetFunctionPointerForDelegate(onError)); int a = 5, b = 0; X.XFixesQueryExtension(d, out ev, out er); X.XFixesQueryVersion(d, ref a, ref b); a = 0; b = 4; X.XCompositeQueryExtension(d, out ev, out er); X.XCompositeQueryVersion(d, ref a, ref b);
             var s = new X.SetAttributes { OverrideRedirect = 1 }; shield = X.XCreateWindow(d, root, 0, 0, 1, 1, 0, 0, 2 /* only takes clicks, shows nothing */, IntPtr.Zero, 1 << 9, ref s);
             blank = X.XCreatePixmapCursor(d, X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), X.XCreateBitmapFromData(d, root, new byte[1], 1, 1), new short[8], new short[8], 0, 0);
@@ -300,12 +300,12 @@ namespace GameChat.Linux
         readonly Dictionary<string, ulong> atoms = new Dictionary<string, ulong>();
         ulong Atom(string n) { ulong a; if (!atoms.TryGetValue(n, out a)) atoms[n] = a = X.XInternAtom(d, n, 0); return a; }
 
-        byte[] Read(ulong w, string name, out int format)
+        byte[] Read(ulong w, string name, out int format, long most = 4096)
         {
             ulong type, n, left; IntPtr p; format = 0; byte[] r = null; int f = 0;
-            Try(() => { if (X.XGetWindowProperty(d, w, Atom(name), 0, 4096, 0, 0, out type, out f, out n, out left, out p) != 0 || p == IntPtr.Zero) return; r = new byte[(int)n * (f == 32 ? 8 : f / 8)]; Marshal.Copy(p, r, 0, r.Length); X.XFree(p); }); format = f; return r != null && r.Length > 0 ? r : null;
+            Try(() => { if (X.XGetWindowProperty(d, w, Atom(name), 0, most, 0, 0, out type, out f, out n, out left, out p) != 0 || p == IntPtr.Zero) return; r = new byte[(int)n * (f == 32 ? 8 : f / 8)]; Marshal.Copy(p, r, 0, r.Length); X.XFree(p); }); format = f; return r != null && r.Length > 0 ? r : null;
         }
-        ulong[] Numbers(ulong w, string name) { int f; var b = Read(w, name, out f); return b == null || f != 32 ? new ulong[0] : MemoryMarshal.Cast<byte, ulong>(b).ToArray(); }
+        ulong[] Numbers(ulong w, string name, long most = 4096) { int f; var b = Read(w, name, out f, most); return b == null || f != 32 ? new ulong[0] : MemoryMarshal.Cast<byte, ulong>(b).ToArray(); }
         string Words(ulong w, string name) { int f; var b = Read(w, name, out f); return b == null || f != 8 ? null : Encoding.UTF8.GetString(b); }
 
         ulong Active()
@@ -380,7 +380,9 @@ namespace GameChat.Linux
             if (Numbers(root, "_NET_SUPPORTED").Contains(Atom("_NET_ACTIVE_WINDOW"))) Tell(w, Atom("_NET_ACTIVE_WINDOW"));
             return Try(() => { ulong f; int r; X.XGetInputFocus(d, out f, out r); if (f <= 1 || dressed.Contains(f)) X.XSetInputFocus(d, w, 2, 0); });
         }
-        public bool Bring(string game) { return Ask(() => { var w = Numbers(root, "_NET_CLIENT_LIST").FirstOrDefault(x => string.Equals(NameOf(x), game, StringComparison.OrdinalIgnoreCase)); return w != 0 && Activate(w); }); }
+        ulong WindowOf(string game) { return Numbers(root, "_NET_CLIENT_LIST").Append(Active()).FirstOrDefault(x => x != 0 && string.Equals(NameOf(x), game, StringComparison.OrdinalIgnoreCase)); }
+        public bool Bring(string game) { return Ask(() => { var w = WindowOf(game); return w != 0 && Activate(w); }); }
+        public byte[] Icon(string game) { var all = Ask(() => { var w = WindowOf(game); return w == 0 ? new ulong[0] : Numbers(w, "_NET_WM_ICON", 1 << 20); }); return ProgramIcons.FromList(all); }
 
         // ---- Pictures of the screen. The game's own picture is taken where the desktop keeps one, so nothing of ours is in it.
 

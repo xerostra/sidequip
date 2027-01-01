@@ -1,31 +1,31 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="GameChat.PlaceView"
-             Background="#01000000" Foreground="#FFF4EE" FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans, Helvetica Neue" FontSize="14" UseLayoutRounding="True" Focusable="True">
+             Background="#01000000" Foreground="{DynamicResource Paper}" FontFamily="{DynamicResource Text}" FontSize="13" UseLayoutRounding="True" Focusable="True">
   <UserControl.Styles><StyleInclude Source="avares://GameChat/Controls.axaml"/>
-    <Styles><Style Selector="RadioButton"><Setter Property="Padding" Value="10,6"/></Style><Style Selector="Rectangle.grip"><Setter Property="Width" Value="11"/><Setter Property="Height" Value="11"/><Setter Property="Fill" Value="#FF8FA0"/><Setter Property="Stroke" Value="#281C27"/><Setter Property="IsHitTestVisible" Value="False"/></Style></Styles>
+    <Styles><Style Selector="Rectangle.grip"><Setter Property="Width" Value="12"/><Setter Property="Height" Value="12"/><Setter Property="RadiusX" Value="6"/><Setter Property="RadiusY" Value="6"/><Setter Property="Fill" Value="#F4F4F2"/><Setter Property="Stroke" Value="#17181B"/><Setter Property="StrokeThickness" Value="2"/><Setter Property="IsHitTestVisible" Value="False"/></Style></Styles>
   </UserControl.Styles>
   <Canvas x:Name="Area" ClipToBounds="True">
-    <Rectangle x:Name="GuideX" Width="1" Fill="#FF8FA0" IsVisible="False" IsHitTestVisible="False"/>
-    <Rectangle x:Name="GuideY" Height="1" Fill="#FF8FA0" IsVisible="False" IsHitTestVisible="False"/>
+    <Rectangle x:Name="GuideX" Width="1" Fill="#FFD91A" IsVisible="False" IsHitTestVisible="False"/>
+    <Rectangle x:Name="GuideY" Height="1" Fill="#FFD91A" IsVisible="False" IsHitTestVisible="False"/>
     <Border x:Name="Frame" Background="#01000000" Padding="8">
-      <Panel IsHitTestVisible="False"><Rectangle Stroke="#281C27" StrokeThickness="4" Margin="-3"/><Rectangle Stroke="#FF8FA0" StrokeThickness="2" Margin="-2"/>
+      <Panel IsHitTestVisible="False"><Rectangle Stroke="#A017181B" StrokeThickness="4" RadiusX="2" RadiusY="2" Margin="-3"/><Rectangle Stroke="#F4F4F2" StrokeThickness="2" Margin="-2"/>
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-6"/>
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-6"/></Panel>
     </Border>
-    <Rectangle x:Name="Around" Stroke="#FF8FA0" StrokeThickness="2" RadiusX="12" RadiusY="12" IsVisible="False" IsHitTestVisible="False"/>
+    <Rectangle x:Name="Around" Stroke="#F4F4F2" StrokeThickness="2" RadiusX="15" RadiusY="12" IsVisible="False" IsHitTestVisible="False"/>
     <TextBox x:Name="Words" Width="1" Height="1" MinWidth="1" MinHeight="1" Opacity="0" IsVisible="False" IsHitTestVisible="False" ClearSelectionOnLostFocus="False" AutomationProperties.Name="What you type into the widget"/>
-    <Border x:Name="Bar" Background="#352634" BorderBrush="#5E4759" BorderThickness="1" CornerRadius="18" Padding="16,14" Width="312" Cursor="Arrow">
-      <StackPanel Spacing="12">
+    <Border x:Name="Bar" Background="{DynamicResource Ground}" BorderBrush="{DynamicResource Lifted}" BorderThickness="1" CornerRadius="14" Padding="14,12" Width="296" Cursor="Arrow">
+      <StackPanel Spacing="9">
         <StackPanel Spacing="3"><TextBlock x:Name="Heading" Classes="heading"/><TextBlock x:Name="Help" Classes="note"/></StackPanel>
-        <Button x:Name="Add" Classes="main" Focusable="False" IsVisible="False" HorizontalContentAlignment="Center"/>
+        <Button x:Name="Add" Focusable="False" IsVisible="False" HorizontalContentAlignment="Center"/>
         <Grid ColumnDefinitions="*,Auto,6,Auto"><TextBlock x:Name="SizeText" VerticalAlignment="Center"/><Button Grid.Column="1" x:Name="Smaller" Padding="12,6" Content="−" AutomationProperties.Name="Smaller text"/><Button Grid.Column="3" x:Name="Bigger" Padding="12,6" Content="+" AutomationProperties.Name="Bigger text"/></Grid>
-        <Grid ColumnDefinitions="*,Auto,6,Auto"><TextBlock Text="Show it while" VerticalAlignment="Center"/><RadioButton Grid.Column="1" x:Name="WhileTyping" GroupName="show" IsChecked="True" Content="Typing"/><RadioButton Grid.Column="3" x:Name="WhilePlaying" GroupName="show" Content="Playing"/></Grid>
-        <Grid x:Name="Scope" ColumnDefinitions="*,Auto,6,Auto"><TextBlock Text="Use it in" VerticalAlignment="Center"/><RadioButton Grid.Column="1" x:Name="ThisGame" GroupName="scope" Content="This program"/><RadioButton Grid.Column="3" x:Name="AllGames" GroupName="scope" Content="Everywhere"/></Grid>
-        <Grid ColumnDefinitions="Auto,8,*" Margin="0,4,0,0"><Button x:Name="Cancel" Content="Cancel"/><Button Grid.Column="2" x:Name="Save" Classes="main" Content="Save position"/></Grid>
+        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="Show it while" VerticalAlignment="Center"/><Border Grid.Column="1" Classes="either"><StackPanel Orientation="Horizontal"><RadioButton x:Name="WhileTyping" Classes="part" GroupName="show" IsChecked="True" Content="Typing"/><RadioButton x:Name="WhilePlaying" Classes="part" GroupName="show" Content="Playing"/></StackPanel></Border></Grid>
+        <Grid x:Name="Scope" ColumnDefinitions="*,Auto"><TextBlock Text="Use it in" VerticalAlignment="Center"/><Border Grid.Column="1" Classes="either"><StackPanel Orientation="Horizontal"><RadioButton x:Name="ThisGame" Classes="part" GroupName="scope" Content="This program"/><RadioButton x:Name="AllGames" Classes="part" GroupName="scope" Content="Everywhere"/></StackPanel></Border></Grid>
+        <Grid ColumnDefinitions="Auto,8,*" Margin="0,4,0,0"><Button x:Name="Cancel" Classes="quiet" Padding="12,6" Content="Cancel"/><Button Grid.Column="2" x:Name="Save" Classes="main" Content="Save position"/></Grid>
       </StackPanel>
     </Border>
-    <Border x:Name="Tools" Background="#352634" BorderBrush="#5E4759" BorderThickness="1" CornerRadius="15" Padding="5" IsVisible="False" Cursor="Arrow">
-      <StackPanel Orientation="Horizontal" Spacing="5">
-        <Button x:Name="Pinned" Focusable="False" Padding="11,6"/><Button x:Name="Edit" Focusable="False" Padding="11,6"/><Button x:Name="Fade" Focusable="False" Padding="11,6"/><Button x:Name="Remove" Focusable="False" Padding="11,6" Content="Remove"/>
+    <Border x:Name="Tools" Background="{DynamicResource Ground}" BorderBrush="{DynamicResource Lifted}" BorderThickness="1" CornerRadius="14" Padding="4" IsVisible="False" Cursor="Arrow">
+      <StackPanel Orientation="Horizontal" Spacing="2">
+        <Button x:Name="Pinned" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Edit" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Fade" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Remove" Classes="more" Focusable="False" Padding="11,6" Content="Remove"/>
       </StackPanel>
     </Border>
   </Canvas>

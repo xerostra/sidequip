@@ -1,4 +1,4 @@
-# Sidequip
+# Timpa
 
 Chat with your friends on top of whatever is on your screen: a game, a movie, your browser. Press a key, type, send, and carry on.
 
@@ -8,7 +8,7 @@ Chat with your friends on top of whatever is on your screen: a game, a movie, yo
 - Put counters, timers, notes, volume sliders and the song that's playing on your own screen, or put your own widget together from text, numbers, bars and buttons. With the chat open, F2 is where you add and place them.
 - Looks are plain `.theme` files anyone can make.
 
-Get it from [Releases](https://github.com/xerostra/sidequip/releases).
+Get it from [Releases](https://github.com/xerostra/sidequip/releases). Until the next release it is still called Sidequip there.
 
 | System | State |
 | --- | --- |

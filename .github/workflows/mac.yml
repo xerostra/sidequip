@@ -31,10 +31,10 @@ jobs:
         run: |
           pwsh -NoProfile -File publish.ps1 -For osx-arm64 -Out "$RUNNER_TEMP/out/mac"
           mkdir "$RUNNER_TEMP/un" && tar xzf "$RUNNER_TEMP/out/mac.tar.gz" -C "$RUNNER_TEMP/un"
-          "$RUNNER_TEMP/un/Sidequip.app/Contents/MacOS/Sidequip" > "$RUNNER_TEMP/app.txt" 2>&1 & app=$!
+          "$RUNNER_TEMP/un/Timpa.app/Contents/MacOS/Timpa" > "$RUNNER_TEMP/app.txt" 2>&1 & app=$!
           sleep 15; screencapture -x "$RUNNER_TEMP/pictures/app.png" || true; ps -o %cpu,rss,etime -p $app || true
           if kill -0 $app 2>/dev/null; then echo "it is still running"; kill $app; r=0; else echo "it stopped by itself"; r=1; fi
-          cat "$RUNNER_TEMP/app.txt"; tail -60 ~/Library/Logs/DiagnosticReports/Sidequip* 2>/dev/null || true; exit $r
+          cat "$RUNNER_TEMP/app.txt"; tail -60 ~/Library/Logs/DiagnosticReports/Timpa* 2>/dev/null || true; exit $r
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures, path: "${{ runner.temp }}/pictures", if-no-files-found: ignore }

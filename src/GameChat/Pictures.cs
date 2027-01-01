@@ -43,7 +43,7 @@ namespace GameChat
         public Shot Under(Shot below)
         {
             const int gap = 8; int w = Math.Max(W, below.W + 2 * gap); var s = new Shot { W = w, H = H + below.H + 2 * gap, Pixels = new byte[w * (H + below.H + 2 * gap) * 4] };
-            for (int i = 0; i < s.Pixels.Length; i += 4) { s.Pixels[i] = 0x27; s.Pixels[i + 1] = 0x1C; s.Pixels[i + 2] = 0x28; s.Pixels[i + 3] = 255; }
+            for (int i = 0; i < s.Pixels.Length; i += 4) { s.Pixels[i] = 0x1B; s.Pixels[i + 1] = 0x18; s.Pixels[i + 2] = 0x17; s.Pixels[i + 3] = 255; }
             for (int y = 0; y < H; y++) Buffer.BlockCopy(Pixels, y * W * 4, s.Pixels, (y * w + (w - W) / 2) * 4, W * 4);
             for (int y = 0; y < below.H; y++) Buffer.BlockCopy(below.Pixels, y * below.W * 4, s.Pixels, ((H + gap + y) * w + gap) * 4, below.W * 4);
             return s;

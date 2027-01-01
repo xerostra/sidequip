@@ -1,101 +1,128 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="GameChat.MainView"
-             Background="#281C27" Foreground="#FFF4EE" FontFamily="Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans, Helvetica Neue" FontSize="14" UseLayoutRounding="True">
+             Background="{DynamicResource Ground}" Foreground="{DynamicResource Paper}" FontFamily="{DynamicResource Text}" FontSize="13" UseLayoutRounding="True">
   <UserControl.Styles><StyleInclude Source="avares://GameChat/Controls.axaml"/></UserControl.Styles>
-  <Grid ColumnDefinitions="*,320">
-  
+  <Grid ColumnDefinitions="168,*">
 
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
-    <StackPanel Margin="24,24,24,20">
-      <Border CornerRadius="18" ClipToBounds="True" Background="#1D141C">
-        <Viewbox><Canvas x:Name="Screen" Width="1920" Height="1080" ClipToBounds="True">
-          <Rectangle Width="1920" Height="700"><Rectangle.Fill><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#6E7FC2" Offset="0"/><GradientStop Color="#E79CB4" Offset="0.6"/><GradientStop Color="#FFC9A8" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
-          <Ellipse Canvas.Left="1240" Canvas.Top="420" Width="190" Height="190" Fill="#FFF1D8"/>
-          <Polygon Points="0,560 260,380 470,520 760,330 1080,560 1330,450 1620,580 1920,430 1920,760 0,760" Fill="#A77BA6"/>
-          <Polygon Points="0,650 400,560 820,660 1240,600 1920,670 1920,1080 0,1080" Fill="#5B5C8C"/>
-          <Polygon Points="910,640 1010,640 1620,1080 300,1080" Fill="#4B3F5E"/>
-          <Polygon Points="955,680 965,680 968,740 952,740" Fill="#FFD9BE"/><Polygon Points="949,780 971,780 977,870 943,870" Fill="#FFD9BE"/><Polygon Points="938,930 982,930 992,1080 928,1080" Fill="#FFD9BE"/>
-        </Canvas></Viewbox>
-      </Border>
-      <DockPanel Margin="0,14,0,18">
-        <Button x:Name="Place" DockPanel.Dock="Left" VerticalAlignment="Center" FontWeight="SemiBold" Content="Place chat and widgets"/>
-        <Button x:Name="OpenGallery" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="8,0,0,0" Content="Open gallery"/>
-        <TextBlock Classes="note" Margin="14,0,0,0" VerticalAlignment="Center" Text="Ctrl and the chat key snips the screen, and Shift and the chat key opens your gallery. With the chat open, F2 is where you add counters, timers and notes to your own screen, and place them and the chat."/>
-      </DockPanel>
-      <Border Classes="group"><StackPanel>
-      <TextBlock Classes="title" Text="Look"/>
-      <WrapPanel x:Name="Themes" Margin="0,0,-8,0"/>
-      <Button x:Name="ThemeFolder" Classes="quiet" HorizontalAlignment="Left" Margin="-8,0,0,0" Content="Open theme folder to add or make your own"/>
-      </StackPanel></Border>
-      <Border Classes="group"><StackPanel>
-      <TextBlock Classes="title" Text="Chat"/>
-      <Grid ColumnDefinitions="150,*,*">
-        <StackPanel><TextBlock Classes="label" Text="Chat key"/><Button x:Name="KeyButton" HorizontalAlignment="Left" MinWidth="64" FontWeight="SemiBold" ToolTip.Tip="Click, then press the key you want"/></StackPanel>
-        <StackPanel Grid.Column="1" Margin="0,0,24,0"><TextBlock x:Name="SizeLabel" Classes="label"/><Slider IsSnapToTickEnabled="True" x:Name="SizeSlider" Minimum="12" Maximum="28" TickFrequency="1" AutomationProperties.Name="Text size"/></StackPanel>
-        <StackPanel Grid.Column="2"><TextBlock x:Name="FadeLabel" Classes="label"/><Slider IsSnapToTickEnabled="True" x:Name="FadeSlider" Minimum="3" Maximum="30" TickFrequency="1" AutomationProperties.Name="Seconds messages stay"/></StackPanel>
-      </Grid>
-      <TextBlock Classes="note" Margin="0,10,0,0" Text="Where Sidequip shows, this key is only for the chat. Pause Sidequip to type it."/>
-      <CheckBox x:Name="Pictures" Margin="0,16,0,0"><TextBlock TextWrapping="Wrap" Text="Show pictures in chat"/></CheckBox>
-      <CheckBox x:Name="KeepPins" Margin="0,10,0,0"><StackPanel><TextBlock TextWrapping="Wrap" Text="Keep my pins on screen while the chat is closed"/><TextBlock Classes="note" Text="Only you see your pins. Point at a message in chat and click Pin."/></StackPanel></CheckBox>
-      </StackPanel></Border>
-      <Border Classes="group"><StackPanel>
-      <TextBlock Classes="title" Text="While you type"/>
-      <Grid ColumnDefinitions="*,12,*">
-        <RadioButton x:Name="ModeActive" GroupName="mode"><StackPanel><TextBlock FontWeight="SemiBold" Text="Keep the program active"/><TextBlock Classes="note" Text="A movie or game keeps going. Some games may still see the mouse."/></StackPanel></RadioButton>
-        <RadioButton x:Name="ModeBlock" GroupName="mode" Grid.Column="2"><StackPanel><TextBlock FontWeight="SemiBold" Text="Block everything"/><TextBlock Classes="note" Text="Blocks the mouse too, and types any language. Some games mute."/></StackPanel></RadioButton>
-      </Grid>
-      <TextBlock Classes="note" Margin="0,10,0,0" Text="Chat never touches a game's files or memory, but some anti-cheat systems may still object to overlays or caught keys. Check the rules before using it in competitive online games."/>
-      <TextBlock Classes="note" Margin="0,8,0,0" Text="Games can run in a window, borderless or in windowed fullscreen. Chat can't reliably show over exclusive fullscreen."/>
-      </StackPanel></Border>
-      <Border Classes="group"><StackPanel>
-      <TextBlock Classes="title" Text="Where it shows"/>
-      <CheckBox x:Name="Everywhere"><StackPanel><TextBlock Text="Show over every program"/><TextBlock x:Name="EverywhereNote" Classes="note"/></StackPanel></CheckBox>
-      <StackPanel x:Name="Games" Margin="0,16,0,0"/>
-      <Button x:Name="AddProgram" HorizontalAlignment="Left" Margin="0,8,0,0" Content="Add a program"/>
-      </StackPanel></Border>
-    </StackPanel>
-  </ScrollViewer>
-
-  <Border Grid.Column="1" Background="#352634">
-    <DockPanel Margin="24">
-      <StackPanel DockPanel.Dock="Bottom">
-        <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#FFC38F" Margin="0,0,0,14" AutomationProperties.LiveSetting="Assertive"/>
-        <Button x:Name="Pause" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,0,14" Content="Pause Sidequip"/>
-        <TextBlock Classes="note" Text="Closing this window keeps chat running."/>
-        <Button x:Name="Quit" Classes="quiet" HorizontalAlignment="Left" Margin="-8,4,0,-8" Content="Quit Sidequip"/>
+  <!-- On the left where you can go, and below it what works from anywhere -->
+  <Border Background="{DynamicResource Deep}">
+    <DockPanel Margin="8,14,8,8">
+      <StackPanel DockPanel.Dock="Top">
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="9,0,0,14"><Image x:Name="Mark" Width="22" Height="22"/><TextBlock FontFamily="{DynamicResource Title}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" Text="Timpa"/></StackPanel>
+        <StackPanel Spacing="2">
+          <RadioButton x:Name="GoRoom" Classes="rail" GroupName="page" IsChecked="True"/>
+          <RadioButton x:Name="GoLook" Classes="rail" GroupName="page"/>
+          <RadioButton x:Name="GoChat" Classes="rail" GroupName="page"/>
+          <RadioButton x:Name="GoPrograms" Classes="rail" GroupName="page"/>
+        </StackPanel>
       </StackPanel>
-      <Grid>
-        <StackPanel x:Name="SignedOut">
-          <TextBlock Classes="heading" Text="Sign in to start chatting"/>
-          <TextBlock Classes="note" Margin="0,8,0,20" Text="Sidequip uses Matrix, a free and open chat service. Your browser opens so you can sign in or create an account."/>
-          <TextBlock Classes="label" Text="Matrix server"/><TextBox x:Name="Server" Text="matrix.org" AutomationProperties.Name="Matrix server"/>
-          <Button x:Name="SignIn" Classes="main" Margin="0,14,0,0" Content="Sign in"/>
-          <TextBlock Classes="note" Margin="0,20,0,0" Text="Playing alone? You don't need an account. What you write, snip and pin is kept in your gallery, only for you."/>
-        </StackPanel>
-        <StackPanel x:Name="Waiting" IsVisible="False">
-          <TextBlock Classes="heading" Text="Finish in your browser"/>
-          <TextBlock Classes="note" Margin="0,8,0,20" Text="Sign in on the page that just opened. This window updates by itself."/>
-          <Button x:Name="CancelSignIn" Content="Cancel"/>
-        </StackPanel>
-        <StackPanel x:Name="NoRoom" IsVisible="False">
-          <TextBlock Classes="heading" Text="Join your friends"/>
-          <TextBlock Classes="label" Margin="0,18,0,6" Text="Invite link"/><TextBox x:Name="Link" AutomationProperties.Name="Invite link"/>
-          <Button x:Name="Join" Classes="main" Margin="0,10,0,0" Content="Join room"/>
-          <TextBlock Classes="heading" Margin="0,34,0,0" Text="Or start a room"/>
-          <TextBlock Classes="label" Margin="0,18,0,6" Text="Room name"/><TextBox x:Name="NewName" MaxLength="60" AutomationProperties.Name="Room name"/>
-          <Button x:Name="Create" Margin="0,10,0,0" Content="Create room"/>
-        </StackPanel>
-        <StackPanel x:Name="InRoom" IsVisible="False">
-          <TextBlock x:Name="RoomName" Classes="heading" FontSize="26"/>
-          <TextBlock x:Name="RoomStatus" Classes="note" Margin="0,4,0,20"/>
-          <Button x:Name="Copy" Classes="main" Content="Copy invite link"/>
-          <CheckBox x:Name="LetIn" Margin="0,18,0,0"><StackPanel><TextBlock Text="Let new people join"/><TextBlock Classes="note" Text="Anyone with the link can join while this is on."/></StackPanel></CheckBox>
-          <TextBlock Classes="note" Margin="0,18,0,0" Text="Messages aren't end-to-end encrypted, so keep private things out of this chat."/>
-          <StackPanel x:Name="IgnoredPart" IsVisible="False" Margin="0,18,0,0"><TextBlock Text="People you ignore"/><StackPanel x:Name="Ignored" Margin="0,8,0,0" Spacing="6"/></StackPanel>
-          <Button x:Name="Leave" Classes="quiet" HorizontalAlignment="Left" Margin="-8,18,0,0" Content="Leave room"/>
-        </StackPanel>
-      </Grid>
+      <StackPanel DockPanel.Dock="Bottom" Spacing="2">
+        <Button x:Name="OpenGallery" Classes="rail"/>
+        <Button x:Name="Pause" Classes="rail" Content="Pause Timpa"/>
+        <Button x:Name="Quit" Classes="rail" Content="Quit Timpa" ToolTip.Tip="Closing this window keeps the chat running"/>
+      </StackPanel>
+      <Panel/>
     </DockPanel>
   </Border>
-  <Button x:Name="SignOut" Grid.Column="1" Classes="quiet" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,16" Content="Sign out"/>
+
+  <DockPanel Grid.Column="1">
+    <Border x:Name="NoticeBar" DockPanel.Dock="Bottom" Background="{DynamicResource Raised}" CornerRadius="10" Padding="12,8" Margin="24,6,24,12" IsVisible="False">
+      <TextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+    </Border>
+    <ScrollViewer x:Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
+    <Panel Margin="24,18,24,20" MaxWidth="640" HorizontalAlignment="Stretch">
+
+      <StackPanel x:Name="PageRoom">
+        <StackPanel x:Name="SignedOut" MaxWidth="440" HorizontalAlignment="Left">
+          <TextBlock Classes="page" Margin="0,0,0,8" TextWrapping="Wrap" Text="Talk over anything"/>
+          <TextBlock Classes="note" FontSize="13" LineHeight="19" Margin="0,0,0,16" Text="Sign in and your friends' messages show on top of your game, movie or browser. Timpa uses Matrix, a free and open chat service. Your browser opens so you can sign in or create an account."/>
+          <TextBlock Classes="label" Text="Matrix server"/>
+          <Grid ColumnDefinitions="*,10,Auto"><TextBox x:Name="Server" Text="matrix.org" AutomationProperties.Name="Matrix server"/><Button Grid.Column="2" x:Name="SignIn" Classes="main" Padding="18,6" Content="Sign in"/></Grid>
+          <TextBlock Classes="note" Margin="0,12,0,0" Text="On your own? You don't need an account. What you write, snip and pin is kept in your gallery, only for you."/>
+        </StackPanel>
+        <StackPanel x:Name="Waiting" IsVisible="False" MaxWidth="440" HorizontalAlignment="Left">
+          <TextBlock Classes="page" Margin="0,0,0,8" TextWrapping="Wrap" Text="Finish in your browser"/>
+          <TextBlock Classes="note" FontSize="13" LineHeight="19" Margin="0,0,0,14" Text="Sign in on the page that just opened. This window updates by itself."/>
+          <Button x:Name="CancelSignIn" HorizontalAlignment="Left" Content="Cancel"/>
+        </StackPanel>
+        <StackPanel x:Name="NoRoom" IsVisible="False">
+          <TextBlock Classes="page" TextWrapping="Wrap" Text="Find your friends"/>
+          <Grid ColumnDefinitions="*,36,*">
+            <StackPanel><TextBlock Classes="title" Margin="0,0,0,4" Text="Join a room"/><TextBlock Classes="note" Margin="0,0,0,14" Text="Paste the invite link a friend sent you."/>
+              <TextBox x:Name="Link" AutomationProperties.Name="Invite link"/><Button x:Name="Join" Classes="main" HorizontalAlignment="Left" Margin="0,10,0,0" Content="Join room"/></StackPanel>
+            <StackPanel Grid.Column="2"><TextBlock Classes="title" Margin="0,0,0,4" Text="Start a room"/><TextBlock Classes="note" Margin="0,0,0,14" Text="Name it, then invite people."/>
+              <TextBox x:Name="NewName" MaxLength="60" AutomationProperties.Name="Room name"/><Button x:Name="Create" HorizontalAlignment="Left" Margin="0,10,0,0" Content="Create room"/></StackPanel>
+          </Grid>
+        </StackPanel>
+        <StackPanel x:Name="InRoom" IsVisible="False">
+          <Grid ColumnDefinitions="*,16,Auto">
+            <StackPanel><TextBlock x:Name="RoomName" Classes="page" Margin="0" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="RoomStatus" Classes="note" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></StackPanel>
+            <Button Grid.Column="2" x:Name="Copy" Classes="main" VerticalAlignment="Top" Margin="0,4,0,0" MinWidth="130" Content="Copy invite link"/>
+          </Grid>
+          <CheckBox x:Name="LetIn" Margin="0,14,0,0"><StackPanel><TextBlock FontWeight="SemiBold" Text="Let new people join"/><TextBlock Classes="note" Text="Anyone with the link can join while this is on."/></StackPanel></CheckBox>
+          <StackPanel x:Name="IgnoredPart" IsVisible="False" Margin="0,14,0,0"><TextBlock Classes="label" Text="People you ignore"/><StackPanel x:Name="Ignored" Spacing="4"/></StackPanel>
+        </StackPanel>
+
+        <Border Classes="line"/>
+        <TextBlock Classes="title" Text="Keys to know"/>
+        <Grid x:Name="Shortcuts" ColumnDefinitions="Auto,*" Margin="0,0,0,-9"/>
+
+        <Border x:Name="EndLine" Classes="line"/>
+        <TextBlock x:Name="Privacy" Classes="note" Text="Messages aren't end-to-end encrypted, so keep private things out of this chat."/>
+        <StackPanel Orientation="Horizontal" Margin="-9,6,0,0"><Button x:Name="Leave" Classes="quiet" Content="Leave room"/><Button x:Name="SignOut" Classes="quiet" Content="Sign out"/></StackPanel>
+      </StackPanel>
+
+      <StackPanel x:Name="PageLook" IsVisible="False">
+        <TextBlock Classes="page" Text="Look"/>
+        <Border CornerRadius="14" ClipToBounds="True" Height="208"><Panel>
+          <Viewbox Stretch="UniformToFill" VerticalAlignment="Bottom"><Canvas Width="1920" Height="840" ClipToBounds="True">
+            <Rectangle Width="1920" Height="700"><Rectangle.Fill><LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%"><GradientStop Color="#54719F" Offset="0"/><GradientStop Color="#B9A9B4" Offset="0.6"/><GradientStop Color="#F0C9A0" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+            <Ellipse Canvas.Left="1390" Canvas.Top="330" Width="170" Height="170" Fill="#FFF1D8"/>
+            <Polygon Points="0,460 260,280 470,420 760,230 1080,460 1330,350 1620,480 1920,330 1920,700 0,700" Fill="#8B8DA6"/>
+            <Polygon Points="0,550 400,460 820,560 1240,500 1920,570 1920,840 0,840" Fill="#56647C"/>
+            <Polygon Points="0,700 620,610 1300,690 1920,640 1920,840 0,840" Fill="#3A4760"/>
+          </Canvas></Viewbox>
+          <Canvas x:Name="Screen" ClipToBounds="True"/>
+        </Panel></Border>
+        <Grid ColumnDefinitions="*,24,Auto" Margin="0,10,0,0">
+          <StackPanel><TextBlock x:Name="SizeLabel" Classes="label" Margin="0"/><Slider IsSnapToTickEnabled="True" x:Name="SizeSlider" Minimum="12" Maximum="28" TickFrequency="1" AutomationProperties.Name="Text size"/></StackPanel>
+          <Button Grid.Column="2" x:Name="Place" VerticalAlignment="Center" Content="Place chat and widgets" ToolTip.Tip="Shows them on your real screen, at their real size"/>
+        </Grid>
+        <Border Classes="line" Margin="0,10,0,14"/>
+        <UniformGrid x:Name="Themes" Columns="4" Margin="0,0,-8,0"/>
+        <Button x:Name="ThemeFolder" Classes="quiet" HorizontalAlignment="Left" Margin="-9,2,0,0" Content="Open theme folder to add or make your own"/>
+      </StackPanel>
+
+      <StackPanel x:Name="PageChat" IsVisible="False">
+        <TextBlock Classes="page" Text="Chat"/>
+        <Grid ColumnDefinitions="*,24,Auto">
+          <StackPanel><TextBlock FontWeight="SemiBold" Text="Chat key"/><TextBlock Classes="note" Text="Where Timpa shows, this key is only for the chat. Pause Timpa to type it."/></StackPanel>
+          <Button Grid.Column="2" x:Name="KeyButton" VerticalAlignment="Center" MinWidth="64" ToolTip.Tip="Click, then press the key you want"/>
+        </Grid>
+        <StackPanel Margin="0,14,0,0"><TextBlock x:Name="FadeLabel" Classes="label" Margin="0"/><Slider IsSnapToTickEnabled="True" x:Name="FadeSlider" Minimum="3" Maximum="30" TickFrequency="1" AutomationProperties.Name="Seconds messages stay"/></StackPanel>
+        <CheckBox x:Name="Pictures" Margin="0,10,0,0"><TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Show pictures in chat"/></CheckBox>
+        <CheckBox x:Name="KeepPins" Margin="0,12,0,0"><StackPanel><TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="Keep my pins on screen while the chat is closed"/><TextBlock Classes="note" Text="Only you see your pins. Point at a message in chat and click Pin."/></StackPanel></CheckBox>
+        <Border Classes="line"/>
+        <TextBlock Classes="title" Text="While you type"/>
+        <Grid ColumnDefinitions="*,10,*">
+          <RadioButton x:Name="ModeActive" GroupName="mode"><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" Text="Keep the program active"/><TextBlock Classes="note" Text="A movie or game keeps going. Some games may still see the mouse."/></StackPanel></RadioButton>
+          <RadioButton x:Name="ModeBlock" GroupName="mode" Grid.Column="2"><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" Text="Block everything"/><TextBlock Classes="note" Text="Blocks the mouse too, and types any language. Some games mute."/></StackPanel></RadioButton>
+        </Grid>
+      </StackPanel>
+
+      <StackPanel x:Name="PagePrograms" IsVisible="False">
+        <TextBlock Classes="page" Text="Programs"/>
+        <CheckBox x:Name="Everywhere"><StackPanel><TextBlock FontWeight="SemiBold" Text="Show over every program"/><TextBlock x:Name="EverywhereNote" Classes="note"/></StackPanel></CheckBox>
+        <StackPanel x:Name="Games" Margin="0,12,0,0" Spacing="4"/>
+        <Button x:Name="AddProgram" HorizontalAlignment="Left" Margin="0,10,0,0" Content="Add a program"/>
+        <Border Classes="line"/>
+        <TextBlock Classes="title" Text="With games"/>
+        <TextBlock Classes="note" Text="Run them in a window, borderless or in windowed fullscreen. The chat can't reliably show over exclusive fullscreen."/>
+        <TextBlock Classes="note" Margin="0,6,0,0" Text="Timpa never touches a game's files or memory, but some anti-cheat systems may still object to overlays or caught keys. Check the rules before using it in competitive online games."/>
+      </StackPanel>
+
+    </Panel>
+    </ScrollViewer>
+  </DockPanel>
 </Grid>
 </UserControl>

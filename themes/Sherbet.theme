@@ -1,8 +1,8 @@
 // To make your own look, copy this file, rename it and edit it.
-// The file name is the theme's name. Changes show up right away while Sidequip's window is open.
+// The file name is the theme's name. Changes show up right away while Timpa's window is open.
 // Colors are #RRGGBB, or #AARRGGBB where AA is how solid it is (00 clear, FF solid). "none" removes a part.
 
-author=Sidequip
+author=Timpa
 // Any font installed on the PC. List several to have fallbacks.
 font=Segoe UI Variable Text, Segoe UI Variable, Segoe UI, Inter, Noto Sans
 
