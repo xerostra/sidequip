@@ -18,7 +18,7 @@ namespace GameChat
         public double Fade = 1;   // how solid a pinned message or picture is
         public string Up, Down;   // keys that work it while playing: count up and down, or start and pause
         public string Paper, Ink;   // a note's own colors, or null for the usual ones
-        public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>();
+        public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>(); public readonly List<Part> Parts = new List<Part>();
         public double X = 1, Y = 0, Scale = 1;   // place as a part of the free screen, like Spot
 
         // As it was before changes that may be undone.
@@ -26,9 +26,11 @@ namespace GameChat
         public Pin Set(Pin o)
         {
             Game = o.Game; File = o.File; Kind = o.Kind; At = o.At; Day = o.Day; Utc = o.Utc; Count = o.Count; Goal = o.Goal; Length = o.Length; Before = o.Before; Started = o.Started; Paper = o.Paper; Ink = o.Ink; Message.Text = o.Message.Text;
-            Items.Clear(); foreach (var i in o.Items) Items.Add(new Item { Text = i.Text, Done = i.Done }); return Look(o);
+            Items.Clear(); foreach (var i in o.Items) Items.Add(new Item { Text = i.Text, Done = i.Done }); Parts.Clear(); foreach (var x in o.Parts) Parts.Add(x.Copy()); return Look(o);
         }
-        public Pin Look(Pin o) { X = o.X; Y = o.Y; Scale = o.Scale; Fade = o.Fade; Hide = o.Hide; Up = o.Up; Down = o.Down; return this; }
+        public Pin Look(Pin o) { X = o.X; Y = o.Y; Scale = o.Scale; Fade = o.Fade; Hide = o.Hide; Up = o.Up; Down = o.Down; foreach (var x in Parts) { var was = o.Parts.FirstOrDefault(y => y.Id == x.Id); if (was != null) x.Key = was.Key; } return this; }
+        public IEnumerable<string> Keys { get { return new[] { Up, Down }.Concat(Parts.Select(x => x.Key)).Where(k => k != null); } }
+        public void Lose(string key) { if (Up == key) Up = null; if (Down == key) Down = null; foreach (var x in Parts) if (x.Key == key) x.Key = null; }
     }
 
     // Pins and their pictures, saved on this PC so they survive restarts and never depend on the server.
@@ -56,6 +58,12 @@ namespace GameChat
                     pin.Kind = kind; pin.Hide = Widget.Quiet(kind); pin.At = p.ContainsKey("at") ? (int)Math.Max(-1, Math.Min(1439, Num(p, "at"))) : -1; pin.Day = p.ContainsKey("day") ? (int)Math.Max(-1, Math.Min(6, Num(p, "day"))) : -1; object utc; pin.Utc = p.TryGetValue("utc", out utc) && utc is bool && (bool)utc; pin.Paper = Widget.Color(Str(p, "paper")); pin.Ink = Widget.Color(Str(p, "ink")); pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
                     DateTime t; if (DateTime.TryParse(Str(p, "started"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out t)) pin.Started = t.ToUniversalTime();
                     object items; p.TryGetValue("items", out items); foreach (var i in (items as object[] ?? new object[0]).OfType<Json>().Take(50)) { object done; i.TryGetValue("done", out done); pin.Items.Add(new Item { Text = Str(i, "text") ?? "", Done = done is bool && (bool)done }); }
+                    object parts; p.TryGetValue("parts", out parts); foreach (var x in (parts as object[] ?? new object[0]).OfType<Json>().Take(Own.Parts))
+                    {
+                        object big, steps; x.TryGetValue("big", out big); x.TryGetValue("steps", out steps); var part = new Part { Id = Str(x, "id"), Type = Str(x, "type"), Text = Widget.Clean(Str(x, "text")), Of = Str(x, "of"), Key = Key(x, "key"), Big = big is bool && (bool)big, Count = Whole(x, "count", 0), Most = Whole(x, "most", 0) };
+                        foreach (var s in (steps as object[] ?? new object[0]).OfType<Json>().Take(Own.Parts)) { object set; s.TryGetValue("set", out set); part.Steps.Add(new Step { Of = Str(s, "of"), Set = set is bool && (bool)set, By = Whole(s, "by", -Widget.Most) }); } pin.Parts.Add(part);
+                    }
+                    Own.Tidy(pin);
                 }
                 object hide; if (p.TryGetValue("hide", out hide) && hide is bool) pin.Hide = (bool)hide;
                 all.Add(pin);
@@ -73,7 +81,7 @@ namespace GameChat
         public Pin[] All { get { lock (gate) return all.ToArray(); } }
         public void Add(Pin p) { lock (gate) all.Add(p); Save(); }
         // A key does one thing per game: the widget that got it last keeps it.
-        public void Settle(Pin p) { foreach (var o in Widget.Everywhere(p.Kind) ? All : For(p.Game)) if (o != p) { if (o.Up != null && (o.Up == p.Up || o.Up == p.Down)) o.Up = null; if (o.Down != null && (o.Down == p.Up || o.Down == p.Down)) o.Down = null; } }
+        public void Settle(Pin p) { foreach (var o in Widget.Everywhere(p.Kind) ? All : For(p.Game)) if (o != p) foreach (var k in p.Keys) o.Lose(k); }
         // The one used last goes last.
         public void Touch(Pin p) { lock (gate) if (all.Remove(p)) all.Add(p); Save(); }
         public void Remove(Pin p) { lock (gate) all.Remove(p); Save(); if (p.File != null) try { File.Delete(Path.Combine(folder, p.File)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
@@ -96,6 +104,7 @@ namespace GameChat
                     {
                         j["kind"] = p.Kind; if (p.Paper != null) j["paper"] = p.Paper; if (p.Ink != null) j["ink"] = p.Ink; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                         j["items"] = p.Items.Select(i => new Json { { "text", i.Text }, { "done", i.Done } }).ToArray();
+                        if (p.Kind == "own") j["parts"] = p.Parts.Select(x => new Json { { "id", x.Id }, { "type", x.Type }, { "text", x.Text }, { "of", x.Of }, { "key", x.Key }, { "big", x.Big }, { "count", x.Count }, { "most", x.Most }, { "steps", x.Steps.Select(s => new Json { { "of", s.Of }, { "set", s.Set }, { "by", s.By } }).ToArray() } }).ToArray();
                     }
                     var c = p.Message.Picture; if (c != null) { j["url"] = c.Url; j["picture"] = c.Name; j["w"] = c.W; j["h"] = c.H; } return j; }).ToArray();
                 File.WriteAllText(Index + ".new", MiniJson.Write(new Json { { "pins", list } })); File.Move(Index + ".new", Index, true);

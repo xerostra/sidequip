@@ -35,6 +35,7 @@ namespace GameChat
         readonly Image image; readonly TextBlock text = new TextBlock { TextWrapping = TextWrapping.Wrap }; readonly StackPanel body = new StackPanel();
         readonly LayoutTransformControl zoom; TextBlock big; Border fill; string shown; Border lit; TextBlock under; Sound[] sounds; readonly List<Row> rows = new List<Row>();   // widgets only
         const double Edge = 16, Bar = 168;
+        public event Action<IEnumerable<Step>> Stepped;   // a button of a widget someone put together
         public event Action<string, Item> Did;   // a widget's button: plus, minus, toggle, reset, edit, add, tick, line, clear
 
         public PinCard(Pin pin, Theme theme, PixelRect screen, double scale, Func<Pin, Task<Bitmap>> loader) : base("Sidequip pin")
@@ -85,7 +86,7 @@ namespace GameChat
         {
             if (Pin.Kind == null) return;
             body.Children.Clear(); rows.Clear(); big = under = null; fill = null; shown = null; lit = null; var now = DateTime.UtcNow; bool note = Pin.Kind == "note", soft = Style.Soft(Look); root.Padding = new Thickness(14, 10, 14, 11);
-            if (note) { DrawNote(soft); Fit(); return; } if (Pin.Kind == "volume") { DrawVolume(); Fit(); return; } if (Pin.Kind == "microphone") { DrawMic(); Fit(); return; } if (Pin.Kind == "music") { DrawMusic(); Fit(); return; } if (Pin.Kind == "performance") { DrawLoad(); Fit(); return; }
+            if (note) { DrawNote(soft); Fit(); return; } if (Pin.Kind == "own") { DrawOwn(); Fit(); return; } if (Pin.Kind == "volume") { DrawVolume(); Fit(); return; } if (Pin.Kind == "microphone") { DrawMic(); Fit(); return; } if (Pin.Kind == "music") { DrawMusic(); Fit(); return; } if (Pin.Kind == "performance") { DrawLoad(); Fit(); return; }
             bool clock = Pin.Kind == "clock", plan = Pin.Kind == "plan", rest = Pin.Kind == "break", told = clock || plan || Pin.Kind == "reset";
             var name = Words(Pin.Message.Text, 14, true); name.IsVisible = Pin.Message.Text != ""; name.Margin = new Thickness(0, 0, open && plan ? 30 : 0, 2); if (rest && !name.IsVisible) { name.Text = Heading; name.IsVisible = true; } body.Children.Add(name);
             big = Words("", 32, false); big.FontWeight = FontWeight.Bold; big.TextWrapping = TextWrapping.NoWrap; body.Children.Add(big);
@@ -101,6 +102,29 @@ namespace GameChat
                 if (tip != "") { var q = Words(tip, 12, true); q.Margin = new Thickness(1, 7, 0, 0); q.MaxWidth = 190; q.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(q); }
             }
             Tick(now); Fit();
+        }
+
+        // ---- One that someone put together
+
+        const double Wide = 200;
+        Border Press(string words, string icon, Func<IEnumerable<Step>> steps) { var b = Key(words, icon, null); b.Tag = (Action)(() => { if (Stepped != null) Stepped(steps()); }); return b; }
+        void DrawOwn()
+        {
+            if (Pin.Message.Text != "") { var t = Words(Pin.Message.Text, 16, false); t.FontWeight = FontWeight.Bold; t.MaxWidth = Wide; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(0, 0, 0, 2); body.Children.Add(t); } WrapPanel beside = null; var tips = new List<string>();
+            foreach (var x in Pin.Parts)
+            {
+                var p = x; if (p.Type != "button") beside = null;
+                if (p.Type == "text") { if (p.Text == "") continue; var t = Words(p.Text, p.Big ? 22 : 14, !p.Big); if (p.Big) t.FontWeight = FontWeight.Bold; t.MaxWidth = Wide; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(0, 2); body.Children.Add(t); }
+                else if (p.Type == "number")
+                {
+                    var s = Own.Value(p); var v = Words(s, s.Length > 15 ? 13 : s.Length > 9 ? 16 : 22, false, p.Most > 0 && p.Count >= p.Most ? ChatView.Paint(Look.Accent) : null); v.FontWeight = FontWeight.Bold; v.TextWrapping = TextWrapping.NoWrap; v.Margin = new Thickness(8, 0, 0, 0); DockPanel.SetDock(v, Dock.Right); var n = Words(p.Text, 14, true); n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis;
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, MinHeight = 32, Children = { new DockPanel { Width = Wide, Children = { v, n } } } }; if (open) { var less = Press(null, "minus", () => new[] { new Step { Of = p.Id, By = -1 } }); less.Margin = new Thickness(7, 0, 0, 0); row.Children.Add(less); row.Children.Add(Press(null, "plus", () => Own.Press(p))); if (p.Key != null) tips.Add(Hotkey.Label(p.Key) + " adds one to " + Own.Name(Pin, p.Id)); } body.Children.Add(row);
+                }
+                else if (p.Type == "bar") { var n = Own.Number(Pin, p.Of); if (n != null) body.Children.Add(new Border { Width = Wide, Height = 7, CornerRadius = new CornerRadius(3.5), Background = Style.Tint(Look, .16), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4), Child = new Border { Height = 7, CornerRadius = new CornerRadius(3.5), Background = ChatView.Paint(Look.Accent), HorizontalAlignment = HorizontalAlignment.Left, Width = Wide * Math.Max(0, Math.Min(1, (double)n.Count / Math.Max(1, n.Most))) } }); }
+                else if (open) { if (beside == null) body.Children.Add(beside = new WrapPanel { MaxWidth = Wide + 76, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 3, 0, 0) }); var b = Press(p.Text == "" ? Own.Say(Pin, p) : p.Text, null, () => Own.Press(p)); b.Margin = new Thickness(0, 2, 5, 2); beside.Children.Add(b); if (p.Key != null) tips.Add(Hotkey.Label(p.Key) + " does " + (p.Text == "" ? Own.Say(Pin, p) : p.Text)); }
+            }
+            if (body.Children.Count == 0) body.Children.Add(Words("Your own widget", 14, true));
+            if (tips.Count > 0) { var q = Words(string.Join("\n", tips), 12, true); q.Margin = new Thickness(1, 6, 0, 0); q.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(q); }
         }
 
         string Heading { get { return char.ToUpperInvariant(Pin.Kind[0]) + Pin.Kind.Substring(1); } }
@@ -320,7 +344,7 @@ namespace GameChat
         public bool Open { get { return near; } set { if (near == value) return; near = value; kept = value && zoom != null ? Position : (PixelPoint?)null; Settle(); } }
         // Volume and music that only show with the chat are there to be used, so they come with their buttons.
         public bool Chat { get { return chat; } set { if (chat == value) return; chat = value; Settle(); } }
-        public void Settle() { bool now = near || chat && Pin.Hide && (Pin.Kind == "volume" || Pin.Kind == "music"); if (zoom == null) return; if (now == open) { if (!near) Put(); return; } open = now; close.IsVisible = open && Pin.Kind == "plan"; Draw(); if (IsVisible) zoom.UpdateLayout(); }
+        public void Settle() { bool now = near || chat && Pin.Hide && (Pin.Kind == "volume" || Pin.Kind == "music" || Pin.Kind == "own"); if (zoom == null) return; if (now == open) { if (!near) Put(); return; } open = now; close.IsVisible = open && Pin.Kind == "plan"; Draw(); if (IsVisible) zoom.UpdateLayout(); }
         public bool OnClose(PixelPoint p) { var a = Area; double r = 34 * Scale * (zoom == null ? 1 : Pin.Scale); return close.IsVisible && p.X >= a.Right - r && p.Y <= a.Y + r; }
     }
 

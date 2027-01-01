@@ -206,7 +206,7 @@ namespace GameChat
             if (snip != null) { snip.View.Move(OnShot); return; }
             ShowPointer(); PointAt();
             if (gallery != null) { gallery.Move(In(glass)); return; }
-            if (panel != null) { panel.Move(In(sheet)); return; }
+            if (panel != null) { panel.Move(In(sheet) / sheet.Zoom); return; }
             var slid = cards.FirstOrDefault(c => c.Sliding); if (slid != null) { slid.SlideTo(At); return; }
             if (selecting) SelectTo(view.TextAt(In(window), true), true);
             else view.Hover(viewer != null || CardAt() != null ? (Point?)null : In(window));
@@ -232,7 +232,7 @@ namespace GameChat
             }
             if (!pointer.IsVisible) { if (down) ShowPointer(); if (!aimed) return; }   // first show where it is
             if (gallery != null) { if (button == 0) { if (down) gallery.Press(In(glass)); else gallery.Release(In(glass)); } return; }
-            if (panel != null) { if (button == 0) { if (down && !sheet.Area.Contains(At)) panel.Finish(); else if (down) panel.Press(In(sheet)); else panel.Release(In(sheet)); } return; }
+            if (panel != null) { if (button == 0) { if (down && !sheet.Area.Contains(At)) panel.Finish(); else if (down) panel.Press(In(sheet) / sheet.Zoom); else panel.Release(In(sheet) / sheet.Zoom); } return; }
             if (!down) { if (button == 0) { foreach (var c in cards) c.LetGo(); selecting = false; } return; }
             if (viewer != null) { var f = viewer as Film; if (f != null && f.Area.Contains(At)) { double to; var act = f.Press(At, out to); if (button == 0) { if (act == Film.Act.Close) EndView(); else if (act == Film.Act.Seek && player != null) player.Seek(to * player.Length); else if (act == Film.Act.Toggle) Toggle(); } return; } EndView(); return; }
             var card = CardAt();
@@ -512,7 +512,7 @@ namespace GameChat
             foreach (var c in cards.Where(c => !want.Contains(c.Pin) || c.On != g.Screen || c.Look != look).ToArray()) { cards.Remove(c); c.Close(); }
             foreach (var p in want.Where(p => cards.All(c => c.Pin != p)))
             {
-                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } c.Chat = open || arranging; cards.Add(c); c.Present(platform); added = true;
+                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Stepped += steps => { Own.Take(c.Pin, steps); Changed(c); }; c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } c.Chat = open || arranging; cards.Add(c); c.Present(platform); added = true;
             }
             foreach (var c in cards) c.Chat = open || arranging; var q = g == null ? null : QuickPin(g.Name); foreach (var c in cards) c.Quick = c.Pin == q;
             if (added && open && pointer.IsVisible) platform.Raise(pointer);
@@ -603,16 +603,16 @@ namespace GameChat
         // Only while playing: with the chat open, those keys type.
         void SetKeys(GameWindow front)
         {
-            var want = paused || open || !Over(front) ? new string[0] : pins.For(front.Name).SelectMany(p => new[] { p.Up, p.Down }).Where(k => k != null && Hotkey.Base(k) != cfg.Key).Distinct().ToArray();
+            var want = paused || open || !Over(front) ? new string[0] : pins.For(front.Name).SelectMany(p => p.Keys).Where(k => Hotkey.Base(k) != cfg.Key).Distinct().ToArray();
             var id = string.Join(" ", want); if (id == keysNow) return; keysNow = id;
             foreach (var k in platform.ClaimKeys(want)) if (warned.Add("key " + k)) AddLine(new Message { Text = Hotkey.Label(k) + " is already used by another program, so it can't work your widget. Pick another key for it." });
         }
 
         void WidgetKey(string key)
         {
-            if (paused || open) return; var name = platform.Front().Name; var p = pins.For(name).FirstOrDefault(x => x.Up == key || x.Down == key); if (p == null) return;
+            if (paused || open) return; var name = platform.Front().Name; var p = pins.For(name).FirstOrDefault(x => x.Keys.Contains(key)); if (p == null) return;
             if (p.Kind == "volume") { Nudge(name, p.Up == key ? .05 : -.05); return; } if (p.Kind == "microphone") { Mute(); return; } if (p.Kind == "music") { Media(p.Up == key ? "playpause" : "next"); return; }
-            Act(p, Widget.Timed(p) ? "toggle" : p.Up == key ? "plus" : "minus"); Flash(p); Changed(cards.FirstOrDefault(c => c.Pin == p), p);
+            if (p.Kind == "own") Own.Take(p, Own.Press(p.Parts.First(x => x.Key == key))); else Act(p, Widget.Timed(p) ? "toggle" : p.Up == key ? "plus" : "minus"); Flash(p); Changed(cards.FirstOrDefault(c => c.Pin == p), p);
         }
 
         // The one you used last, so one key is enough while playing.

@@ -153,16 +153,16 @@ namespace GameChat
 
         WidgetView panel; WidgetGlass sheet; PinCard changing;
         public WidgetView Panel { get { return panel; } } public WidgetGlass Sheet { get { return sheet; } }
-        Point Inside(PixelPoint p) { return new Point((p.X - sheet.Position.X) / sheet.Scale, (p.Y - sheet.Position.Y) / sheet.Scale); }
+        Point Inside(PixelPoint p) { return new Point((p.X - sheet.Position.X) / sheet.Scale / sheet.Zoom, (p.Y - sheet.Position.Y) / sheet.Scale / sheet.Zoom); }
         void Change(PinCard c, Item line)
         {
             EndPanel(); changing = c; near = null; changed = true; warned = false; panel = desk.Edit(c, line); panel.Closed += EndPanel; var words = Get<TextBox>("Words"); words.IsVisible = true; panel.Engine = words;
-            sheet = new WidgetGlass(panel, scale, area, c.Position); Up(sheet); c.Hide(); Cursor = null; Draw(); words.Focus();
+            bool own = c.Pin.Kind == "own"; if (own) { c.Open = true; panel.Shown += () => { c.Draw(); if (changing == c) Mark(c); }; } sheet = new WidgetGlass(panel, scale, area, c.Position, own ? () => c.Area : (Func<PixelRect>)null); Up(sheet); if (!own) c.Hide(); Cursor = null; Draw(); words.Focus();
         }
         void EndPanel()
         {
             if (panel == null) return; var p = panel; var c = changing; panel = null; changing = null; p.Engine = null; sheet.Close(); sheet = null; var words = Get<TextBox>("Words"); words.Text = ""; Focus(); words.IsVisible = false;
-            if (c.Pin.Kind == "note" && c.Pin.Items.Count == 0) { picked = null; desk.Remove(c); } else { if (typing || !c.Pin.Hide) Up(c); picked = near = c.IsVisible ? c : null; } Draw();   // an empty note is of no use
+            c.Open = false; if (c.Pin.Kind == "note" && c.Pin.Items.Count == 0 || c.Pin.Kind == "own" && c.Pin.Parts.Count == 0) { picked = null; desk.Remove(c); } else { if (typing || !c.Pin.Hide) Up(c); picked = near = c.IsVisible ? c : null; } Draw();   // an empty one is of no use
         }
         async void Paste() { try { var t = await TopLevel.GetTopLevel(this).Clipboard.TryGetTextAsync(); if (panel != null) panel.Paste(t); } catch (Exception) { } }   // busy in another program
         // Also when the window goes away by itself.
@@ -250,7 +250,7 @@ namespace GameChat
             var gx = Get<Rectangle>("GuideX"); gx.Height = h; Canvas.SetLeft(gx, w / 2); gx.IsVisible = from != null && sideX == 0 && sideY == 0 && Math.Abs(b.X + b.W / 2 - w / 2) < .6;
             var gy = Get<Rectangle>("GuideY"); gy.Width = w; Canvas.SetTop(gy, h / 2); gy.IsVisible = from != null && sideX == 0 && sideY == 0 && Math.Abs(b.Y + b.H / 2 - h / 2) < .6;
             var bar = Get<Border>("Bar"); bar.Opacity = from == null ? 1 : 0; bar.IsHitTestVisible = from == null;   // out of the way while dragging
-            if (held != null || tray != null || panel != null) { bar.Opacity = 0; bar.IsHitTestVisible = false; } Mark(panel != null || tray != null && held == null ? null : held ?? near ?? picked);
+            if (held != null || tray != null || panel != null) { bar.Opacity = 0; bar.IsHitTestVisible = false; } Mark(panel != null && changing.Pin.Kind == "own" ? changing : panel != null || tray != null && held == null ? null : held ?? near ?? picked);
             if (from == null && held == null) PlaceBar(b); ShowTools();
         }
 

@@ -13,7 +13,7 @@ namespace GameChat
     public static class Widget
     {
         public const int Most = 999999999; const double Longest = 359999;   // 99:59:59
-        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "note", "clock", "reset", "break", "volume", "microphone", "music", "performance" };
+        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "note", "clock", "reset", "break", "volume", "microphone", "music", "performance", "own" };
         // Useful in whatever you play, so they aren't tied to one game.
         public static bool Everywhere(string kind) { return kind == "clock" || kind == "plan" || Single(kind); }
         // A second one would show the same.
@@ -27,7 +27,7 @@ namespace GameChat
         public static Pin Make(string kind, string text)
         {
             var p = new Pin { Kind = kind, Hide = Quiet(kind), Message = new Message { Old = true }, Goal = 10, Length = kind == "countdown" ? 300 : kind == "break" ? 3600 : 0 }; if (kind == "reset") { p.At = 0; p.Utc = true; }
-            if (kind == "note") AddLines(p, text); else Set(p, text); return p;
+            if (kind == "own") Own.Add(p, "number"); if (kind == "note") AddLines(p, text); else Set(p, text); return p;
         }
 
         static int Number(string s) { int n; return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out n) ? Math.Min(n, Most) : Most; }
@@ -144,6 +144,6 @@ namespace GameChat
         }
 
         public static int AddLines(Pin p, string text) { int n = 0; foreach (var l in (text ?? "").Split('\n').Select(Clean)) if (l != "" && p.Items.Count < 50) { p.Items.Add(new Item { Text = l }); n++; } return n; }
-        static string Clean(string s) { s = Regex.Replace(s ?? "", @"[\s\p{Cc}]+", " ").Trim(); return s.Length > 200 ? s.Substring(0, char.IsHighSurrogate(s[199]) ? 199 : 200) : s; }
+        public static string Clean(string s) { s = Regex.Replace(s ?? "", @"[\s\p{Cc}]+", " ").Trim(); return s.Length > 200 ? s.Substring(0, char.IsHighSurrogate(s[199]) ? 199 : 200) : s; }
     }
 }
