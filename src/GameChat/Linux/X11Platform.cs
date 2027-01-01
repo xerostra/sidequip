@@ -185,9 +185,10 @@ namespace GameChat.Linux
             public KeyTaker(X11Platform on, Action<Action> post) : base(post) { this.on = on; devices = new KeyDevices(on); }
 
             public bool Busy { get { return devices.Held && !draining; } }
-            public bool Open(int vk, IntPtr front) { again = 0; if (!on.wayland) on.wayland = on.OnWayland(); if (writing != IntPtr.Zero) X.XFree(X.Xutf8ResetIC(writing)); X.XkbGetState(on.d, 0x100, state); group = state[0]; if (!Start(vk, front)) return false; if (on.chatUp) LetUp(); return true; }
+            public bool Open(int vk, IntPtr front) { again = 0; if (!on.wayland) on.wayland = on.OnWayland(); if (writing != IntPtr.Zero) X.XFree(X.Xutf8ResetIC(writing)); X.XkbGetState(on.d, 0x100, state); group = state[0]; if (!Start(vk, front)) return false; if (on.chatUp || !on.wayland && !Down().Contains(vk)) LetUp(); return true; }
             protected override bool Taken { get { return devices.Held; } }
-            protected override bool Take() { X.XUngrabKeyboard(on.d, 0); X.XSync(on.d, 0); given.Clear(); return devices.Take(); }
+            // The chat key holds the keyboard until it is let go. Each keyboard is taken before that ends, or a quick tap would be let go in between, where only the game hears it.
+            protected override bool Take() { given.Clear(); if (on.wayland) { X.XUngrabKeyboard(on.d, 0); X.XSync(on.d, 0); return devices.Take(); } bool all = devices.Take(); X.XUngrabKeyboard(on.d, 0); X.XSync(on.d, 0); return all || devices.Take(); }
             protected override void Release() { again = 0; foreach (var c in given.ToArray()) devices.Press(c, false); given.Clear(); devices.Release(); }
             protected override IEnumerable<int> Down() { var k = new byte[32]; X.XQueryKeymap(on.d, k); for (int c = 8; c < 256; c++) if ((k[c >> 3] & 1 << (c & 7)) != 0) yield return on.keys.From((uint)c); }
             protected override bool CapsOn { get { return (on.Held & 2) != 0; } }
