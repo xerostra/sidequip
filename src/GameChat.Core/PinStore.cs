@@ -24,6 +24,8 @@ namespace GameChat
         public string Paper, Ink;   // a note's own colors, or null for the usual ones
         public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>(); public readonly List<Part> Parts = new List<Part>();
         public double X = 1, Y = 0, Scale = 1;   // place as a part of the free screen, like Spot
+        public bool Locked;       // can't be moved or resized by accident
+        public string Group; public double GroupX, GroupY, GroupW, GroupH, InX, InY;   // who it moves together with: where the whole group is, how big, and where in it this one is
 
         // As it was before changes that may be undone.
         public Pin Copy() { return new Pin { Message = new Message() }.Set(this); }
@@ -32,7 +34,7 @@ namespace GameChat
             Game = o.Game; File = o.File; Kind = o.Kind; At = o.At; Plain = o.Plain; Day = o.Day; Utc = o.Utc; Count = o.Count; Goal = o.Goal; Length = o.Length; Before = o.Before; Started = o.Started; Paper = o.Paper; Ink = o.Ink; Form = o.Form; Hollow = o.Hollow; Thick = o.Thick; Turn = o.Turn; Message.Text = o.Message.Text;
             Items.Clear(); foreach (var i in o.Items) Items.Add(new Item { Text = i.Text, Done = i.Done }); Parts.Clear(); foreach (var x in o.Parts) Parts.Add(x.Copy()); return Look(o);
         }
-        public Pin Look(Pin o) { Visual = o.Visual; X = o.X; Y = o.Y; Scale = o.Scale; Fade = o.Fade; Back = o.Back; Wide = o.Wide; Tall = o.Tall; Hide = o.Hide; Up = o.Up; Down = o.Down; foreach (var x in Parts) { var was = o.Parts.FirstOrDefault(y => y.Id == x.Id); if (was != null) x.Key = was.Key; } return this; }
+        public Pin Look(Pin o) { Visual = o.Visual; X = o.X; Y = o.Y; Scale = o.Scale; Locked = o.Locked; Group = o.Group; GroupX = o.GroupX; GroupY = o.GroupY; GroupW = o.GroupW; GroupH = o.GroupH; InX = o.InX; InY = o.InY; Fade = o.Fade; Back = o.Back; Wide = o.Wide; Tall = o.Tall; Hide = o.Hide; Up = o.Up; Down = o.Down; foreach (var x in Parts) { var was = o.Parts.FirstOrDefault(y => y.Id == x.Id); if (was != null) x.Key = was.Key; } return this; }
         public IEnumerable<string> Keys { get { return new[] { Up, Down }.Concat(Parts.Select(x => x.Key)).Where(k => k != null); } }
         public void Lose(string key) { if (Up == key) Up = null; if (Down == key) Down = null; foreach (var x in Parts) if (x.Key == key) x.Key = null; }
     }
@@ -57,6 +59,8 @@ namespace GameChat
                 if (Str(p, "url") != null || file != null) pin.Message.Picture = new Picture { Url = Str(p, "url"), Name = Str(p, "picture") ?? "", W = Num(p, "w"), H = Num(p, "h") };
                 if (p.ContainsKey("fade")) pin.Fade = Math.Max(.15, Math.Min(1, Num(p, "fade")));
                 if (p.ContainsKey("back")) pin.Back = Part(p, "back");
+                object locked; pin.Locked = p.TryGetValue("locked", out locked) && locked is bool && (bool)locked;
+                pin.Group = Str(p, "group"); if (pin.Group != null) { pin.GroupX = Part(p, "groupx"); pin.GroupY = Part(p, "groupy"); pin.GroupW = Math.Max(0, Math.Min(20000, Num(p, "groupw"))); pin.GroupH = Math.Max(0, Math.Min(20000, Num(p, "grouph"))); pin.InX = Part(p, "inx"); pin.InY = Part(p, "iny"); }
                 var kind = Str(p, "kind"); if (kind != null)
                 {
                     if (!Widget.Kinds.Contains(kind) && kind != "plan") continue;   // from a newer version
@@ -82,14 +86,16 @@ namespace GameChat
         static double Part(Json j, string k) { return Math.Max(0, Math.Min(1, Num(j, k))); }
 
         // By game only: pins are personal, so they also work alone and after changing rooms.
-        public Pin[] For(string game) { lock (gate) return all.Where(p => Widget.Everywhere(p.Kind) || string.Equals(p.Game, game, StringComparison.OrdinalIgnoreCase)).ToArray(); }
+        public Pin[] For(string game) { lock (gate) return all.Where(p => Anywhere(p) || string.Equals(p.Game, game, StringComparison.OrdinalIgnoreCase)).ToArray(); }
+        // A group shows as a whole, so one that is everywhere takes the others along.
+        bool Anywhere(Pin p) { return Widget.Everywhere(p.Kind) || p.Group != null && all.Any(o => o.Group == p.Group && Widget.Everywhere(o.Kind)); }
         public Pin[] All { get { lock (gate) return all.ToArray(); } }
         public void Add(Pin p) { lock (gate) all.Add(p); Save(); }
         // A key does one thing per game: the widget that got it last keeps it.
-        public void Settle(Pin p) { foreach (var o in Widget.Everywhere(p.Kind) ? All : For(p.Game)) if (o != p) foreach (var k in p.Keys) o.Lose(k); }
+        public void Settle(Pin p) { bool any; lock (gate) any = Anywhere(p); foreach (var o in any ? All : For(p.Game)) if (o != p) foreach (var k in p.Keys) o.Lose(k); }
         // The one used last goes last.
         public void Touch(Pin p) { lock (gate) if (all.Remove(p)) all.Add(p); Save(); }
-        public void Remove(Pin p) { lock (gate) all.Remove(p); Save(); if (p.File != null) try { File.Delete(Path.Combine(folder, p.File)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        public void Remove(Pin p) { lock (gate) { all.Remove(p); var left = p.Group == null ? new Pin[0] : all.Where(o => o.Group == p.Group).ToArray(); if (left.Length == 1) left[0].Group = null; } Save(); if (p.File != null) try { File.Delete(Path.Combine(folder, p.File)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
         // The saved picture, or null when it still has to be downloaded.
         public byte[] Picture(Pin p) { var f = p.File == null ? null : Path.Combine(folder, p.File); return f != null && File.Exists(f) ? File.ReadAllBytes(f) : null; }
@@ -105,7 +111,7 @@ namespace GameChat
             lock (gate)
             {
                 Directory.CreateDirectory(folder);
-                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide }, { "fade", p.Fade } }; if (p.Back != 1) j["back"] = p.Back; if (p.Kind != null)
+                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide }, { "fade", p.Fade } }; if (p.Back != 1) j["back"] = p.Back; if (p.Locked) j["locked"] = true; if (p.Group != null) { j["group"] = p.Group; j["groupx"] = p.GroupX; j["groupy"] = p.GroupY; j["groupw"] = p.GroupW; j["grouph"] = p.GroupH; j["inx"] = p.InX; j["iny"] = p.InY; } if (p.Kind != null)
                     {
                         j["kind"] = p.Kind; if (p.Kind == "shape") { j["form"] = p.Form; j["hollow"] = p.Hollow; j["thick"] = p.Thick; j["turn"] = p.Turn; j["wide"] = p.Wide; j["tall"] = p.Tall; } if (p.Plain) j["plain"] = true; if (p.Visual != null) j["visual"] = p.Visual; if (p.Paper != null) j["paper"] = p.Paper; if (p.Ink != null) j["ink"] = p.Ink; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                         j["items"] = p.Items.Select(i => new Json { { "text", i.Text }, { "done", i.Done } }).ToArray();

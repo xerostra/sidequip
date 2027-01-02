@@ -64,22 +64,24 @@ namespace GameChat
         public void With(ICards all, PixelPoint origin, double scale, IPlatform on)
         {
             desk = all; platform = on; this.origin = origin; this.scale = scale; area = new PixelRect(origin, new PixelSize((int)Math.Round(w * scale), (int)Math.Round(h * scale)));
-            Get<TextBlock>("Heading").Text = game == "" ? "Your chat and widgets" : "Your chat and widgets in " + game; usual = Get<TextBlock>("Help").Text = Get<TextBlock>("Help").Text.Split(new[] { "Drag the chat" }, StringSplitOptions.None)[0] + "Drag anything to move it. Drag a corner to resize it, or scroll over a widget. Arrow keys move what you clicked last."; Get<Button>("Save").Content = "Save";
+            Get<TextBlock>("Heading").Text = game == "" ? "Your chat and widgets" : "Your chat and widgets in " + game; usual = Get<TextBlock>("Help").Text = Get<TextBlock>("Help").Text.Split(new[] { "Drag the chat" }, StringSplitOptions.None)[0] + "Drag to move, drag a corner to resize. Hold Ctrl and nothing lines up by itself. Draw a box around widgets to pick several, then group or lock them."; Get<Button>("Save").Content = "Save";
             var add = Get<Button>("Add"); add.IsVisible = true; add.Content = Labelled("plus", "Add widget", Style.Paper); add.Click += delegate { OpenTray(); };
-            Get<Button>("Pinned").Click += delegate { if (near == null) return; near.NextShow(); if (near.Pin.Hide && !typing) near.Hide(); Say(near.Pin.Hide ? "It only shows while the chat is open." : desk.WhilePlaying ? null : "Pins while playing are turned off in the Timpa window."); if (!near.IsVisible) near = picked = null; Draw(); };
-            Get<Button>("Edit").Click += delegate { if (near != null) Change(near, null); }; Get<Button>("Fade").Click += delegate { if (near == null) return; near.NextFade(); Draw(); }; Get<Button>("Back").Click += delegate { if (near == null) return; near.NextBack(); Draw(); }; Get<Button>("Remove").Click += delegate { TakeOff(near); };
+            Get<Button>("Pinned").Click += delegate { if (near == null) return; var all = Together(near); near.NextShow(); foreach (var c in all) { if (c.Pin.Hide != near.Pin.Hide) c.NextShow(); if (c.Pin.Hide && !typing) c.Hide(); } Say(near.Pin.Hide ? "It only shows while the chat is open." : desk.WhilePlaying ? null : "Pins while playing are turned off in the Timpa window."); if (!near.IsVisible) Pick(null); Draw(); };
+            Get<Button>("Group").Click += delegate { Bind(); }; Get<Button>("Lock").Click += delegate { var all = Together(near); bool on = !Fixed(near); foreach (var c in all) c.Pin.Locked = on; Draw(); };
+            Get<Button>("Edit").Click += delegate { if (near != null) Change(near, null); }; Get<Button>("Fade").Click += delegate { if (near == null) return; near.NextFade(); FadeAll(near.Pin.Fade); }; Get<Button>("Back").Click += delegate { if (near == null) return; near.NextBack(); Draw(); }; Get<Button>("Remove").Click += delegate { TakeOff(near); };
             Get<Button>("Less").Click += delegate { Grow(s => Math.Ceiling(s * 10 - 1.001) / 10); }; Get<Button>("Usual").Click += delegate { Grow(s => 1); }; Get<Button>("More").Click += delegate { Grow(s => Math.Floor(s * 10 + 1.001) / 10); };
             AddHandler(PointerPressedEvent, Pressed, RoutingStrategies.Tunnel); AddHandler(PointerMovedEvent, Moved, RoutingStrategies.Tunnel); AddHandler(PointerReleasedEvent, Released, RoutingStrategies.Tunnel);
             AddHandler(PointerWheelChangedEvent, (o, e) =>
             {
                 if (tray != null || panel != null) { e.Handled = true; return; } int by = e.Delta.Y > 0 ? 1 : e.Delta.Y < 0 ? -1 : 0; if (by == 0) return; var c = Card(At(e));
-                if (c == null) { if (near != null && Get<Button>("Fade").IsPointerOver) { near.FadeTo(near.Pin.Fade + by * .05); Draw(); e.Handled = true; } else if (near != null && Get<Button>("Back").IsPointerOver) { near.BackTo(near.Pin.Back + by * .05); Draw(); e.Handled = true; } return; } c.Resize(by); near = c; Draw(); e.Handled = true;
+                if (c == null) { if (near != null && Get<Button>("Fade").IsPointerOver) { FadeAll(near.Pin.Fade + by * .05); e.Handled = true; } else if (near != null && Get<Button>("Back").IsPointerOver) { near.BackTo(near.Pin.Back + by * .05); Draw(); e.Handled = true; } return; } if (!Together(near).Contains(c)) Pick(c); near = c; Grow(by); Draw(); e.Handled = true;
             }, RoutingStrategies.Tunnel);
             AddHandler(KeyUpEvent, (o, e) => { if (e.Key == usedKey) usedKey = Key.None; }, RoutingStrategies.Tunnel);
-            Get<RadioButton>("WhileTyping").IsCheckedChanged += delegate { typing = Get<RadioButton>("WhileTyping").IsChecked == true; foreach (var c in Cards) if (c.Pin.Hide) { if (typing) Up(c); else c.Hide(); } if (picked != null && !picked.IsVisible) picked = null; if (near != null && !near.IsVisible) near = null; Draw(); };
-            PointerCaptureLost += delegate { if (sizing != null) { sizing = null; Draw(); } if (held != null) Let(); };
+            Get<RadioButton>("WhileTyping").IsCheckedChanged += delegate { typing = Get<RadioButton>("WhileTyping").IsChecked == true; foreach (var c in Cards) if (c.Pin.Hide) { if (typing) Up(c); else c.Hide(); } if (chosen.Any(c => !c.IsVisible)) chosen.Clear(); if (picked != null && !picked.IsVisible) picked = null; if (near != null && !near.IsVisible) near = null; Draw(); };
+            PointerCaptureLost += delegate { if (sizing != null) { sizing = null; Draw(); } band = null; if (held != null) Let(); };
+            foreach (var c in Cards) if (c.Pin.Group != null) c.Free();
             // A widget changes size by itself, such as when another song starts.
-            ticking.Tick += delegate { if (tray != null) tray.Tick(DateTime.UtcNow); else if (near != null && held == null && Of(near) != last) Draw(); }; ticking.Start();
+            ticking.Tick += delegate { if (tray != null) tray.Tick(DateTime.UtcNow); else if (near != null && held == null && Of(Together(near)) != last) Draw(); }; ticking.Start();
             Draw();
         }
         bool typing = true, changed, warned; string usual; Key usedKey;
@@ -91,7 +93,7 @@ namespace GameChat
 
         PixelPoint At(PointerEventArgs e) { var p = e.GetPosition(this); return new PixelPoint(origin.X + (int)(p.X * scale), origin.Y + (int)(p.Y * scale)); }
         PinCard Card(PixelPoint p) { return Cards.LastOrDefault(c => c.IsVisible && c.Area.Contains(p)); }
-        Rect Of(PinCard c) { var a = c.Area; return new Rect((a.X - origin.X) / scale, (a.Y - origin.Y) / scale, a.Width / scale, a.Height / scale); }
+        Rect Of(params PinCard[] all) { var a = Box(all); return new Rect((a.X - origin.X) / scale, (a.Y - origin.Y) / scale, a.Width / scale, a.Height / scale); }
         static bool Editable(PinCard c) { return c.Pin.Kind != null && c.Pin.Kind != "plan" && c.Pin.Kind != "performance"; }
 
         void Pressed(object o, PointerPressedEventArgs e)
@@ -103,10 +105,87 @@ namespace GameChat
                 e.Handled = true; if (left && !sheet.Area.Contains(p)) panel.Finish(); else if (left) { panel.Press(Inside(p)); e.Pointer.Capture(this); }
                 Dispatcher.UIThread.Post(() => { if (panel != null) Get<TextBox>("Words").Focus(); }); return;
             }
-            var c = Card(p); var q = e.GetPosition(this); int sx, sy; if (left && Corner(q, c, out sx, out sy)) { e.Handled = true; Focus(); picked = sizing = near; size0 = near.Pin.Scale; area0 = near.Area; cornerX = sx; cornerY = sy; took = p; e.Pointer.Capture(this); Draw(); return; }
-            if (c == null) { if (OnBars(q)) return; picked = near = null; Draw(); return; }
-            e.Handled = true; Focus(); picked = near = c; if (left && e.ClickCount == 2 && Editable(c)) { Change(c, c.ItemAt(p)); return; }
+            var c = Card(p); var q = e.GetPosition(this); int sx, sy; if (left && Corner(q, c, out sx, out sy)) { e.Handled = true; Focus(); picked = sizing = near; sizes = Sizes(Together(near)); size0 = near.Pin.Scale; area0 = Box(Together(near)); cornerX = sx; cornerY = sy; took = p; e.Pointer.Capture(this); Draw(); return; }
+            if (c == null) { if (OnBars(q)) return; Pick(null); Draw(); if (left && !Get<Border>("Frame").Bounds.Contains(q)) { e.Handled = true; Focus(); band = q; e.Pointer.Capture(this); } return; }
+            e.Handled = true; Focus(); if (left && (e.KeyModifiers & KeyModifiers.Shift) != 0) { Choose(c); return; }
+            if (!chosen.Contains(c)) chosen.Clear(); picked = near = c; if (left && e.ClickCount == 2 && Editable(c)) { Change(c, c.ItemAt(p)); return; }
+            if (!left || Fixed(c)) { if (left) { band = q; e.Pointer.Capture(this); } Draw(); return; }   // so a locked background doesn't keep you from drawing a box on it
             Hold(c, new PixelPoint(p.X - c.Position.X, p.Y - c.Position.Y), p); e.Pointer.Capture(this); Draw();
+        }
+
+        // ---- Several at once: picked with Shift or a box around them, or for good in a group
+
+        readonly List<PinCard> chosen = new List<PinCard>(); Point? band; List<Sized> sizes;
+        class Sized { public PinCard Card; public double Size; public PixelRect Area; }
+        static List<Sized> Sizes(PinCard[] all) { return all.Select(c => new Sized { Card = c, Size = c.Pin.Scale, Area = c.Area }).ToList(); }
+        static PixelRect Box(IEnumerable<PinCard> all) { return all.Select(c => c.Area).Aggregate((a, b) => a.Union(b)); }
+        PinCard[] Grouped(PinCard c) { return c.Pin.Group == null ? new[] { c } : Cards.Where(o => o.Pin.Group == c.Pin.Group).ToArray(); }
+        // Everything that what you do to this one goes for.
+        PinCard[] Together(PinCard c) { return c == null ? new PinCard[0] : chosen.Contains(c) ? chosen.ToArray() : Grouped(c); }
+        bool Fixed(PinCard c) { return Together(c).Any(o => o.Pin.Locked); }
+        static bool Whole(PinCard[] all) { return all[0].Pin.Group != null && all.All(c => c.Pin.Group == all[0].Pin.Group); }
+        void Pick(PinCard c) { chosen.Clear(); picked = near = c; }
+        void Choose(PinCard c)
+        {
+            if (c.Pin.Kind == "plan") return; if (chosen.Count == 0 && picked != null && picked.Pin.Kind != "plan") chosen.AddRange(Grouped(picked)); var all = Grouped(c);
+            if (chosen.Contains(c)) chosen.RemoveAll(all.Contains); else chosen.AddRange(all);
+            picked = near = chosen.LastOrDefault(); if (chosen.Contains(c)) picked = near = c; Draw();
+        }
+        void Catch(Rect r)
+        {
+            Pick(null); chosen.AddRange(Cards.Where(c => c.IsVisible && !c.Pin.Locked && c.Pin.Kind != "plan" && Of(c).Intersects(r)).SelectMany(Grouped).Distinct().ToArray()); picked = near = chosen.FirstOrDefault(); if (chosen.Count < 2) chosen.Clear();
+        }
+        void Bind()
+        {
+            var all = Together(near); if (all.Length < 2) return; changed = true; warned = false; if (Whole(all)) { foreach (var c in all) c.Pin.Group = null; chosen.Clear(); chosen.AddRange(all); Draw(); return; }
+            var name = Guid.NewGuid().ToString("N"); bool show = all.Any(c => !c.Pin.Hide), locked = all.All(c => c.Pin.Locked); foreach (var c in all) { c.Free(); c.Pin.Group = name; c.Pin.GroupW = 0; c.Pin.Locked = locked; if (show && c.Pin.Hide) c.NextShow(); } chosen.Clear(); Draw();
+        }
+        void FadeAll(double to) { foreach (var c in Together(near)) c.FadeTo(to); Draw(); }
+
+        // All of them by as much as the one that has the least room, around the point that stays.
+        void SizeAll(List<Sized> all, PixelRect box, double by, double stayX, double stayY)
+        {
+            double ax = box.X + box.Width * stayX, ay = box.Y + box.Height * stayY, edge = Spot.Edge * scale; Func<double, double, double> room = (free, part) => part < 1 ? 99 : free / part;
+            double most = all.Min(s => s.Card.Largest / s.Size), least = all.Max(s => .4 / s.Size); most = new[] { most, room(ax - area.X - edge, box.Width * stayX), room(area.Right - edge - ax, box.Width * (1 - stayX)), room(ay - area.Y - edge, box.Height * stayY), room(area.Bottom - edge - ay, box.Height * (1 - stayY)) }.Min();
+            by = Math.Max(Math.Min(1, least), Math.Min(Math.Max(1, most), by)); foreach (var s in all) { s.Card.SizeTo(s.Size * by, s.Area, 0, 0); s.Card.MoveTo((int)Math.Round(ax + (s.Area.X - ax) * by), (int)Math.Round(ay + (s.Area.Y - ay) * by)); }
+        }
+        void Grow(int notches) { var all = Together(near); if (all.Length == 0 || Fixed(near)) return; if (all.Length == 1) near.Resize(notches); else SizeAll(Sizes(all), Box(all), Math.Pow(1.12, notches), .5, .5); }
+        // Moves them as one, and none of them off the screen.
+        void Shift(PinCard[] all, int dx, int dy)
+        {
+            var b = Box(all); var to = Inside(new PixelRect(b.X + dx, b.Y + dy, b.Width, b.Height)); foreach (var c in all) c.MoveTo(c.Position.X + to.X - b.X, c.Position.Y + to.Y - b.Y);
+        }
+        PixelRect Inside(PixelRect r) { int e = (int)Math.Round(Spot.Edge * scale); return new PixelRect(Math.Max(area.X + e, Math.Min(area.Right - e - r.Width, r.X)), Math.Max(area.Y + e, Math.Min(area.Bottom - e - r.Height, r.Y)), r.Width, r.Height); }
+
+        // ---- Lines up with the others, the chat and the middle of the screen
+
+        double? lineX, lineY;
+        PixelRect[] Others(PinCard[] but) { var b = Chat; return Cards.Where(c => c.IsVisible && !but.Contains(c)).Select(c => c.Area).Append(new PixelRect(origin.X + (int)(b.X * scale), origin.Y + (int)(b.Y * scale), (int)(b.W * scale), (int)(b.H * scale))).ToArray(); }
+        // The closest place within reach where one of its sides or its middle meets theirs. Right next to another one it can also leave a small gap.
+        double Snap(double at, double size, IEnumerable<Tuple<double, double, bool>> others, double middle, out double? line)
+        {
+            var all = new List<Tuple<double, double>> { Tuple.Create(middle - size / 2, middle) }; double gap = 8 * scale; line = null;
+            foreach (var o in others)
+            {
+                double a = o.Item1, z = o.Item2, m = (a + z) / 2; all.Add(Tuple.Create(a, a)); all.Add(Tuple.Create(z - size, z)); if (size > 0) all.Add(Tuple.Create(m - size / 2, m));
+                if (o.Item3) { all.Add(Tuple.Create(a - size, a)); all.Add(Tuple.Create(z, z)); all.Add(Tuple.Create(a - size - gap, a)); all.Add(Tuple.Create(z + gap, z)); }
+            }
+            var best = all.OrderBy(t => Math.Abs(t.Item1 - at)).First(); if (Math.Abs(best.Item1 - at) > 6 * scale) return at; line = best.Item2; return best.Item1;
+        }
+        PixelPoint Snap(PixelRect r, PinCard[] but)
+        {
+            var o = Others(but); double x = Snap(r.X, r.Width, o.Select(t => Tuple.Create((double)t.X, (double)t.Right, r.Y < t.Bottom && r.Bottom > t.Y)), area.X + area.Width / 2.0, out lineX), y = Snap(r.Y, r.Height, o.Select(t => Tuple.Create((double)t.Y, (double)t.Bottom, r.X < t.Right && r.Right > t.X)), area.Y + area.Height / 2.0, out lineY);
+            return new PixelPoint((int)Math.Round(x), (int)Math.Round(y));
+        }
+        void DragTo(PixelPoint p, bool free)
+        {
+            var all = Together(held); var b = Box(all); var to = Inside(new PixelRect(b.X + p.X - grip.X - held.Position.X, b.Y + p.Y - grip.Y - held.Position.Y, b.Width, b.Height)); lineX = lineY = null;
+            if (!free) to = new PixelRect(Snap(to, all), to.Size); Shift(all, to.X - b.X, to.Y - b.Y); Guide(); Mark(held);
+        }
+        void Guide()
+        {
+            bool on = held != null || sizing != null; var gx = Get<Rectangle>("GuideX"); var gy = Get<Rectangle>("GuideY"); if (!on) { lineX = lineY = null; return; }
+            gx.IsVisible = lineX != null; gy.IsVisible = lineY != null; gx.Height = h; gy.Width = w; if (lineX != null) Canvas.SetLeft(gx, (lineX.Value - origin.X) / scale); if (lineY != null) Canvas.SetTop(gy, (lineY.Value - origin.Y) / scale);
         }
 
         // A corner of the outline makes it larger or smaller, and the corner across from it stays.
@@ -114,12 +193,17 @@ namespace GameChat
         bool OnBars(Point q) { return new[] { "Tools", "Bar" }.Select(Get<Border>).Any(b => b.IsVisible && b.Bounds.Contains(q)); }
         bool Corner(Point q, PinCard over, out int x, out int y)
         {
-            x = y = 0; if (near == null || !near.IsVisible || over != null && over != near || OnBars(q)) return false; var r = Of(near).Inflate(5); const double reach = 9;
+            x = y = 0; if (near == null || !near.IsVisible || over != null && !Together(near).Contains(over) || OnBars(q) || Fixed(near)) return false; var r = Of(Together(near)).Inflate(5); const double reach = 9;
             x = Math.Abs(q.X - r.X) <= reach ? -1 : Math.Abs(q.X - r.Right) <= reach ? 1 : 0; y = Math.Abs(q.Y - r.Y) <= reach ? -1 : Math.Abs(q.Y - r.Bottom) <= reach ? 1 : 0; return x != 0 && y != 0;
         }
-        void SizeBy(PixelPoint p, bool shift)
+        void SizeBy(PixelPoint p, bool shift, bool free)
         {
+            lineX = lineY = null; if (sizes.Count == 1 && sizing.Pin.Kind == "shape" && !shift && !free)
+            {
+                int cx = (cornerX < 0 ? area0.X : area0.Right) + p.X - took.X, cy = (cornerY < 0 ? area0.Y : area0.Bottom) + p.Y - took.Y; var to = Snap(new PixelRect(cx, cy, 0, 0), new[] { sizing }); p = new PixelPoint(p.X + to.X - cx, p.Y + to.Y - cy);
+            }
             double ax = cornerX < 0 ? area0.Right : area0.X, ay = cornerY < 0 ? area0.Bottom : area0.Y, x0 = took.X - ax, y0 = took.Y - ay;
+            if (sizes.Count > 1) { SizeAll(sizes, area0, ((p.X - ax) * x0 + (p.Y - ay) * y0) / Math.Max(1, x0 * x0 + y0 * y0), cornerX < 0 ? 1 : 0, cornerY < 0 ? 1 : 0); Draw(); return; }
             if (sizing.Pin.Kind == "shape" && !shift) { sizing.StretchTo(area0.Width + (p.X - took.X) * cornerX, area0.Height + (p.Y - took.Y) * cornerY, area0, cornerX < 0 ? 1 : 0, cornerY < 0 ? 1 : 0); Draw(); return; }
             if (sizing.Pin.Kind == "shape") { double by = Math.Max(0, ((p.X - ax) * x0 + (p.Y - ay) * y0) / Math.Max(1, x0 * x0 + y0 * y0)); sizing.StretchTo(area0.Width * by, area0.Height * by, area0, cornerX < 0 ? 1 : 0, cornerY < 0 ? 1 : 0); Draw(); return; }
             sizing.SizeTo(size0 * ((p.X - ax) * x0 + (p.Y - ay) * y0) / Math.Max(1, x0 * x0 + y0 * y0), area0, cornerX < 0 ? 1 : 0, cornerY < 0 ? 1 : 0); Draw();
@@ -127,7 +211,7 @@ namespace GameChat
         // From the small bar: the side next to the bar stays, so the button stays under the pointer.
         void Grow(Func<double, double> to)
         {
-            if (near == null) return; var b = Get<Border>("Tools").Bounds; var r = Of(near); near.SizeTo(to(near.Pin.Scale), near.Area, b.X >= r.Right || b.X > r.X && b.Right > r.Right ? 1 : 0, b.Y >= r.Bottom ? 1 : 0); Draw();
+            if (near == null) return; var all = Together(near); var b = Get<Border>("Tools").Bounds; var r = Of(all); double x = b.X >= r.Right || b.X > r.X && b.Right > r.Right ? 1 : 0, y = b.Y >= r.Bottom ? 1 : 0; if (all.Length == 1) near.SizeTo(to(near.Pin.Scale), near.Area, x, y); else SizeAll(Sizes(all), Box(all), to(near.Pin.Scale) / near.Pin.Scale, x, y); Draw();
         }
 
         void Hold(PinCard c, PixelPoint at, PixelPoint p) { held = c; grip = at; took = p; }
@@ -135,10 +219,11 @@ namespace GameChat
         void Moved(object o, PointerEventArgs e)
         {
             if (from != null) return; var p = At(e);
-            if (sizing != null) { SizeBy(p, (e.KeyModifiers & KeyModifiers.Shift) != 0); e.Handled = true; return; }
-            if (held != null) { held.MoveTo(p.X - grip.X, p.Y - grip.Y); e.Handled = true; Mark(held); return; }
+            if (sizing != null) { SizeBy(p, (e.KeyModifiers & KeyModifiers.Shift) != 0, (e.KeyModifiers & KeyModifiers.Control) != 0); e.Handled = true; return; }
+            if (held != null) { DragTo(p, (e.KeyModifiers & KeyModifiers.Control) != 0); e.Handled = true; return; }
+            if (band != null) { var r = new Rect(band.Value, e.GetPosition(this)).Normalize(); var s = Get<Rectangle>("Band"); s.IsVisible = true; s.Width = r.Width; s.Height = r.Height; Canvas.SetLeft(s, r.X); Canvas.SetTop(s, r.Y); e.Handled = true; return; }
             if (tray != null) { tray.Hover(p); e.Handled = true; return; } if (panel != null) { panel.Move(Inside(p)); e.Handled = true; return; }
-            var c = Card(p); int sx, sy; var hand = Corner(e.GetPosition(this), c, out sx, out sy) ? sx == sy ? falling : rising : c == null ? null : all; if (Cursor != hand) Cursor = hand; if (c != null && c != near) { near = c; warned = false; Say(null); Draw(); }
+            var c = Card(p); int sx, sy; var hand = Corner(e.GetPosition(this), c, out sx, out sy) ? sx == sy ? falling : rising : c == null || Fixed(c) ? null : all; if (Cursor != hand) Cursor = hand; if (c != null && c != near && (chosen.Count == 0 || chosen.Contains(c))) { near = c; warned = false; Say(null); Draw(); }
         }
         readonly Cursor all = new Cursor(StandardCursorType.SizeAll), falling = new Cursor(StandardCursorType.TopLeftCorner), rising = new Cursor(StandardCursorType.TopRightCorner);
 
@@ -146,6 +231,7 @@ namespace GameChat
         {
             if (panel != null) { panel.Release(Inside(At(e))); e.Pointer.Capture(null); e.Handled = true; return; }
             if (sizing != null) { sizing = null; e.Pointer.Capture(null); e.Handled = true; Draw(); return; }
+            if (band != null) { var r = new Rect(band.Value, e.GetPosition(this)).Normalize(); band = null; if (r.Width + r.Height > 8) Catch(r); e.Pointer.Capture(null); e.Handled = true; Draw(); return; }
             if (held == null) return; var p = At(e); bool still = Math.Abs(p.X - took.X) + Math.Abs(p.Y - took.Y) < 12 * scale; Let(still); e.Pointer.Capture(null); e.Handled = true;
         }
 
@@ -170,10 +256,10 @@ namespace GameChat
         void Take(string kind, PixelPoint p)
         {
             var had = Cards.ToArray(); tray.Hide(); var c = desk.Add(kind); if (c == null) { EndTray(); return; }
-            born = !had.Contains(c); changed |= born; warned = false; home = new Point(c.Pin.X, c.Pin.Y); picked = near = c; var a = c.Area; Hold(c, new PixelPoint(a.Width / 2, a.Height / 2), p); c.MoveTo(p.X - grip.X, p.Y - grip.Y); if (!c.IsVisible) Up(c); Draw();
+            born = !had.Contains(c); changed |= born; warned = false; home = new Point(c.Pin.X, c.Pin.Y); Pick(c); var a = c.Area; Hold(c, new PixelPoint(a.Width / 2, a.Height / 2), p); c.MoveTo(p.X - grip.X, p.Y - grip.Y); if (!c.IsVisible) Up(c); Draw();
         }
 
-        void TakeOff(PinCard c) { if (c == null) return; near = picked = null; changed = true; warned = false; desk.Remove(c); Focus(); Draw(); }
+        void TakeOff(PinCard c) { if (c == null) return; var all = Together(c); if (Fixed(c)) { Say("It's locked. Unlock it first."); return; } Pick(null); changed = true; warned = false; foreach (var o in all) desk.Remove(o); Focus(); Draw(); }
 
         // ---- A picture of your own
 
@@ -185,7 +271,7 @@ namespace GameChat
         }
         async void ChoosePicture()
         {
-            if (Choosing) return; Choosing = true; foreach (var c in Cards) c.Hide(); near = picked = null; Draw(); byte[] b = null; string no = null;   // they would lie over it
+            if (Choosing) return; Choosing = true; foreach (var c in Cards) c.Hide(); Pick(null); Draw(); byte[] b = null; string no = null;   // they would lie over it
             try { b = await (Ask ?? AskFile)(); } catch (Exception) { no = "Couldn't open that picture."; } Choosing = false; if (ended) return;
             foreach (var c in Cards) if (typing || !c.Pin.Hide) Up(c); Say(no); if (b != null) AddPicture(b); else Draw();
         }
@@ -193,7 +279,7 @@ namespace GameChat
         public void AddPicture(byte[] b)
         {
             Picture p; try { using (var d = Pictures.Decode(b, 1920)) p = new Picture { Data = b, Name = "picture", W = d.PixelSize.Width, H = d.PixelSize.Height }; } catch (Exception) { Say("Timpa can't show that one. Try a PNG, JPG, WebP or GIF picture."); return; }
-            var c = desk.AddPicture(p); if (c == null) return; changed = true; warned = false; picked = near = c; if (!c.IsVisible) Up(c); Draw();
+            var c = desk.AddPicture(p); if (c == null) return; changed = true; warned = false; Pick(c); if (!c.IsVisible) Up(c); Draw();
         }
         bool ended;
 
@@ -204,7 +290,7 @@ namespace GameChat
         Point Inside(PixelPoint p) { return new Point((p.X - sheet.Position.X) / sheet.Scale / sheet.Zoom, (p.Y - sheet.Position.Y) / sheet.Scale / sheet.Zoom); }
         void Change(PinCard c, Item line)
         {
-            EndPanel(); changing = c; near = null; changed = true; warned = false; panel = desk.Edit(c, line); panel.Closed += EndPanel; var words = Get<TextBox>("Words"); words.IsVisible = true; panel.Engine = words;
+            EndPanel(); chosen.Clear(); changing = c; near = null; changed = true; warned = false; panel = desk.Edit(c, line); panel.Closed += EndPanel; var words = Get<TextBox>("Words"); words.IsVisible = true; panel.Engine = words;
             bool own = Live(c); if (own) { c.Open = true; panel.Shown += () => { c.Draw(); if (changing == c) Mark(c); }; } sheet = new WidgetGlass(panel, scale, area, c.Position, own ? () => c.Area : (Func<PixelRect>)null); Up(sheet); if (!own) c.Hide(); Cursor = null; Draw(); words.Focus();
         }
         static bool Live(PinCard c) { return c.Pin.Kind == "own" || c.Pin.Kind == "shape"; }   // stays in view and follows
@@ -219,19 +305,27 @@ namespace GameChat
 
         // ---- The outline, and the small bar next to the one you point at
 
-        void Mark(PinCard c) { var m = Get<Panel>("Around"); m.IsVisible = c != null && c.IsVisible; Get<Panel>("Grips").IsVisible = c == near && held == null && panel == null && tray == null; if (!m.IsVisible) return; var r = Of(c).Inflate(5); m.Width = r.Width; m.Height = r.Height; Canvas.SetLeft(m, r.X); Canvas.SetTop(m, r.Y); }
+        void Mark(PinCard c) { var m = Get<Panel>("Around"); m.IsVisible = c != null && c.IsVisible; Get<Panel>("Grips").IsVisible = c == near && !Fixed(c) && held == null && panel == null && tray == null; var all = m.IsVisible && panel == null ? Together(c) : new PinCard[0]; Each(all.Length > 1 ? all : new PinCard[0]); if (!m.IsVisible) return; var r = Of(all.Length == 0 ? new[] { c } : all).Inflate(5); m.Width = r.Width; m.Height = r.Height; Canvas.SetLeft(m, r.X); Canvas.SetTop(m, r.Y); }
+        // A thin line around each of several: yellow while they are only picked.
+        readonly List<Rectangle> lines = new List<Rectangle>();
+        void Each(PinCard[] all)
+        {
+            while (lines.Count < all.Length) { var l = new Rectangle { StrokeThickness = 1.5, RadiusX = 10, RadiusY = 10, IsHitTestVisible = false }; lines.Add(l); var on = Get<Canvas>("Area").Children; on.Insert(on.IndexOf(Get<Panel>("Around")), l); }
+            for (int i = 0; i < lines.Count; i++) { var l = lines[i]; l.IsVisible = i < all.Length && all[i].IsVisible; if (!l.IsVisible) continue; var r = Of(all[i]).Inflate(2); l.Width = r.Width; l.Height = r.Height; Canvas.SetLeft(l, r.X); Canvas.SetTop(l, r.Y); l.Stroke = ChatView.Paint(Whole(all) ? "#90F4F4F2" : Style.Warm); }
+        }
         void ShowTools()
         {
-            var bar = Get<Border>("Tools"); bar.IsVisible = near != null && near.IsVisible && held == null && sizing == null && from == null && panel == null && tray == null; if (!bar.IsVisible) return; var p = near.Pin; bool on = !p.Hide;
+            var bar = Get<Border>("Tools"); bar.IsVisible = near != null && near.IsVisible && held == null && sizing == null && from == null && panel == null && tray == null; if (!bar.IsVisible) return; var p = near.Pin; bool on = !p.Hide; var all = Together(near); bool one = all.Length == 1, locked = Fixed(near);
+            Get<Button>("Group").IsVisible = !one; if (!one) Get<Button>("Group").Content = Labelled("group", Whole(all) ? "Ungroup" : "Group " + all.Length + " widgets", Style.Paper); Get<Button>("Lock").IsVisible = p.Kind != "plan"; Get<Button>("Lock").Content = Labelled("lock", locked ? "Unlock" : "Lock", locked ? Style.Warm : Style.Paper); foreach (var n in new[] { "Less", "Usual", "More", "Remove" }) Get<Button>(n).IsVisible = !locked;
             var pin = Get<Button>("Pinned"); pin.IsVisible = p.Kind != "plan";  var row = (StackPanel)Labelled("pin", on ? "Always shown" : "Only with the chat", on ? Style.Warm : Style.Paper); var icon = (Avalonia.Controls.Shapes.Path)row.Children[0]; if (on) icon.Fill = icon.Stroke; else icon.RenderTransform = new RotateTransform(45); pin.Content = row;
-            Get<Button>("Edit").IsVisible = Editable(near); Get<Button>("Edit").Content = Labelled("edit", Widget.Bare(p.Kind) ? "Choose keys" : "Edit", Style.Paper); Get<Button>("Fade").Content = "Opacity " + Math.Round(p.Fade * 100) + "%"; Get<Button>("Back").IsVisible = near.Backed; Get<Button>("Back").Content = p.Back == 0 ? "No background" : "Background " + Math.Round(p.Back * 100) + "%"; Get<Button>("Usual").Content = "Size " + Math.Round(p.Scale * 100) + "%";
+            Get<Button>("Edit").IsVisible = one && Editable(near); Get<Button>("Edit").Content = Labelled("edit", Widget.Bare(p.Kind) ? "Choose keys" : "Edit", Style.Paper); Get<Button>("Fade").Content = "Opacity " + Math.Round(p.Fade * 100) + "%"; Get<Button>("Back").IsVisible = one && near.Backed; Get<Button>("Back").Content = p.Back == 0 ? "No background" : "Background " + Math.Round(p.Back * 100) + "%"; Get<Button>("Usual").Content = "Size " + Math.Round(p.Scale * 100) + "%";
             if (!sized) { sized = true; bar.SizeChanged += delegate { PutTools(); }; } PutTools();
         }
         bool sized;
         void PutTools()
         {
-            var bar = Get<Border>("Tools"); if (!bar.IsVisible || near == null) return; bar.Measure(Size.Infinity); double bw = Math.Max(bar.DesiredSize.Width, bar.Bounds.Width), bh = Math.Max(bar.DesiredSize.Height, bar.Bounds.Height); last = Of(near); var r = last.Inflate(13);
-            var taken = Cards.Where(c => c != near && c.IsVisible).Select(Of).Append(Get<Border>("Bar").Bounds).ToArray(); Func<double, double, Point> put = (x, y) => new Point(Math.Max(8, Math.Min(w - bw - 8, x)), Math.Max(8, Math.Min(h - bh - 8, y)));
+            var bar = Get<Border>("Tools"); if (!bar.IsVisible || near == null) return; bar.Measure(Size.Infinity); double bw = Math.Max(bar.DesiredSize.Width, bar.Bounds.Width), bh = Math.Max(bar.DesiredSize.Height, bar.Bounds.Height); var all = Together(near); last = Of(all); var r = last.Inflate(13);
+            var taken = Cards.Where(c => !all.Contains(c) && c.IsVisible).Select(c => Of(c)).Append(Get<Border>("Bar").Bounds).ToArray(); Func<double, double, Point> put = (x, y) => new Point(Math.Max(8, Math.Min(w - bw - 8, x)), Math.Max(8, Math.Min(h - bh - 8, y)));
             if (bar.IsPointerOver) { var stay = put(bar.Bounds.X, bar.Bounds.Y); if (Over(new Rect(stay, new Size(bw, bh)), last) == 0) { Canvas.SetLeft(bar, stay.X); Canvas.SetTop(bar, stay.Y); return; } }   // not away from under the pointer
             var at = new[] { put(r.X, r.Y - bh), put(r.X, r.Bottom), put(r.Right - bw, r.Y - bh), put(r.Right - bw, r.Bottom), put(r.Right, r.Y), put(r.X - bw, r.Y) }.OrderBy(q => { var me = new Rect(q, new Size(bw, bh)); return Over(me, r) * 9 + taken.Sum(t => Over(me, t)); }).First();
             Canvas.SetLeft(bar, at.X); Canvas.SetTop(bar, at.Y);
@@ -271,7 +365,7 @@ namespace GameChat
 
         public void Nudge(double dx, double dy, bool resize)
         {
-            if (picked != null) { near = picked; if (resize) picked.Resize(dx + dy > 0 ? 1 : -1); else picked.MoveTo(picked.Position.X + (int)Math.Round(dx * scale), picked.Position.Y + (int)Math.Round(dy * scale)); Draw(); return; }
+            if (picked != null) { near = picked; if (Fixed(picked)) Say("It's locked. Unlock it first."); else if (resize) Grow(dx + dy > 0 ? 1 : -1); else Shift(Together(picked), (int)Math.Round(dx * scale), (int)Math.Round(dy * scale)); Draw(); return; }
             var b = Chat; if (resize) spot.Resize(b, dx == 0 ? 0 : 1, dy == 0 ? 0 : 1, dx, dy, w, h); else spot.Move(b.X + dx, b.Y + dy, w, h);
             Draw();
         }
@@ -283,11 +377,12 @@ namespace GameChat
             if (tray != null) { if (e.Key == Key.Escape && held == null) { usedKey = e.Key; EndTray(); } e.Handled = true; return; }
             if (e.Key == Key.V && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) { e.Handled = true; PastePicture(); return; }
             if (e.Key == Key.Delete && picked != null) { e.Handled = true; TakeOff(picked); return; }
+            if (e.Key == Key.G && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) { e.Handled = true; Bind(); return; }
             double dx = e.Key == Key.Left ? -1 : e.Key == Key.Right ? 1 : 0, dy = e.Key == Key.Up ? -1 : e.Key == Key.Down ? 1 : 0;
             if (dx != 0 || dy != 0) { double step = (e.KeyModifiers & KeyModifiers.Control) != 0 ? 1 : 8; Nudge(dx * step, dy * step, (e.KeyModifiers & KeyModifiers.Shift) != 0); e.Handled = true; }
             else if (e.Key == Key.Escape)
             {
-                e.Handled = true; if (!changed || warned) { Finish(false); return; }
+                e.Handled = true; if (chosen.Count > 0) { usedKey = e.Key; Pick(null); Draw(); return; } if (!changed || warned) { Finish(false); return; }
                 warned = true; usedKey = e.Key; Say("Press Esc again to undo everything you changed here, or Enter to save it.");   // it would throw away what you just wrote
             }
             else if (e.Key == Key.Enter && !(e.Source is Button)) { e.Handled = true; Finish(true); }
@@ -300,6 +395,7 @@ namespace GameChat
             Get<TextBlock>("SizeText").Text = "Text size " + spot.TextSize;
             var gx = Get<Rectangle>("GuideX"); gx.Height = h; Canvas.SetLeft(gx, w / 2); gx.IsVisible = from != null && sideX == 0 && sideY == 0 && Math.Abs(b.X + b.W / 2 - w / 2) < .6;
             var gy = Get<Rectangle>("GuideY"); gy.Width = w; Canvas.SetTop(gy, h / 2); gy.IsVisible = from != null && sideX == 0 && sideY == 0 && Math.Abs(b.Y + b.H / 2 - h / 2) < .6;
+            Guide(); if (band == null) Get<Rectangle>("Band").IsVisible = false;
             var bar = Get<Border>("Bar"); bar.Opacity = from == null ? 1 : 0; bar.IsHitTestVisible = from == null;   // out of the way while dragging
             if (held != null || sizing != null || tray != null || panel != null) { bar.Opacity = 0; bar.IsHitTestVisible = false; } Mark(panel != null && Live(changing) ? changing : panel != null || tray != null && held == null ? null : held ?? near ?? picked);
             if (from == null && held == null && sizing == null) PlaceBar(b); ShowTools();
@@ -311,18 +407,19 @@ namespace GameChat
             var bar = Get<Border>("Bar"); double bw = bar.Bounds.Width, bh = bar.Bounds.Height; if (bw == 0) return;
             var chatArea = new Rect(b.X, b.Y, b.W, b.H).Inflate(20); double midX = (w - bw) / 2, right = w - bw - 24, low = h - bh - 24;
             var spots = new[] { new Point(midX, 24), new Point(right, 24), new Point(24, 24), new Point(right, low), new Point(24, low), new Point(midX, low) };
-            var taken = Cards.Where(c => c.IsVisible).Select(Of).Append(chatArea).ToArray();
+            var taken = Cards.Where(c => c.IsVisible).Select(c => Of(c)).Append(chatArea).ToArray();
             var at = spots.OrderBy(p => taken.Sum(t => Over(new Rect(p, new Size(bw, bh)), t))).First();
             Canvas.SetLeft(bar, at.X); Canvas.SetTop(bar, at.Y);
         }
 
         // You went to another program: what you have is kept, also what you were still writing.
-        public void Away() { held = sizing = null; from = null; if (panel != null) panel.Finish(); Finish(true); }
+        public void Away() { held = sizing = null; band = null; from = null; if (panel != null) panel.Finish(); Finish(true); }
 
         public void Finish(bool save)
         {
             if (save)
             {
+                foreach (var g in Cards.Where(c => c.Pin.Group != null).GroupBy(c => c.Pin.Group).ToArray()) { var box = Box(g); foreach (var c in g) c.Tie(box); }
                 if (Get<RadioButton>("ThisGame").IsChecked == true) cfg.GameSpot[game] = spot; else { cfg.Everywhere = spot; if (game != "") cfg.GameSpot.Remove(game); }
             }
             if (Finished != null) Finished(save);

@@ -5,7 +5,7 @@ Chat with your friends on top of whatever is on your screen: a game, a movie, yo
 - Works over any program, in a window or fullscreen. You choose where it shows, and you can pause it. Nothing is changed in the program itself.
 - Chat rooms run on [Matrix](https://matrix.org), so everyone needs a free Matrix account. Playing alone works without one.
 - Snip a piece of the screen for your friends, keep pictures in a gallery, and play the videos and voice messages they send.
-- Put counters, timers, notes, volume sliders, the song that's playing, shapes and pictures on your own screen, at any size, with or without a background, or put your own widget together from text, numbers, bars and buttons. With the chat open, F2 is where you add and place them.
+- Put counters, timers, notes, volume sliders, the song that's playing, shapes and pictures on your own screen, at any size, with or without a background, on their own or grouped, or put your own widget together from text, numbers, bars and buttons. With the chat open, F2 is where you add and place them.
 - Looks are plain `.theme` files anyone can make.
 
 Get it from [Releases](https://github.com/xerostra/sidequip/releases). Until the next release it is still called Sidequip there.

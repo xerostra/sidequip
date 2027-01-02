@@ -363,7 +363,23 @@ namespace GameChat
 
         double FreeX { get { return Math.Max(0, screen.Width - (Width0 + 2 * Edge) * Scale); } }
         double FreeY { get { return Math.Max(0, screen.Height - (Height0 + 2 * Edge) * Scale); } }
-        void Put() { Position = new PixelPoint((int)Math.Round(screen.X + Edge * Scale + Pin.X * FreeX), (int)Math.Round(screen.Y + Edge * Scale + Pin.Y * FreeY)); if (kept != null) Position = new PixelPoint((int)Math.Min(kept.Value.X, screen.X + Edge * Scale + FreeX), (int)Math.Min(kept.Value.Y, screen.Y + Edge * Scale + FreeY)); }
+        void Put()
+        {
+            double x = Pin.X * FreeX, y = Pin.Y * FreeY;
+            if (Pin.Group != null && Pin.GroupW > 0 && !loose) { x = Within(Pin.GroupX, Pin.GroupW, Pin.InX, Width0, screen.Width, FreeX); y = Within(Pin.GroupY, Pin.GroupH, Pin.InY, Height0, screen.Height, FreeY); }
+            Position = new PixelPoint((int)Math.Round(screen.X + Edge * Scale + x), (int)Math.Round(screen.Y + Edge * Scale + y)); if (kept != null) Position = new PixelPoint((int)Math.Min(kept.Value.X, screen.X + Edge * Scale + FreeX), (int)Math.Min(kept.Value.Y, screen.Y + Edge * Scale + FreeY));
+        }
+
+        // In a group it keeps its place in the group, also when it gets longer or the screen is another size. While you arrange them each is on its own.
+        bool loose;
+        double Within(double at, double group, double part, double own, double all, double free) { return Math.Max(0, Math.Min(free, at * Math.Max(0, all - (group + 2 * Edge) * Scale) + part * (group - own) * Scale)); }
+        static double Share(double at, double free) { return free < 1 ? 0 : Math.Max(0, Math.Min(1, at / free)); }
+        public void Free() { var at = Position; loose = true; MoveTo(at.X, at.Y); }
+        public void Tie(PixelRect g)
+        {
+            loose = false; Pin.GroupW = g.Width / Scale; Pin.GroupH = g.Height / Scale; Pin.GroupX = Share(g.X - screen.X - Edge * Scale, screen.Width - g.Width - 2 * Edge * Scale); Pin.GroupY = Share(g.Y - screen.Y - Edge * Scale, screen.Height - g.Height - 2 * Edge * Scale);
+            Pin.InX = Share(Position.X - g.X, g.Width - Area.Width); Pin.InY = Share(Position.Y - g.Y, g.Height - Area.Height);
+        }
 
         // Sizes itself around its middle, so it doesn't run away from the pointer.
         public void Resize(int notches)
@@ -371,9 +387,10 @@ namespace GameChat
             SizeTo(Pin.Scale * Math.Pow(1.12, notches), Area, .5, .5);
         }
         // The part that stays where it was: 0 is the left or top of it, 1 the right or bottom.
+        public double Largest { get { return zoom == null ? 5 : 2.5; } }
         public void SizeTo(double size, PixelRect a, double stayX, double stayY)
         {
-            Pin.Scale = Math.Max(.4, Math.Min(zoom == null ? 5 : 2.5, size)); Fit(); Stay(a, stayX, stayY);
+            Pin.Scale = Math.Max(.4, Math.Min(Largest, size)); Fit(); Stay(a, stayX, stayY);
         }
         // A shape can be any size, in both directions.
         public void StretchTo(double wide, double tall, PixelRect a, double stayX, double stayY)
