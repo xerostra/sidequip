@@ -164,7 +164,7 @@ namespace GameChat
         void Close(bool returnToGame)
         {
             if (panel != null) panel.Finish();   // also after Alt+Tab: what you were filling in is kept
-            open = closing = selecting = false; EndSnip(); EndGallery(); EndPanel(); EndView(); pointer.Hide(); platform.StopMouse(); if (hid) { hid = false; platform.ShowPointer(returnToGame || platform.Front().Handle == game.Handle ? At : (PixelPoint?)null); } Attach(null, ""); foreach (var c in cards.ToArray()) if (!Wanted(c.Pin)) { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = c.Chat = false;
+            open = closing = selecting = false; EndSnip(); EndGallery(); EndPanel(); EndView(); pointer.Hide(); platform.StopMouse(); if (hid) { hid = false; platform.ShowPointer(returnToGame || platform.Front().Handle == game.Handle ? At : (PixelPoint?)null); } Attach(null, ""); foreach (var c in cards.ToArray()) if (!Wanted(c.Pin)) { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = c.Chat = false; if (risen != null) Stack();
             if (!fullBlock) platform.StopCatching();
             if (fullBlock) view.Input.Text = "";
             view.SetOpen(false); platform.HideShield(); platform.Dress(window, false);
@@ -223,13 +223,16 @@ namespace GameChat
             else view.Hover(viewer != null || CardAt() != null ? (Point?)null : In(window));
         }
 
-        PinCard CardAt() { return cards.FirstOrDefault(c => c.Open && c.Area.Contains(At)) ?? cards.LastOrDefault(c => !c.Below && c.Area.Contains(At)); }   // there is nothing to do on a shape
+        PinCard CardAt() { return cards.FirstOrDefault(c => c.Open && c.Area.Contains(At)) ?? cards.LastOrDefault(c => !c.Pin.Below && c.Area.Contains(At)); }   // there is nothing to do on a shape
 
         // Only the widget under the pointer shows its buttons. The others stay as they are while you play.
+        PinCard risen;   // in front for as long as you point at it
+        void Stack() { risen = null; foreach (var c in cards) if (c.IsVisible) platform.Raise(c); if (pointer.IsVisible) platform.Raise(pointer); }
         void PointAt()
         {
             if (cards.Any(c => c.Sliding)) return; var over = gallery == null && panel == null && viewer == null && !selecting ? CardAt() : null; foreach (var c in cards) if (c != over) { c.Hover(null); c.Open = false; }
-            if (over == null) return; if (!over.Open) { over.Open = true; if (cards.Any(c => c != over && c.Area.Intersects(over.Area))) { platform.Raise(over); platform.Raise(pointer); } } over.Hover(At);
+            if (risen != null && risen != over && gallery == null && panel == null && viewer == null) Stack();
+            if (over == null) return; if (!over.Open) { over.Open = true; if (cards.Any(c => c != over && c.Area.Intersects(over.Area))) { risen = over; platform.Raise(over); platform.Raise(pointer); } } over.Hover(At);
         }
 
         void Button(int button, bool down)
@@ -531,7 +534,7 @@ namespace GameChat
 
         void PinIt(Message m)
         {
-            int n = cards.Count; if (!Safely(() => pins.Add(new Pin { Game = game.Name, Message = m, X = 1, Y = Math.Min(1, n * .16) }))) return; ShowCards(game); view.Tell("Pinned. Press F2 to move it, resize it or take it off.");
+            if (!Safely(() => pins.Add(Placed(new Pin { Message = m })))) return; ShowCards(game); view.Tell("Pinned. Press F2 to move it, resize it or take it off.");
         }
 
         void ShowCards(GameWindow g)
@@ -543,7 +546,7 @@ namespace GameChat
                 var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Stepped += steps => { Own.Take(c.Pin, steps); Changed(c); }; c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music") { c.Hears = platform.Hears; c.Heard = spectrum; } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } c.Chat = open || arranging; cards.Add(c); c.Present(platform); added = true;
             }
             foreach (var c in cards) c.Chat = open || arranging; var q = g == null ? null : QuickPin(g.Name); foreach (var c in cards) c.Quick = c.Pin == q;
-            if (added && cards.Any(c => c.Below)) { var all = cards.OrderBy(c => c.Below ? 0 : 1).ToArray(); cards.Clear(); cards.AddRange(all); foreach (var c in all) if (!c.Below && c.IsVisible) platform.Raise(c); }
+            var all = PinCard.InOrder(cards); if (added && !all.SequenceEqual(cards)) { cards.Clear(); cards.AddRange(all); Stack(); }
             if (added && open && pointer.IsVisible) platform.Raise(pointer);
         }
 
@@ -579,11 +582,13 @@ namespace GameChat
         void EndPanel()
         {
             if (panel == null) return; var p = panel; var c = changing; panel = null; changing = null; platform.AskKey(false); p.Engine = null; sheet.Close(); sheet = null; if (fullBlock) { view.Input.Text = draft; view.Input.CaretIndex = (draft ?? "").Length; }
-            if (c.Pin.Kind == "note" && c.Pin.Items.Count == 0) { Safely(() => pins.Remove(c.Pin)); cards.Remove(c); c.Close(); } else c.Present(platform);   // an empty note is of no use
+            if (c.Pin.Kind == "note" && c.Pin.Items.Count == 0) { Safely(() => pins.Remove(c.Pin)); cards.Remove(c); c.Close(); } else { c.Present(platform); Stack(); }   // an empty note is of no use
             Hold(); if (pointer.IsVisible) platform.Raise(pointer);
         }
 
-        Pin Placed(Pin p) { p.Game = game.Name; p.X = 1; p.Y = Math.Min(1, cards.Count * .16); return p; }
+        Pin Placed(Pin p) { p.Game = game.Name; p.X = 1; p.Y = Math.Min(1, cards.Count * .16); return OnTop(p, cards.Select(c => c.Pin)); }
+        // Something new lies over the rest, or under it when it's meant to.
+        static Pin OnTop(Pin p, IEnumerable<Pin> rest) { var at = rest.Select(o => o.Layer).Append(0); p.Layer = p.Below ? at.Min() : at.Max(); return p; }
 
         // Enter and Esc belong to whatever is on top of the chat, and to a command until it is right.
         void Hold() { platform.HoldKeys(snip != null || gallery != null || panel != null || !fullBlock && attachment == null && Command.Is(edit.Text)); }
@@ -714,7 +719,7 @@ namespace GameChat
         void Planned(Message m)
         {
             var all = pins.All.Where(p => p.Kind == "plan").ToArray(); if (m.At <= DateTime.UtcNow || all.Length >= 10 || all.Any(p => p.Started == m.At && p.Message.Text == m.Plan)) return;
-            Safely(() => pins.Add(new Pin { Kind = "plan", Game = "", Message = new Message { Name = m.Own ? "you" : m.Name, Text = m.Plan, Old = true }, Started = m.At, X = .5, Y = Math.Min(1, .1 + all.Length * .14) })); if (open) ShowCards(game);
+            Safely(() => pins.Add(OnTop(new Pin { Kind = "plan", Game = "", Message = new Message { Name = m.Own ? "you" : m.Name, Text = m.Plan, Old = true }, Started = m.At, X = .5, Y = Math.Min(1, .1 + all.Length * .14) }, pins.All))); if (open) ShowCards(game);
         }
 
         // ---- Microphone, music and how busy the PC is

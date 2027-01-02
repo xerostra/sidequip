@@ -27,7 +27,7 @@ namespace GameChat
         Spot spot; Point? from; Box start; int sideX, sideY;
         public event Action<bool> Finished;   // true = saved
         ICards desk; IPlatform platform; PinCard held, picked, near; PixelPoint origin, grip, took; double scale = 1; PixelRect area;   // held: being dragged, picked: what the arrow keys move, near: has the small bar next to it
-        IEnumerable<PinCard> Cards { get { return desk == null ? new PinCard[0] : desk.All; } }
+        IEnumerable<PinCard> Cards { get { return desk == null ? new PinCard[0] : PinCard.InOrder(desk.All); } }
 
         T Get<T>(string name) where T : Control { return this.FindControl<T>(name); }
         public Box Chat { get { return spot.On(w, h); } }
@@ -67,7 +67,7 @@ namespace GameChat
             Get<TextBlock>("Heading").Text = game == "" ? "Your chat and widgets" : "Your chat and widgets in " + game; usual = Get<TextBlock>("Help").Text = Get<TextBlock>("Help").Text.Split(new[] { "Drag the chat" }, StringSplitOptions.None)[0] + "Drag to move, drag a corner to resize. Hold Ctrl and nothing lines up by itself. Draw a box around widgets to pick several, then group or lock them."; Get<Button>("Save").Content = "Save";
             var add = Get<Button>("Add"); add.IsVisible = true; add.Content = Labelled("plus", "Add widget", Style.Paper); add.Click += delegate { OpenTray(); };
             Get<Button>("Pinned").Click += delegate { if (near == null) return; var all = Together(near); near.NextShow(); foreach (var c in all) { if (c.Pin.Hide != near.Pin.Hide) c.NextShow(); if (c.Pin.Hide && !typing) c.Hide(); } Say(near.Pin.Hide ? "It only shows while the chat is open." : desk.WhilePlaying ? null : "Pins while playing are turned off in the Timpa window."); if (!near.IsVisible) Pick(null); Draw(); };
-            Get<Button>("Group").Click += delegate { Bind(); }; Get<Button>("Lock").Click += delegate { var all = Together(near); bool on = !Fixed(near); foreach (var c in all) c.Pin.Locked = on; Draw(); };
+            Get<Button>("Group").Click += delegate { Bind(); }; Get<Button>("Order").Click += delegate { Reorder(Covered(Together(near))); }; Get<Button>("Lock").Click += delegate { var all = Together(near); bool on = !Fixed(near); foreach (var c in all) c.Pin.Locked = on; Draw(); };
             Get<Button>("Edit").Click += delegate { if (near != null) Change(near, null); }; Get<Button>("Fade").Click += delegate { if (near == null) return; near.NextFade(); FadeAll(near.Pin.Fade); }; Get<Button>("Back").Click += delegate { if (near == null) return; near.NextBack(); Draw(); }; Get<Button>("Remove").Click += delegate { TakeOff(near); };
             Get<Button>("Less").Click += delegate { Grow(s => Math.Ceiling(s * 10 - 1.001) / 10); }; Get<Button>("Usual").Click += delegate { Grow(s => 1); }; Get<Button>("More").Click += delegate { Grow(s => Math.Floor(s * 10 + 1.001) / 10); };
             AddHandler(PointerPressedEvent, Pressed, RoutingStrategies.Tunnel); AddHandler(PointerMovedEvent, Moved, RoutingStrategies.Tunnel); AddHandler(PointerReleasedEvent, Released, RoutingStrategies.Tunnel);
@@ -87,7 +87,8 @@ namespace GameChat
         bool typing = true, changed, warned; string usual; Key usedKey;
         static Control Labelled(string icon, string words, string ink) { var c = ChatView.Paint(ink); return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 7, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Children = { Style.Icon(icon, c, 15), new TextBlock { Text = words, Foreground = c, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } }; }
         void Say(string s) { Get<TextBlock>("Help").Text = s ?? usual; }
-        void Up(Glass g) { if (platform == null) { g.Show(); return; } g.Present(platform); var c = g as PinCard; if (c != null && c.Below) foreach (var o in Cards) if (o.IsVisible && !o.Below) platform.Raise(o); }
+        void Up(Glass g) { if (platform == null) { g.Show(); return; } g.Present(platform); var c = g as PinCard; if (c != null) Stack(Cards.SkipWhile(o => o != c).Skip(1)); }
+        void Stack(IEnumerable<PinCard> all) { if (platform != null) foreach (var c in all) if (c.IsVisible) platform.Raise(c); }
         // What lies above this window, from the bottom up.
         public IEnumerable<Glass> Above { get { return Cards.Concat(new Glass[] { tray, sheet }).Where(g => g != null && g.IsVisible); } }
 
@@ -139,6 +140,18 @@ namespace GameChat
         {
             var all = Together(near); if (all.Length < 2) return; changed = true; warned = false; if (Whole(all)) { foreach (var c in all) c.Pin.Group = null; chosen.Clear(); chosen.AddRange(all); Draw(); return; }
             var name = Guid.NewGuid().ToString("N"); bool show = all.Any(c => !c.Pin.Hide), locked = all.All(c => c.Pin.Locked); foreach (var c in all) { c.Free(); c.Pin.Group = name; c.Pin.GroupW = 0; c.Pin.Locked = locked; if (show && c.Pin.Hide) c.NextShow(); } chosen.Clear(); Draw();
+        }
+        // ---- What lies over what
+
+        static bool Over(PinCard a, PinCard b) { return a.IsVisible && a.Area.Intersects(b.Area); }
+        bool Meets(PinCard[] all) { return Cards.Any(o => !all.Contains(o) && all.Any(c => Over(o, c))); }
+        // Something lies over one of these.
+        bool Covered(PinCard[] all) { var o = Cards.ToList(); return o.Any(x => !all.Contains(x) && all.Any(c => Over(x, c) && o.IndexOf(x) > o.IndexOf(c))); }
+        // All the way, and several keep their order among themselves.
+        void Reorder(bool front)
+        {
+            var all = PinCard.InOrder(Together(near)); var rest = Cards.Except(all).ToArray(); if (all.Length == 0 || rest.Length == 0) return; changed = true; warned = false;
+            int at = front ? rest.Max(c => c.Pin.Layer) + 1 : rest.Min(c => c.Pin.Layer) - all.Length; foreach (var c in all) c.Pin.Layer = at++; Stack(Cards); Draw();
         }
         void FadeAll(double to) { foreach (var c in Together(near)) c.FadeTo(to); Draw(); }
 
@@ -316,7 +329,7 @@ namespace GameChat
         void ShowTools()
         {
             var bar = Get<Border>("Tools"); bar.IsVisible = near != null && near.IsVisible && held == null && sizing == null && from == null && panel == null && tray == null; if (!bar.IsVisible) return; var p = near.Pin; bool on = !p.Hide; var all = Together(near); bool one = all.Length == 1, locked = Fixed(near);
-            Get<Button>("Group").IsVisible = !one; if (!one) Get<Button>("Group").Content = Labelled("group", Whole(all) ? "Ungroup" : "Group " + all.Length + " widgets", Style.Paper); Get<Button>("Lock").IsVisible = p.Kind != "plan"; Get<Button>("Lock").Content = Labelled("lock", locked ? "Unlock" : "Lock", locked ? Style.Warm : Style.Paper); foreach (var n in new[] { "Less", "Usual", "More", "Remove" }) Get<Button>(n).IsVisible = !locked;
+            Get<Button>("Group").IsVisible = !one; if (!one) Get<Button>("Group").Content = Labelled("group", Whole(all) ? "Ungroup" : "Group " + all.Length + " widgets", Style.Paper); Get<Button>("Order").IsVisible = Meets(all); bool under = Covered(all); Get<Button>("Order").Content = Labelled(under ? "front" : "back", under ? "To front" : "To back", Style.Paper); Get<Button>("Lock").IsVisible = p.Kind != "plan"; Get<Button>("Lock").Content = Labelled("lock", locked ? "Unlock" : "Lock", locked ? Style.Warm : Style.Paper); foreach (var n in new[] { "Less", "Usual", "More", "Remove" }) Get<Button>(n).IsVisible = !locked;
             var pin = Get<Button>("Pinned"); pin.IsVisible = p.Kind != "plan";  var row = (StackPanel)Labelled("pin", on ? "Always shown" : "Only with the chat", on ? Style.Warm : Style.Paper); var icon = (Avalonia.Controls.Shapes.Path)row.Children[0]; if (on) icon.Fill = icon.Stroke; else icon.RenderTransform = new RotateTransform(45); pin.Content = row;
             Get<Button>("Edit").IsVisible = one && Editable(near); Get<Button>("Edit").Content = Labelled("edit", Widget.Bare(p.Kind) ? "Choose keys" : "Edit", Style.Paper); Get<Button>("Fade").Content = "Opacity " + Math.Round(p.Fade * 100) + "%"; Get<Button>("Back").IsVisible = one && near.Backed; Get<Button>("Back").Content = p.Back == 0 ? "No background" : "Background " + Math.Round(p.Back * 100) + "%"; Get<Button>("Usual").Content = "Size " + Math.Round(p.Scale * 100) + "%";
             if (!sized) { sized = true; bar.SizeChanged += delegate { PutTools(); }; } PutTools();
@@ -378,6 +391,7 @@ namespace GameChat
             if (e.Key == Key.V && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) { e.Handled = true; PastePicture(); return; }
             if (e.Key == Key.Delete && picked != null) { e.Handled = true; TakeOff(picked); return; }
             if (e.Key == Key.G && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0) { e.Handled = true; Bind(); return; }
+            if ((e.Key == Key.PageUp || e.Key == Key.PageDown) && near != null) { e.Handled = true; Reorder(e.Key == Key.PageUp); return; }
             double dx = e.Key == Key.Left ? -1 : e.Key == Key.Right ? 1 : 0, dy = e.Key == Key.Up ? -1 : e.Key == Key.Down ? 1 : 0;
             if (dx != 0 || dy != 0) { double step = (e.KeyModifiers & KeyModifiers.Control) != 0 ? 1 : 8; Nudge(dx * step, dy * step, (e.KeyModifiers & KeyModifiers.Shift) != 0); e.Handled = true; }
             else if (e.Key == Key.Escape)

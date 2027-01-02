@@ -376,7 +376,7 @@ namespace GameChat
             {
                 bool tool = tools.Children.Contains(b), small = tool || Width < size * 26 && side.Children.Contains(b); Label(b).IsVisible = !small;   // only pictures when there is little room
                 b.Padding = soft ? new Thickness(size * .55, size * .22) : new Thickness(size * .4, size * .12); b.CornerRadius = Style.Round(theme, soft ? 10 : 6); Light(b, b == lit); var t = Label(b); t.FontSize = size * .75; t.FontWeight = soft ? FontWeight.SemiBold : FontWeight.Normal;
-                foreach (var i in ((StackPanel)b.Child).Children.OfType<Path>()) { i.IsVisible = soft || small; i.Width = i.Height = size * (tool ? .8 : .72); i.Margin = new Thickness(0, size * .06, small ? 0 : size * .35, 0); }
+                foreach (var i in ((StackPanel)b.Child).Children.OfType<Path>()) { i.IsVisible = soft || small; Style.Resize(i, size * (small ? 1 : .9)); i.Margin = new Thickness(0, 0, small ? 0 : size * .4, 0); }
                 if (tool) { b.Padding = new Thickness(size * .38, size * .3); b.CornerRadius = Style.Round(theme, 7); }
             }
             var c = Color.Parse(theme.Panel ?? Style.Ink); var text = Color.Parse(theme.Text); Func<byte, byte, byte> mix = (x, y) => (byte)(x + (y - x) * (soft ? .13 : 0));

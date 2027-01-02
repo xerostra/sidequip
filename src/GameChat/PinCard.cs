@@ -68,8 +68,8 @@ namespace GameChat
         // ---- With less of a background, or none: only the words and what moves
 
         public bool Backed { get { return Pin.Kind != "shape"; } }
-        // Lies under the others, so it can be something behind them.
-        public bool Below { get { return Pin.Kind == "shape" || Pin.Kind == null && Pin.Message.Name == null; } }
+        // From the one at the very back to the one in front.
+        public static PinCard[] InOrder(IEnumerable<PinCard> all) { return all.OrderBy(c => c.Pin.Layer).ThenBy(c => c.Pin.Below ? 0 : 1).ToArray(); }
         bool Clear { get { return Pin.Back < .5; } }
         public void BackTo(double f) { Pin.Back = Math.Max(0, Math.Min(1, Math.Round(f, 2))); if (Pin.Kind != null) { Draw(); return; } Ground(Look.Plate); Fit(); }
         public void NextBack() { BackTo(Pin.Back > .6 ? .6 : Pin.Back > .3 ? .3 : Pin.Back > 0 ? 0 : 1); }
