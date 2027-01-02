@@ -27,6 +27,6 @@
     <AssemblyMetadata Include="UpdateKey" Value="$(UpdateKey)" />
     <InternalsVisibleTo Include="GameChat.App.Tests" />
     <AvaloniaResource Include="Assets/**" />
-    <Content Include="../../themes/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../themes/**/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

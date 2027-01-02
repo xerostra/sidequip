@@ -107,6 +107,14 @@ namespace GameChat
             themes = found; return true;
         }
 
+        // A look of your own to start from, with every setting explained. The one you have already is never written over.
+        public const string Mine = "My theme";
+        public string Make()
+        {
+            var to = Path.Combine(Folder, Mine + ".theme"); if (File.Exists(to)) return to;
+            Directory.CreateDirectory(Folder); File.WriteAllText(to, File.ReadAllText(Path.Combine(folders[0], "template", Mine + ".theme"))); return to;
+        }
+
         public Theme Get(string name) { Theme t; return themes.TryGetValue(name ?? "", out t) ? t : themes[Theme.Start]; }
         public bool Has(string name) { return themes.ContainsKey(name); }
         public IEnumerable<Theme> All { get { return themes.Values; } }

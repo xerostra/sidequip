@@ -1,0 +1,74 @@
+// This is your own look for Timpa. Change something, save the file, and Timpa shows it right away
+// while its window is open.
+//
+// Start here: change the accent a few lines down to #FF5C8A, save, and look at the cursor in the chat.
+//
+// How it works
+//   - Every line is  name=value.  Lines that start with // are only notes.
+//     Put notes on their own line, not behind a value.
+//   - The name of this file is the name of the look. Rename the file to rename it,
+//     or copy the file to make another one.
+//   - Leave a line out, and that part gets a plain standard value.
+//   - Made a mistake? Timpa tells you which line, and keeps the last version that worked.
+//
+// Colors are #RRGGBB: red, green and blue, each from 00 to FF. Search the web for "color picker" to get one.
+// Two more in front say how solid it is, #AARRGGBB: FF is solid, 80 is half see-through, 00 is clear.
+
+author=Your name
+
+// ---- Start with these three: they change the most
+
+// The cursor, highlights and buttons that are on
+accent=#2F6BFF
+// Behind everything while the chat is open
+panel=#F5FBFAF7
+// The words people write. Keep it far lighter or darker than the panel, so it's easy to read.
+text=#24262B
+
+// ---- More colors
+
+// Messages from Timpa itself, and anything less important
+notice=#656972
+// Your own name
+own=#A34A00
+// Names of other people, up to 24. Everyone keeps the same one.
+people=#1F5FBF, #B23A2E, #1B6F3F, #7A3FC2, #B02A74, #0F7377
+// The box you type in
+field=#FFECEAE4
+// Behind each message while the chat is closed. Write none for only the words.
+plate=#EBFBFAF7
+
+// A thin line around each message, and around the open chat. Write none for no line.
+edge=none
+panelEdge=none
+
+// The 16 colors to pick from for notes. Without this line Timpa makes them from the colors above.
+// Take the // away to choose your own:
+// colors=#2F6BFF, #B23A2E, #1B6F3F, #F2C14E
+
+// ---- Letters
+
+// Any font on your PC, or Hanken Grotesk and Gabarito, which come with Timpa.
+// Name several: the first one someone has is used.
+font=Hanken Grotesk, Segoe UI, Noto Sans
+// Titles and the big numbers on widgets. Without this line they use the font above.
+bigFont=Gabarito, Segoe UI, Noto Sans
+boldNames=true
+boldText=false
+// A shadow behind the words. Useful with plate=none.
+shadow=false
+
+// ---- Shape and movement
+
+// How round the corners are, from 0 (square) to 30
+corner=12
+// What stands between a name and the words, up to 5 characters. Quotes keep spaces.
+separator="  "
+// How messages come and go: none, fade or slide
+motion=slide
+// A small round face with the first letter of each name
+faces=true
+
+// ---- Sharing it
+// Send this file to a friend. They put it in their own theme folder: Timpa, Look, Open theme folder.
+// A look is only colors and words. It can't run anything, so it's safe to try one from someone else.

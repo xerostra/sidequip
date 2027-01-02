@@ -28,6 +28,7 @@ namespace GameChat
         // Shapes and pictures of your own lie under the rest, unless you choose otherwise.
         public bool Below { get { return Kind == "shape" || Kind == null && Message.Name == null; } }
         public bool Locked;       // can't be moved or resized by accident
+        public string Twin;       // shared with its copies in other layouts
         public string Group; public double GroupX, GroupY, GroupW, GroupH, InX, InY;   // who it moves together with: where the whole group is, how big, and where in it this one is
 
         // As it was before changes that may be undone.
@@ -63,7 +64,7 @@ namespace GameChat
                 if (p.ContainsKey("fade")) pin.Fade = Math.Max(.15, Math.Min(1, Num(p, "fade")));
                 if (p.ContainsKey("back")) pin.Back = Part(p, "back");
                 pin.Layer = (int)Math.Max(-1e6, Math.Min(1e6, Num(p, "layer"))); object locked; pin.Locked = p.TryGetValue("locked", out locked) && locked is bool && (bool)locked;
-                pin.Group = Str(p, "group"); if (pin.Group != null) { pin.GroupX = Part(p, "groupx"); pin.GroupY = Part(p, "groupy"); pin.GroupW = Math.Max(0, Math.Min(20000, Num(p, "groupw"))); pin.GroupH = Math.Max(0, Math.Min(20000, Num(p, "grouph"))); pin.InX = Part(p, "inx"); pin.InY = Part(p, "iny"); }
+                pin.Twin = Str(p, "twin"); pin.Group = Str(p, "group"); if (pin.Group != null) { pin.GroupX = Part(p, "groupx"); pin.GroupY = Part(p, "groupy"); pin.GroupW = Math.Max(0, Math.Min(20000, Num(p, "groupw"))); pin.GroupH = Math.Max(0, Math.Min(20000, Num(p, "grouph"))); pin.InX = Part(p, "inx"); pin.InY = Part(p, "iny"); }
                 var kind = Str(p, "kind"); if (kind != null)
                 {
                     if (!Widget.Kinds.Contains(kind) && kind != "plan") continue;   // from a newer version
@@ -88,14 +89,37 @@ namespace GameChat
         static int Whole(Json j, string k, int least) { return (int)Math.Max(least, Math.Min(Widget.Most, Num(j, k))); }
         static double Part(Json j, string k) { return Math.Max(0, Math.Min(1, Num(j, k))); }
 
-        // By game only: pins are personal, so they also work alone and after changing rooms.
-        public Pin[] For(string game) { lock (gate) return all.Where(p => Anywhere(p) || string.Equals(p.Game, game, StringComparison.OrdinalIgnoreCase)).ToArray(); }
-        // A group shows as a whole, so one that is everywhere takes the others along.
-        bool Anywhere(Pin p) { return Widget.Everywhere(p.Kind) || p.Group != null && all.Any(o => o.Group == p.Group && Widget.Everywhere(o.Kind)); }
+        // Those of one layout: that of a program, or "" for the shared one. Plans with friends are in all of them.
+        public Pin[] For(string layout) { lock (gate) return all.Where(p => p.Kind == "plan" || In(p, layout)).ToArray(); }
+        static bool In(Pin p, string layout) { return string.Equals(p.Game, layout, StringComparison.OrdinalIgnoreCase); }
+        Pin[] Only(string layout) { return For(layout).Where(p => p.Kind != "plan").ToArray(); }
+
+        // Copies what is in the shared layout into that of a program. Those that are already there stay as they are.
+        public void Fork(string layout, Func<Pin, bool> but = null)
+        {
+            var groups = new Dictionary<string, string>(); var there = Only(layout);
+            foreach (var p in Only("")) if ((but == null || !but(p)) && !there.Any(o => Same(o, p)))
+            {
+                if (p.Twin == null) p.Twin = Guid.NewGuid().ToString("N"); var c = p.Copy(); c.Twin = p.Twin; c.Game = layout; c.Message = new Message { Name = p.Message.Name, Text = p.Message.Text, Picture = p.Message.Picture, Old = true };
+                if (c.Group != null) { string g; if (!groups.TryGetValue(c.Group, out g)) groups[c.Group] = g = Guid.NewGuid().ToString("N"); c.Group = g; }
+                if (c.File != null) { var from = Path.Combine(folder, c.File); c.File = null; if (File.Exists(from)) { var name = Guid.NewGuid().ToString("N") + ".img"; File.Copy(from, Path.Combine(folder, name)); c.File = name; } }
+                lock (gate) all.Add(c);
+            }
+            Save();
+        }
+        // The same widget in two layouts, or one of which a second would show the same.
+        public static bool Same(Pin a, Pin b) { return a.Twin != null && a.Twin == b.Twin || a.Kind == b.Kind && Widget.Single(a.Kind); }
+        // A program's layout becomes the shared one, along with what was only there.
+        public void Merge(string layout)
+        {
+            var own = Only(layout); foreach (var p in Only("").Where(p => own.Any(o => Same(o, p))).ToArray()) Remove(p);
+            foreach (var p in own) p.Game = ""; foreach (var p in own) Settle(p); Save();
+        }
+        public void Drop(string layout) { foreach (var p in Only(layout)) Remove(p); }
         public Pin[] All { get { lock (gate) return all.ToArray(); } }
         public void Add(Pin p) { lock (gate) all.Add(p); Save(); }
-        // A key does one thing per game: the widget that got it last keeps it.
-        public void Settle(Pin p) { bool any; lock (gate) any = Anywhere(p); foreach (var o in any ? All : For(p.Game)) if (o != p) foreach (var k in p.Keys) o.Lose(k); }
+        // A key does one thing per layout: the widget that got it last keeps it.
+        public void Settle(Pin p) { foreach (var o in For(p.Game)) if (o != p) foreach (var k in p.Keys) o.Lose(k); }
         // The one used last goes last.
         public void Touch(Pin p) { lock (gate) if (!p.Below && all.Remove(p)) all.Add(p); Save(); }
         public void Remove(Pin p) { lock (gate) { all.Remove(p); var left = p.Group == null ? new Pin[0] : all.Where(o => o.Group == p.Group).ToArray(); if (left.Length == 1) left[0].Group = null; } Save(); if (p.File != null) try { File.Delete(Path.Combine(folder, p.File)); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
@@ -114,7 +138,7 @@ namespace GameChat
             lock (gate)
             {
                 Directory.CreateDirectory(folder);
-                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide }, { "fade", p.Fade } }; if (p.Back != 1) j["back"] = p.Back; if (p.Layer != 0) j["layer"] = p.Layer; if (p.Locked) j["locked"] = true; if (p.Group != null) { j["group"] = p.Group; j["groupx"] = p.GroupX; j["groupy"] = p.GroupY; j["groupw"] = p.GroupW; j["grouph"] = p.GroupH; j["inx"] = p.InX; j["iny"] = p.InY; } if (p.Kind != null)
+                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide }, { "fade", p.Fade } }; if (p.Back != 1) j["back"] = p.Back; if (p.Layer != 0) j["layer"] = p.Layer; if (p.Locked) j["locked"] = true; if (p.Twin != null) j["twin"] = p.Twin; if (p.Group != null) { j["group"] = p.Group; j["groupx"] = p.GroupX; j["groupy"] = p.GroupY; j["groupw"] = p.GroupW; j["grouph"] = p.GroupH; j["inx"] = p.InX; j["iny"] = p.InY; } if (p.Kind != null)
                     {
                         j["kind"] = p.Kind; if (p.Kind == "shape") { j["form"] = p.Form; j["hollow"] = p.Hollow; j["thick"] = p.Thick; j["turn"] = p.Turn; j["wide"] = p.Wide; j["tall"] = p.Tall; } if (p.Plain) j["plain"] = true; if (p.Visual != null) j["visual"] = p.Visual; if (p.Paper != null) j["paper"] = p.Paper; if (p.Ink != null) j["ink"] = p.Ink; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                         j["items"] = p.Items.Select(i => new Json { { "text", i.Text }, { "done", i.Done } }).ToArray();

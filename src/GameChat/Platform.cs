@@ -5,7 +5,7 @@ using Avalonia.Controls;
 
 namespace GameChat
 {
-    public class GameWindow { public IntPtr Handle; public string Name, Title; public PixelRect Screen; public bool Fullscreen, Exclusive; }
+    public class GameWindow { public bool Passing; /* only on the way to another program, such as the taskbar or Alt+Tab */ public IntPtr Handle; public string Name, Title; public PixelRect Screen; public bool Fullscreen, Exclusive; }
 
     // One slider of the system's volume mixer. Id "" is everything together.
     public class Sound { public string Id, Name; public double Level; public bool Muted, Game, Playing; }
@@ -91,6 +91,8 @@ namespace GameChat
         void Ready(Window overlay);                           // before it shows for the first time
         void Dress(Window overlay, bool interactive);         // click-through unless interactive
         void Raise(Window overlay);
+        void Under(Window overlay, Window ours);              // right behind one of our ordinary windows, until it is raised again
+        bool Showing(IntPtr window);                           // it still exists and isn't minimized
         bool Switching { get; }                                // in the middle of an Alt+Tab
         void Focus(IntPtr window);
         bool Bring(string game);                              // its window to the front, if it is running

@@ -90,7 +90,7 @@ namespace GameChat
         }
 
         static IBrush Ink(string c) { return ChatView.Paint(c); }
-        void Refresh() { Dispatcher.UIThread.Post(() => { if (!gone) { if (section != null && store.Find(section.Id) != section) { section = null; tab = null; } if (section != null && tab != null && tab != "" && !section.Tabs.Contains(tab)) tab = null; if (open != null && !store.Entries.Contains(open)) open = null; Build(); } }); }
+        void Refresh() { Dispatcher.UIThread.Post(() => { if (!gone) { if (section != null && store.Find(section.Id) != section) { section = null; tab = null; } if (section != null && tab != null && tab != "" && !section.Tabs.Contains(tab)) tab = null; if (open != null && !store.Entries.Contains(open)) open = null; Build(); Relight(); } }); }
 
         // Finished with it: undo ends here, and pictures it held are let go.
         public void Leave() { if (gone) return; Commit(); gone = true; store.Changed -= Refresh; Engine = null; Forget(); foreach (var t in thumbs.Values) t.ContinueWith(x => { if (x.Status != TaskStatus.RanToCompletion) { var e = x.Exception; } }); thumbs.Clear(); }
@@ -381,8 +381,12 @@ namespace GameChat
             b.BorderBrush = on && (dragging || a.Line != null) ? Ink(theme.Accent) : a.Edge; if (a.Rest != null) b.Background = on && !(a.Rest is ISolidColorBrush && ((ISolidColorBrush)a.Rest).Color == Color.Parse(theme.Accent)) ? Style.Tint(theme, .2) : a.Rest;
         }
 
+        // Everything was drawn again, so what you point at has to light up again, before anyone sees it without.
+        Point? pointed; void Relight() { if (gone || pointed == null || dragging || selecting) return; UpdateLayout(); Move(pointed.Value); }
+
         public void Move(Point p)
         {
+            pointed = p;
             if (selecting) { Pick(p, true); return; }
             if (down != null && down.Carry != null && !dragging && (Math.Abs(p.X - downAt.X) > 8 || Math.Abs(p.Y - downAt.Y) > 8))
             { dragging = true; ghost.IsVisible = true; var t = Words(down.Label, .85); t.Foreground = Style.On(theme.Accent); ghost.Child = t; }
@@ -409,7 +413,7 @@ namespace GameChat
         {
             selecting = false; var a = down; if (a == null) return;
             var b = Under(p); if (dragging) { bool ok = b != null && Takes(b); down = null; EndDrag(); if (ok) ((Act)b.Tag).Drop(a.Carry); return; }
-            down = null; if (b != null && b.Tag == a && a.Click != null) a.Click();
+            down = null; if (b != null && b.Tag == a && a.Click != null) { a.Click(); Relight(); }
         }
         void EndDrag() { dragging = false; ghost.IsVisible = false; Light(lit, false); lit = null; }
 

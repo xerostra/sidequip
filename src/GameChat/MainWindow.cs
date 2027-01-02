@@ -30,10 +30,11 @@ public class MainWindow
     readonly ChatView preview = new ChatView();
     readonly DispatcherTimer refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }, save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
     readonly SortedSet<string> seen = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-    readonly ProgramIcons icons; Window window; string asked;
+    readonly ProgramIcons icons; Window window; public event Action<Window> Made; string asked;
     CancellationTokenSource signingIn; bool busy, loading, picking;
     public event Action Changed;
     public event Action QuitAsked, GalleryAsked; public event Action<bool> PauseAsked; public Func<IEnumerable<string>> Recent = () => new string[0]; bool stopped;
+    public Func<string, int> OnlyIn; public Action<string, string> Lay;   // how many widgets are only in the layout of a program, and what to do with that layout
     public event Action<string> PlaceAsked;   // for one game, or "" for all
 
     public T Get<T>(string name) where T : Control { return Root.FindControl<T>(name); }
@@ -83,6 +84,7 @@ public class MainWindow
         On("Quit", Quit); On("OpenGallery", () => { if (GalleryAsked != null) GalleryAsked(); });
         Submit("Server", "SignIn"); Submit("Link", "Join"); Submit("NewName", "Create");
 
+        On("MakeTheme", MakeTheme);
         On("ThemeFolder", () => { Directory.CreateDirectory(themes.Folder); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(themes.Folder) { UseShellExecute = true }); });
         refresh.Tick += delegate { ShowRoom(); if (themes.Refresh()) { Tell(themes.Problem); ShowThemes(); ShowGames(); if (Changed != null) Changed(); } };
         save.Tick += delegate { Flush(); };
@@ -160,7 +162,7 @@ public class MainWindow
         loading = true;
         Get<Button>("KeyButton").Content = platform.KeyLabel(cfg.Key);
         Get<Slider>("SizeSlider").Value = cfg.Everywhere.TextSize; Get<TextBlock>("SizeLabel").Text = "Text size: " + cfg.Everywhere.TextSize;
-        Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = cfg.AlwaysShow ? "Your latest messages always stay, as set under Look" : "Messages stay for " + cfg.FadeSeconds + " seconds"; Get<Slider>("FadeSlider").IsEnabled = !cfg.AlwaysShow;
+        Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = "Messages stay for " + cfg.FadeSeconds + " seconds"; Show("FadePart", !cfg.AlwaysShow);
         Get<CheckBox>("AlwaysShow").IsChecked = cfg.AlwaysShow; Get<Slider>("LatestSlider").Value = cfg.Latest; Get<TextBlock>("LatestLabel").Text = cfg.Latest == 1 ? "Only the last message" : "The last " + cfg.Latest + " messages"; Show("LatestPart", cfg.AlwaysShow);
         preview.Latest = cfg.AlwaysShow ? cfg.Latest : 0; preview.SetOpen(!cfg.AlwaysShow);
         Get<CheckBox>("Everywhere").IsChecked = cfg.ShowEverywhere; Get<TextBlock>("EverywhereNote").Text = cfg.ShowEverywhere ? "Games, movies, your browser, anything. Switch it off below for a program where you don't want it." : "It only shows over the programs you switch on below."; Get<CheckBox>("Pictures").IsChecked = cfg.Pictures; Get<CheckBox>("KeepPins").IsChecked = cfg.PinsWhilePlaying;
@@ -170,6 +172,15 @@ public class MainWindow
     }
 
     // Each choice is a real message drawn in that look.
+    // On Windows a .theme file would open the settings of Windows itself, so it goes to an editor by name.
+    public Action<string> EditFile = f => { var i = OperatingSystem.IsWindows() ? new System.Diagnostics.ProcessStartInfo("notepad.exe") : OperatingSystem.IsMacOS() ? new System.Diagnostics.ProcessStartInfo("open") { ArgumentList = { "-t" } } : new System.Diagnostics.ProcessStartInfo("xdg-open"); i.ArgumentList.Add(f); System.Diagnostics.Process.Start(i); };
+    void MakeTheme()
+    {
+        string file; try { file = themes.Make(); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Tell("Couldn't make the file: " + e.Message); return; }
+        themes.Refresh(); cfg.Theme = ThemeStore.Mine; ShowThemes(); ShowGames(); Edited(); var said = themes.Problem != "" ? themes.Problem : "You're now using \"" + ThemeStore.Mine + "\". Change the file and save it, and it shows here right away.";
+        try { EditFile(file); } catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is IOException) { said = "Open this file in a text editor to change your look: " + file; } Tell(said);
+    }
+
     void ShowThemes()
     {
         var list = Get<UniformGrid>("Themes"); list.Children.Clear();
@@ -190,6 +201,16 @@ public class MainWindow
             r.IsCheckedChanged += delegate { if (r.IsChecked != true || cfg.Theme == t.Name) return; cfg.Theme = t.Name; preview.Look = t; Edited(); ShowGames(); };
             list.Children.Add(r);
         }
+    }
+
+    public ContextMenu LayoutMenu(string game)
+    {
+        var menu = new ContextMenu(); bool own = cfg.Layout(game) != ""; Action<string, bool?, Action> add = (label, on, act) => { var i = new MenuItem { Header = label }; if (on != null) { i.ToggleType = MenuItemToggleType.Radio; i.IsChecked = on.Value; } i.Click += delegate { act(); }; menu.Items.Add(i); };
+        Action<string> lay = how => { if (Lay != null) Lay(game, how); Edited(); ShowGames(); }; int only = own && OnlyIn != null ? OnlyIn(game) : 0;
+        if (only == 0) add("Same as everywhere", !own, () => { if (own) lay("shared"); });
+        else { var i = new MenuItem { Header = "Same as everywhere", ToggleType = MenuItemToggleType.Radio }; var sure = new MenuItem { Header = only == 1 ? "Remove the widget that is only here" : "Remove the " + only + " widgets that are only here" }; sure.Click += delegate { lay("shared"); }; i.Items.Add(sure); menu.Items.Add(i); }
+        add("A layout of its own", own, () => { if (!own) lay("own"); }); menu.Items.Add(new Separator());
+        if (own) add("Use this layout everywhere", null, () => lay("everywhere")); add(own ? "Arrange it" : "Arrange the layout for every program", null, () => { if (PlaceAsked != null) PlaceAsked(game); }); return menu;
     }
 
     ContextMenu ThemeMenu(string game)
@@ -243,7 +264,7 @@ public class MainWindow
                 menu.Open(mode);
             };
             var look = new Button { Content = themes.Get(cfg.ThemeFor(g)).Name }; ToolTip.SetTip(look, "Look for this program"); look.Click += delegate { ThemeMenu(g).Open(look); };
-            var place = new Button { Content = cfg.GameSpot.ContainsKey(g) ? "Own position" : "Position" }; ToolTip.SetTip(place, "Place chat for this program"); place.Click += delegate { if (PlaceAsked != null) PlaceAsked(g); };
+            var place = new Button { Content = cfg.Layout(g) == "" ? "Layout" : "Own layout" }; ToolTip.SetTip(place, cfg.Layout(g) == "" ? "Uses the layout for every program" : "Has a layout of its own"); place.Click += delegate { LayoutMenu(g).Open(place); };
             var more = new StackPanel { Orientation = Orientation.Horizontal, IsVisible = cfg.Shows(g) }; foreach (var b in new[] { mode, look, place }) { b.Classes.Add("quiet"); more.Children.Add(b); }
             if (known.Length > 0 || matrix != null && matrix.SignedIn)
             {
@@ -413,7 +434,7 @@ public class MainWindow
     {
         if (window == null)
         {
-            window = new Window { Title = "Timpa", Content = Root, Width = 780, Height = 600, MinWidth = 720, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() };
+            window = new Window { Title = "Timpa", Content = Root, Width = 780, Height = 600, MinWidth = 720, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() }; if (Made != null) Made(window);
             window.Closing += (o, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Flush(); refresh.Stop(); window.Hide(); } };
             window.Activated += delegate { AskRooms(); };
             var screen = window.Screens.Primary; if (screen != null) window.Height = Math.Max(420, Math.Min(600, screen.WorkingArea.Height / screen.Scaling - 40));
