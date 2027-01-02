@@ -269,6 +269,7 @@ namespace GameChat.Windows
             SetWindowLong(h, -20, interactive ? s & ~(ClickThrough | NoActivate) : s | ClickThrough | NoActivate);
             SetLayeredWindowAttributes(h, 0, 255, 2);
         }
+        public void Under(Window overlay, Window ours) { var h = Handle(ours); if (h != IntPtr.Zero) SetWindowPos(Handle(overlay), h, 0, 0, 0, 0, 0x13); }
         public void Raise(Window overlay) { SetWindowPos(Handle(overlay), new IntPtr(-1), 0, 0, 0, 0, 0x13); }
         [StructLayout(LayoutKind.Sequential)] struct INPUT { public int type; public int dx, dy, data, flags, time; public IntPtr extra; }
         [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);

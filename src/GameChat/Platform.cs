@@ -91,6 +91,7 @@ namespace GameChat
         void Ready(Window overlay);                           // before it shows for the first time
         void Dress(Window overlay, bool interactive);         // click-through unless interactive
         void Raise(Window overlay);
+        void Under(Window overlay, Window ours);              // right behind one of our ordinary windows, until it is raised again
         bool Switching { get; }                                // in the middle of an Alt+Tab
         void Focus(IntPtr window);
         bool Bring(string game);                              // its window to the front, if it is running

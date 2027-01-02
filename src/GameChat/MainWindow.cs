@@ -30,7 +30,7 @@ public class MainWindow
     readonly ChatView preview = new ChatView();
     readonly DispatcherTimer refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }, save = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
     readonly SortedSet<string> seen = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-    readonly ProgramIcons icons; Window window; string asked;
+    readonly ProgramIcons icons; Window window; public event Action<Window> Made; string asked;
     CancellationTokenSource signingIn; bool busy, loading, picking;
     public event Action Changed;
     public event Action QuitAsked, GalleryAsked; public event Action<bool> PauseAsked; public Func<IEnumerable<string>> Recent = () => new string[0]; bool stopped;
@@ -150,7 +150,7 @@ public class MainWindow
         loading = true;
         Get<Button>("KeyButton").Content = platform.KeyLabel(cfg.Key);
         Get<Slider>("SizeSlider").Value = cfg.Everywhere.TextSize; Get<TextBlock>("SizeLabel").Text = "Text size: " + cfg.Everywhere.TextSize;
-        Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = cfg.AlwaysShow ? "Your latest messages always stay, as set under Look" : "Messages stay for " + cfg.FadeSeconds + " seconds"; Get<Slider>("FadeSlider").IsEnabled = !cfg.AlwaysShow;
+        Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = "Messages stay for " + cfg.FadeSeconds + " seconds"; Show("FadePart", !cfg.AlwaysShow);
         Get<CheckBox>("AlwaysShow").IsChecked = cfg.AlwaysShow; Get<Slider>("LatestSlider").Value = cfg.Latest; Get<TextBlock>("LatestLabel").Text = cfg.Latest == 1 ? "Only the last message" : "The last " + cfg.Latest + " messages"; Show("LatestPart", cfg.AlwaysShow);
         preview.Latest = cfg.AlwaysShow ? cfg.Latest : 0; preview.SetOpen(!cfg.AlwaysShow);
         Get<CheckBox>("Everywhere").IsChecked = cfg.ShowEverywhere; Get<TextBlock>("EverywhereNote").Text = cfg.ShowEverywhere ? "Games, movies, your browser, anything. Switch it off below for a program where you don't want it." : "It only shows over the programs you switch on below."; Get<CheckBox>("Pictures").IsChecked = cfg.Pictures; Get<CheckBox>("KeepPins").IsChecked = cfg.PinsWhilePlaying;
@@ -403,7 +403,7 @@ public class MainWindow
     {
         if (window == null)
         {
-            window = new Window { Title = "Timpa", Content = Root, Width = 780, Height = 600, MinWidth = 720, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() };
+            window = new Window { Title = "Timpa", Content = Root, Width = 780, Height = 600, MinWidth = 720, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = DrawIcon() }; if (Made != null) Made(window);
             window.Closing += (o, e) => { if (e.CloseReason == WindowCloseReason.WindowClosing) { e.Cancel = true; Flush(); refresh.Stop(); window.Hide(); } };
             window.Activated += delegate { AskRooms(); };
             var screen = window.Screens.Primary; if (screen != null) window.Height = Math.Max(420, Math.Min(600, screen.WorkingArea.Height / screen.Scaling - 40));

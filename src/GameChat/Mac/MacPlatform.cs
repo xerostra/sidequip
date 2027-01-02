@@ -269,6 +269,7 @@ namespace GameChat.Mac
         static void Again(Window w) { foreach (int ms in new[] { 150, 600, 2000 }) DispatcherTimer.RunOnce(() => { if (!w.IsVisible) return; w.InvalidateVisual(); foreach (var v in w.GetVisualDescendants()) v.InvalidateVisual(); }, TimeSpan.FromMilliseconds(ms)); }
         public void Ready(Window w) { Again(w); var h = Handle(w); if (h != IntPtr.Zero) { M.Call(h, "setCollectionBehavior:", (IntPtr)(1 | 16 | 64 | 256)); M.Call(h, "setLevel:", (IntPtr)1000); } }
         public void Dress(Window w, bool interactive) { var h = Handle(w); if (h != IntPtr.Zero) M.Flag(h, "setIgnoresMouseEvents:", !interactive); }
+        public void Under(Window w, Window ours) { var h = Handle(w); var o = Handle(ours); if (h == IntPtr.Zero || o == IntPtr.Zero) return; M.Call(h, "setLevel:", IntPtr.Zero); M.Call(h, "orderWindow:relativeTo:", (IntPtr)(-1), M.Call(o, "windowNumber")); }
         public void Raise(Window w) { var h = Handle(w); if (h == IntPtr.Zero) return; M.Call(h, "setLevel:", (IntPtr)1000); M.Call(h, "orderFrontRegardless"); }
 
         // Clicks are taken before they get anywhere, so the game needs no cover.

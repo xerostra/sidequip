@@ -365,6 +365,7 @@ namespace GameChat.Linux
             var h = Handle(w); if (h == 0) return; Ask(() => { if (dressed.Contains(h)) return true; dressed.RemoveAll(x => { X.Attributes a; return !Try(() => X.XGetWindowAttributes(d, x, out a)); }); dressed.Add(h); return Try(() => { var s = new X.SetAttributes { OverrideRedirect = 1 }; X.XChangeWindowAttributes(d, h, 1 << 9, ref s); }); });
         }
         public void Dress(Window w, bool interactive) { var h = Handle(w); if (h == 0) return; Ask(() => Try(() => { if (interactive) { X.XFixesSetWindowShapeRegion(d, h, 2, 0, 0, 0); return; } var none = X.XFixesCreateRegion(d, IntPtr.Zero, 0); X.XFixesSetWindowShapeRegion(d, h, 2, 0, 0, none); X.XFixesDestroyRegion(d, none); })); }
+        public void Under(Window w, Window ours) { }
         public void Raise(Window w) { var h = Handle(w); if (h != 0) Ask(() => { if (dressed.Remove(h)) dressed.Add(h); return Try(() => X.XRaiseWindow(d, h)); }); }
 
         // Window managers bring the game up again when it gets focus; then ours go above it once more, in their own order.
