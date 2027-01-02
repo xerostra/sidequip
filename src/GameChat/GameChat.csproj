@@ -10,6 +10,11 @@
     <TieredPGO>false</TieredPGO>
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The one place for the version. A release has the same number, with a v before it. -->
+    <Version>0.2.0</Version>
+    <!-- Where new versions are looked for, and the key their list has to be signed with. release.ps1 makes the key. -->
+    <UpdateFeed>https://api.github.com/repos/xerostra/project-timpa/releases</UpdateFeed>
+    <UpdateKey Condition="Exists('$(MSBuildThisFileDirectory)update.pub')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)update.pub').Trim())</UpdateKey>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
@@ -18,6 +23,8 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Simple" Version="12.2.2" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" />
+    <AssemblyMetadata Include="UpdateKey" Value="$(UpdateKey)" />
     <InternalsVisibleTo Include="GameChat.App.Tests" />
     <AvaloniaResource Include="Assets/**" />
     <Content Include="../../themes/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />

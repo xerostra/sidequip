@@ -59,6 +59,7 @@ namespace GameChat
                 main.PlaceAsked += PlaceFor; overlay.PlaceAsked += g => PlaceOn(g.Name, g.Screen, true, () => platform.Focus(g.Handle), g.Handle);
                 this.cfg = cfg; this.themes = themes; this.platform = platform;
                 AddTray();
+                if (Updates.Possible) { var updates = new Updates(cfg); main.Use(updates); updates.Changed += () => TellTray("Timpa " + updates.Found.Version + " is ready"); updates.Begin(); }
                 if (matrix != null) matrix.Resume();
                 trouble = trouble ?? platform.Warning; if (trouble != null) main.Tell(trouble);
                 main.Open();
@@ -114,6 +115,10 @@ namespace GameChat
             add("", "Open Timpa", open); add("gallery", "Gallery", pictures); pause = add("pause", "Pause", pausing); menu.Add(new NativeMenuItemSeparator()); add("close", "Quit", quit); return menu;
         }
 
+        // Only opens the window: nobody should lose the chat to a wrong click in the middle of a game.
+        NativeMenuItem fresh;
+        void TellTray(string words) { if (fresh != null) return; fresh = new NativeMenuItem(words) { Icon = Picture("") }; fresh.Click += delegate { main.Open(); }; tray.Menu.Items.Insert(0, fresh); tray.Menu.Items.Insert(1, new NativeMenuItemSeparator()); }
+
         void AddTray()
         {
             var menu = TrayMenu(main.Open, OpenGallery, () => Pause(!overlay.Stopped), main.Quit, out pause);
@@ -155,6 +160,7 @@ namespace GameChat
                 // The first versions can't be found by the mutex from another terminal, only by their pipe.
                 bool other = Knock(id, first ? 300 : 3000);
                 if (!first) { try { first = other && only.WaitOne(5000); } catch (AbandonedMutexException) { first = true; } if (!first) return 0; } else if (other) return 0;
+                Updater.Tidy(AppContext.BaseDirectory, Updates.Program);
                 new Thread(() => { while (true) try { using (var p = new NamedPipeServerStream(id, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly)) { p.WaitForConnection(); var h = Asked(p) ? EndAsked : ShowAsked; if (h != null) h(); } } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Thread.Sleep(5000); } }) { IsBackground = true }.Start();
                 return AppBuilder.Configure<App>().UsePlatformDetect().With(new MacOSPlatformOptions { ShowInDock = false } /* only then can windows be above a fullscreen game */).StartWithClassicDesktopLifetime(new string[0]);
             }

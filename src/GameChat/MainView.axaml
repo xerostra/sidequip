@@ -28,6 +28,10 @@
     <Border x:Name="NoticeBar" DockPanel.Dock="Bottom" Background="{DynamicResource Raised}" CornerRadius="10" Padding="12,8" Margin="24,6,24,12" IsVisible="False">
       <TextBlock x:Name="Notice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
     </Border>
+    <Border x:Name="UpdateBar" DockPanel.Dock="Top" Background="{DynamicResource Raised}" CornerRadius="10" Padding="12,6,6,6" Margin="24,12,24,0" IsVisible="False">
+      <Grid ColumnDefinitions="*,Auto,Auto"><TextBlock x:Name="UpdateWords" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        <Button Grid.Column="1" x:Name="UpdateNews" Classes="quiet" VerticalAlignment="Center" Content="What's new"/><Button Grid.Column="2" x:Name="UpdateGo" Classes="main" VerticalAlignment="Center" Margin="4,0,0,0"/></Grid>
+    </Border>
     <ScrollViewer x:Name="Pages" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
     <Panel Margin="24,18,24,20" MaxWidth="640" HorizontalAlignment="Stretch">
 
@@ -122,6 +126,13 @@
           <RadioButton x:Name="ModeActive" GroupName="mode"><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" Text="Keep the program active"/><TextBlock Classes="note" Text="A movie or game keeps going. Some games may still see the mouse."/></StackPanel></RadioButton>
           <RadioButton x:Name="ModeBlock" GroupName="mode" Grid.Column="2"><StackPanel Spacing="2"><TextBlock FontWeight="SemiBold" Text="Block everything"/><TextBlock Classes="note" Text="Blocks the mouse too, and types any language. Some games mute."/></StackPanel></RadioButton>
         </Grid>
+        <StackPanel x:Name="UpdatePart" IsVisible="False">
+          <Border Classes="line"/>
+          <Grid ColumnDefinitions="*,24,Auto">
+            <CheckBox x:Name="Updates"><StackPanel><TextBlock FontWeight="SemiBold" Text="Look for new versions"/><TextBlock x:Name="UpdateNote" Classes="note"/></StackPanel></CheckBox>
+            <Button Grid.Column="2" x:Name="LookNow" VerticalAlignment="Center" Content="Look now"/>
+          </Grid>
+        </StackPanel>
       </StackPanel>
 
       <StackPanel x:Name="PagePrograms" IsVisible="False">

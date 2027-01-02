@@ -93,6 +93,16 @@ public class MainWindow
     void Submit(string box, string button) { Get<TextBox>(box).KeyDown += (o, e) => { if (e.Key == Key.Enter) Get<Button>(button).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }; }
     public void Tell(string text) { Get<TextBlock>("Notice").Text = text; Show("NoticeBar", !string.IsNullOrEmpty(text)); }
 
+    // ---- New versions
+
+    public void Use(Updates u)
+    {
+        Show("UpdatePart", true); Get<TextBlock>("UpdateNote").Text = "Asks GitHub each time Timpa starts. You have version " + Updates.Now + "."; var look = Get<CheckBox>("Updates"); look.IsChecked = cfg.Updates; look.Click += delegate { cfg.Updates = look.IsChecked == true; Edited(); };
+        u.Changed += () => ShowUpdate(u.Words, u.Button, u.Busy); On("UpdateGo", u.Start); On("UpdateNews", u.Page);
+        var now = Get<Button>("LookNow"); now.Click += async delegate { now.IsEnabled = false; Tell(""); Tell(await u.Look()); now.IsEnabled = true; };
+    }
+    public void ShowUpdate(string words, string button, bool busy) { Get<TextBlock>("UpdateWords").Text = words; var go = Get<Button>("UpdateGo"); go.Content = button; go.IsEnabled = !busy; Show("UpdateBar", true); }
+
     // ---- The pages
 
     static readonly string[] pages = { "Room", "Look", "Chat", "Programs" };

@@ -10,12 +10,14 @@ Chat with your friends on top of whatever is on your screen: a game, a movie, yo
 
 Get it from [Releases](https://github.com/xerostra/project-timpa/releases). Until the next release it is still called Sidequip there.
 
+After that, Timpa tells you when there is a new version and updates itself when you click *Update*. On a Mac it opens the download page instead. To find out, it asks GitHub each time it starts, which you can switch off under Chat. It only installs files signed with the project's own key.
+
 | System | State |
 | --- | --- |
 | Windows | Works |
 | Linux | Passes its checks on test screens, not yet tried on a real desktop. On Wayland it needs a game that runs through XWayland, as most Proton games do |
 | macOS | Experimental: its parts pass a check on a real Mac, the whole app has not been tried |
 
-Building needs the .NET 10 SDK: `publish.ps1` makes the app, `check.ps1`, `check-linux.ps1` and `check-mac.sh` run the checks.
+Building needs the .NET 10 SDK: `publish.ps1` makes the app, `check.ps1`, `check-linux.ps1` and `check-mac.sh` run the checks. `check-update.ps1` lets one built version update itself to another, and `release.ps1` makes and signs the files of a release.
 
 Licensed under [MIT](LICENSE).
