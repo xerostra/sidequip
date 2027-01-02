@@ -4,19 +4,32 @@ using System; using System.Collections.Generic; using System.Diagnostics; using 
 // The real platform with a made-up mixer.
 public class Quiet : DispatchProxy
 {
-  IPlatform real; public readonly List<string> Set = new List<string>(); public Sound[] All; public bool? Muted = false; public readonly List<string> Pressed = new List<string>(); public bool Full; public string Reads;   // as if a fullscreen game were in front
+  IPlatform real; public readonly List<string> Set = new List<string>(); public Sound[] All; public bool? Muted = false; public Hearing Heard; public readonly List<string> Pressed = new List<string>(); public bool Full, Seen; public string Real = ""; public string Reads;   // as if a fullscreen game were in front
   public static IPlatform Over(IPlatform real, out Quiet q) { var p = Create<IPlatform, Quiet>(); q = (Quiet)(object)p; q.real = real; return p; }
   protected override object Invoke(MethodInfo m, object[] a)
   {
     if (m.Name == "Sounds") lock (Set) return All.Select(s => new Sound { Id = s.Id, Name = s.Name, Level = s.Level, Muted = s.Muted, Game = s.Game, Playing = true }).ToArray();
     if (m.Name == "SetSound") { lock (Set) { var s = All.First(x => x.Id == (string)a[0]); s.Level = (double)a[1]; s.Muted = (bool)a[2]; Set.Add(s.Id); } return null; }
-    if (m.Name == "Mic") return Muted; if (m.Name == "SetMic") { Muted = (bool)a[0]; return null; } if (m.Name == "Media") { lock (Pressed) Pressed.Add(a[0] + ":" + a[1]); return true; } if (m.Name == "Songs") return new[] { new Song { Id = "web", Player = "Chrome", Title = "Some video" }, new Song { Id = "spot", Player = "Spotify", Title = "Night Drive", Artist = "Rin", Playing = true, Length = 214, Was = 83 } }; if (m.Name == "Load") return new Load { Frames = 60, Graphics = .5, Processor = .25, Memory = 8, MemoryAll = 16 }; if (m.Name == "Chime") return null;
+    if (m.Name == "Hear") { Heard = new Hearing(); var t = new float[4096]; for (int i = 0; i < t.Length; i++) t[i] = (float)Math.Sin(2 * Math.PI * 440 * i / Hearing.Rate) * .2f; var mine = Heard; new Thread(() => { while (!mine.Ended) { mine.Put(t, 1470); Thread.Sleep(33); } }) { IsBackground = true }.Start(); return Heard; } if (m.Name == "get_Hears") return true; if (m.Name == "Mic") return Muted; if (m.Name == "SetMic") { Muted = (bool)a[0]; return null; } if (m.Name == "Media") { lock (Pressed) Pressed.Add(a[0] + ":" + a[1]); return true; } if (m.Name == "Songs") return new[] { new Song { Id = "web", Player = "Chrome", Title = "Some video" }, new Song { Id = "spot", Player = "Spotify", Title = "Night Drive", Artist = "Rin", Playing = true, Length = 214, Was = 83 } }; if (m.Name == "Load") return new Load { Frames = 60, Graphics = .5, Processor = .25, Memory = 8, MemoryAll = 16 }; if (m.Name == "Chime") return null;
     if (Reads != null && m.Name == "ReadText") return Reads; if (Reads != null && m.Name == "Capture") { var s = (Avalonia.PixelRect)a[0]; var x = new byte[s.Width * s.Height * 4]; for (int i = 0; i < x.Length; i++) x[i] = (byte)(i % 251); return new Shot { Pixels = x, W = s.Width, H = s.Height }; }
-    var r = m.Invoke(real, a); if (Full && r is GameWindow g) g.Fullscreen = true; return r;
+    if (OperatingSystem.IsWindows() && m.Name == "HidePointer") { Real += "hide "; return true; } if (OperatingSystem.IsWindows() && m.Name == "ShowPointer") { Real += "show " + a[0]; return null; }   // the one of this PC is in use
+    var r = m.Invoke(real, a); if (Seen && m.Name == "MouseAt") a[0] = true; if (Full && r is GameWindow g) g.Fullscreen = true; return r;
   }
 }
 
 static unsafe class RealMixer {
+  [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern bool PlaySoundW(IntPtr wav, IntPtr module, int how);
+  // Plays a tone nobody can hear, and listens only to this program.
+  public static void Listening() {
+    int n = 44100; var wav = (byte*)NativeMemory.AllocZeroed((nuint)(44 + n * 2)); new ReadOnlySpan<byte>(System.Text.Encoding.ASCII.GetBytes("RIFF....WAVEfmt ")).CopyTo(new Span<byte>(wav, 16)); *(int*)(wav + 4) = 36 + n * 2; *(int*)(wav + 16) = 16; *(short*)(wav + 20) = 1; *(short*)(wav + 22) = 1; *(int*)(wav + 24) = n; *(int*)(wav + 28) = n * 2; *(short*)(wav + 32) = 2; *(short*)(wav + 34) = 16; new ReadOnlySpan<byte>(System.Text.Encoding.ASCII.GetBytes("data")).CopyTo(new Span<byte>(wav + 36, 4)); *(int*)(wav + 40) = n * 2; for (int i = 0; i < n; i++) ((short*)(wav + 44))[i] = (short)(90 * Math.Sin(2 * Math.PI * 1000 * i / n));
+    if (!PlaySoundW((IntPtr)wav, IntPtr.Zero, 0xF /* from memory, again and again */)) { Console.WriteLine("SKIPPED  no sound device"); return; }
+    try {
+      var w = Stopwatch.StartNew(); using (var h = Listener.Hear((uint)Environment.ProcessId)) { Console.WriteLine("note: listening took " + w.ElapsedMilliseconds + " ms to start"); if (h == null) { T.Check("Windows lets it listen along with one program", false); return; }
+        var sp = new Spectrum(); var b = new float[Spectrum.Size]; bool any = false; var cost = Process.GetCurrentProcess().TotalProcessorTime; w.Restart(); while (w.ElapsedMilliseconds < 2000) { Thread.Sleep(33); any = h.Read(b); sp.Take(b, any); } Console.WriteLine("note: listening and working it out takes " + Math.Round((Process.GetCurrentProcess().TotalProcessorTime - cost).TotalMilliseconds / w.Elapsed.TotalSeconds, 1) + " ms of processor a second");
+        int top = Array.IndexOf(sp.Level, sp.Level.Max()); double tone = 45 * Math.Pow(14000 / 45.0, (top + .5) / Spectrum.Bars); T.Check("it hears what one program plays, as it is", any && sp.Level[top] > .6 && tone > 800 && tone < 1250, any + " " + tone + " " + string.Concat(sp.Level.Select(x => (int)(x * 9))));
+        PlaySoundW(IntPtr.Zero, IntPtr.Zero, 0); Thread.Sleep(500); for (int i = 0; i < 60; i++) sp.Take(b, h.Read(b)); T.Check("and nothing of the others once that is quiet", sp.Flat, string.Concat(sp.Level.Select(x => (int)(x * 9)))); }
+    } finally { PlaySoundW(IntPtr.Zero, IntPtr.Zero, 0); NativeMemory.Free(wav); }
+  }
   [DllImport("d3d11.dll")] static extern int D3D11CreateDeviceAndSwapChain(IntPtr adapter, int driver, IntPtr sw, int flags, IntPtr levels, int n, int sdk, byte* how, out IntPtr chain, out IntPtr device, IntPtr level, IntPtr context);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string cls, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p); [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
   // Draws into a window that is never shown, and compares the count with what Windows reports.

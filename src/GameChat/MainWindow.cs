@@ -61,6 +61,8 @@ public class MainWindow
         var every = Get<CheckBox>("Everywhere"); every.Click += delegate { cfg.ShowEverywhere = every.IsChecked == true; foreach (var g in cfg.GameShow.Where(x => x.Value == cfg.ShowEverywhere).Select(x => x.Key).ToArray()) cfg.GameShow.Remove(g); Edited(); ShowSettings(); ShowGames(); };
         On("AddProgram", () => ProgramMenu().Open(Get<Button>("AddProgram"))); On("Pause", () => { if (PauseAsked != null) PauseAsked(!stopped); });
         var pics = Get<CheckBox>("Pictures"); pics.Click += delegate { cfg.Pictures = pics.IsChecked == true; Edited(); };
+        var always = Get<CheckBox>("AlwaysShow"); always.Click += delegate { cfg.AlwaysShow = always.IsChecked == true; Edited(); ShowSettings(); };
+        var latest = Get<Slider>("LatestSlider"); latest.ValueChanged += delegate { if (!loading) { cfg.Latest = (int)latest.Value; Edited(); ShowSettings(); } };
         var keep = Get<CheckBox>("KeepPins"); keep.Click += delegate { cfg.PinsWhilePlaying = keep.IsChecked == true; Edited(); };
         Get<RadioButton>("ModeActive").IsCheckedChanged += (o, e) => { if (!loading && ((RadioButton)o).IsChecked == true) { cfg.Block = false; Edited(); ShowGames(); } };
         Get<RadioButton>("ModeBlock").IsCheckedChanged += (o, e) => { if (!loading && ((RadioButton)o).IsChecked == true) { cfg.Block = true; Edited(); ShowGames(); } };
@@ -148,7 +150,9 @@ public class MainWindow
         loading = true;
         Get<Button>("KeyButton").Content = platform.KeyLabel(cfg.Key);
         Get<Slider>("SizeSlider").Value = cfg.Everywhere.TextSize; Get<TextBlock>("SizeLabel").Text = "Text size: " + cfg.Everywhere.TextSize;
-        Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = "Messages stay for " + cfg.FadeSeconds + " seconds";
+        Get<Slider>("FadeSlider").Value = cfg.FadeSeconds; Get<TextBlock>("FadeLabel").Text = cfg.AlwaysShow ? "Your latest messages always stay, as set under Look" : "Messages stay for " + cfg.FadeSeconds + " seconds"; Get<Slider>("FadeSlider").IsEnabled = !cfg.AlwaysShow;
+        Get<CheckBox>("AlwaysShow").IsChecked = cfg.AlwaysShow; Get<Slider>("LatestSlider").Value = cfg.Latest; Get<TextBlock>("LatestLabel").Text = cfg.Latest == 1 ? "Only the last message" : "The last " + cfg.Latest + " messages"; Show("LatestPart", cfg.AlwaysShow);
+        preview.Latest = cfg.AlwaysShow ? cfg.Latest : 0; preview.SetOpen(!cfg.AlwaysShow);
         Get<CheckBox>("Everywhere").IsChecked = cfg.ShowEverywhere; Get<TextBlock>("EverywhereNote").Text = cfg.ShowEverywhere ? "Games, movies, your browser, anything. Switch it off below for a program where you don't want it." : "It only shows over the programs you switch on below."; Get<CheckBox>("Pictures").IsChecked = cfg.Pictures; Get<CheckBox>("KeepPins").IsChecked = cfg.PinsWhilePlaying;
         Get<RadioButton>(cfg.Block ? "ModeBlock" : "ModeActive").IsChecked = true;
         PlacePreview(); ShowShortcuts();

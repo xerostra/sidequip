@@ -61,6 +61,14 @@ namespace GameChat.Windows
             finally { Free(list); Free(all); }
         }
 
+        internal static T Speakers<T>() where T : class { var all = (IDevices)new DeviceEnumerator(); IDevice d = null; try { return all.GetDefaultAudioEndpoint(0, 0, out d) != 0 ? null : Open<T>(d); } finally { Free(d); Free(all); } }
+
+        // The one that makes the sound of a player with this name, if possible one that plays right now. 0 when there is none.
+        internal static uint ProcessOf(string player)
+        {
+            uint found = 0; bool live = false; try { Each((name, pid, playing, l) => { if (name.Length > 2 && player.Contains(name, StringComparison.OrdinalIgnoreCase) && (found == 0 || playing && !live)) { found = pid; live = playing; } }); } catch (COMException) { } return found;
+        }
+
         // First everything together (""), then the game, then whatever is playing.
         public static Sound[] List(string game)
         {

@@ -13,10 +13,14 @@ namespace GameChat
         public Message Message;
         public string Kind;   // null for a message, otherwise one of Widget.Kinds
         public int At = -1;       // a clock's reminder or a reset, in minutes since midnight
+        public bool Plain;        // a clock without how long you have been playing
         public int Day = -1; public bool Utc;   // a reset on one day of the week, and in world time
         public bool Hide;         // only there while the chat is open
-        public double Fade = 1;   // how solid a pinned message or picture is
+        public double Fade = 1;   // how solid all of it is
+        public double Back = 1;   // and how solid the background behind it: 0 is none
+        public string Form = "box"; public bool Hollow; public double Thick = 4, Turn, Wide = 120, Tall = 90;   // a shape, its color is Ink
         public string Up, Down;   // keys that work it while playing: count up and down, or start and pause
+        public string Visual;   // what moves along with the music: null = bars, "wave" or "off"
         public string Paper, Ink;   // a note's own colors, or null for the usual ones
         public int Count, Goal; public double Length, Before; public DateTime? Started; public readonly List<Item> Items = new List<Item>(); public readonly List<Part> Parts = new List<Part>();
         public double X = 1, Y = 0, Scale = 1;   // place as a part of the free screen, like Spot
@@ -25,10 +29,10 @@ namespace GameChat
         public Pin Copy() { return new Pin { Message = new Message() }.Set(this); }
         public Pin Set(Pin o)
         {
-            Game = o.Game; File = o.File; Kind = o.Kind; At = o.At; Day = o.Day; Utc = o.Utc; Count = o.Count; Goal = o.Goal; Length = o.Length; Before = o.Before; Started = o.Started; Paper = o.Paper; Ink = o.Ink; Message.Text = o.Message.Text;
+            Game = o.Game; File = o.File; Kind = o.Kind; At = o.At; Plain = o.Plain; Day = o.Day; Utc = o.Utc; Count = o.Count; Goal = o.Goal; Length = o.Length; Before = o.Before; Started = o.Started; Paper = o.Paper; Ink = o.Ink; Form = o.Form; Hollow = o.Hollow; Thick = o.Thick; Turn = o.Turn; Message.Text = o.Message.Text;
             Items.Clear(); foreach (var i in o.Items) Items.Add(new Item { Text = i.Text, Done = i.Done }); Parts.Clear(); foreach (var x in o.Parts) Parts.Add(x.Copy()); return Look(o);
         }
-        public Pin Look(Pin o) { X = o.X; Y = o.Y; Scale = o.Scale; Fade = o.Fade; Hide = o.Hide; Up = o.Up; Down = o.Down; foreach (var x in Parts) { var was = o.Parts.FirstOrDefault(y => y.Id == x.Id); if (was != null) x.Key = was.Key; } return this; }
+        public Pin Look(Pin o) { Visual = o.Visual; X = o.X; Y = o.Y; Scale = o.Scale; Fade = o.Fade; Back = o.Back; Wide = o.Wide; Tall = o.Tall; Hide = o.Hide; Up = o.Up; Down = o.Down; foreach (var x in Parts) { var was = o.Parts.FirstOrDefault(y => y.Id == x.Id); if (was != null) x.Key = was.Key; } return this; }
         public IEnumerable<string> Keys { get { return new[] { Up, Down }.Concat(Parts.Select(x => x.Key)).Where(k => k != null); } }
         public void Lose(string key) { if (Up == key) Up = null; if (Down == key) Down = null; foreach (var x in Parts) if (x.Key == key) x.Key = null; }
     }
@@ -52,10 +56,11 @@ namespace GameChat
                 var file = Str(p, "file"); if (file != null) pin.File = Path.GetFileName(file);
                 if (Str(p, "url") != null || file != null) pin.Message.Picture = new Picture { Url = Str(p, "url"), Name = Str(p, "picture") ?? "", W = Num(p, "w"), H = Num(p, "h") };
                 if (p.ContainsKey("fade")) pin.Fade = Math.Max(.15, Math.Min(1, Num(p, "fade")));
+                if (p.ContainsKey("back")) pin.Back = Part(p, "back");
                 var kind = Str(p, "kind"); if (kind != null)
                 {
                     if (!Widget.Kinds.Contains(kind) && kind != "plan") continue;   // from a newer version
-                    pin.Kind = kind; pin.Hide = Widget.Quiet(kind); pin.At = p.ContainsKey("at") ? (int)Math.Max(-1, Math.Min(1439, Num(p, "at"))) : -1; pin.Day = p.ContainsKey("day") ? (int)Math.Max(-1, Math.Min(6, Num(p, "day"))) : -1; object utc; pin.Utc = p.TryGetValue("utc", out utc) && utc is bool && (bool)utc; pin.Paper = Widget.Color(Str(p, "paper")); pin.Ink = Widget.Color(Str(p, "ink")); pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
+                    pin.Kind = kind; pin.Hide = Widget.Quiet(kind); pin.At = p.ContainsKey("at") ? (int)Math.Max(-1, Math.Min(1439, Num(p, "at"))) : -1; pin.Day = p.ContainsKey("day") ? (int)Math.Max(-1, Math.Min(6, Num(p, "day"))) : -1; object utc; pin.Utc = p.TryGetValue("utc", out utc) && utc is bool && (bool)utc; pin.Plain = p.TryGetValue("plain", out utc) && utc is bool && (bool)utc; pin.Paper = Widget.Color(Str(p, "paper")); pin.Ink = Widget.Color(Str(p, "ink")); pin.Form = Widget.Forms.FirstOrDefault(x => x == Str(p, "form")) ?? "box"; if (kind == "shape") { pin.Hollow = p.TryGetValue("hollow", out utc) && utc is bool && (bool)utc; pin.Thick = Math.Max(1, Math.Min(60, Num(p, "thick"))); pin.Turn = Math.Max(0, Math.Min(360, Num(p, "turn"))); pin.Wide = Math.Max(6, Math.Min(8000, Num(p, "wide"))); pin.Tall = Math.Max(6, Math.Min(8000, Num(p, "tall"))); } pin.Visual = new[] { "wave", "off" }.FirstOrDefault(x => x == Str(p, "visual")); pin.Up = Key(p, "up"); pin.Down = Key(p, "down"); pin.Count = Whole(p, "count", 0); pin.Goal = Whole(p, "goal", 1); pin.Length = Whole(p, "length", 0); pin.Before = Math.Max(0, Math.Min(1e6, Num(p, "before")));
                     DateTime t; if (DateTime.TryParse(Str(p, "started"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out t)) pin.Started = t.ToUniversalTime();
                     object items; p.TryGetValue("items", out items); foreach (var i in (items as object[] ?? new object[0]).OfType<Json>().Take(50)) { object done; i.TryGetValue("done", out done); pin.Items.Add(new Item { Text = Str(i, "text") ?? "", Done = done is bool && (bool)done }); }
                     object parts; p.TryGetValue("parts", out parts); foreach (var x in (parts as object[] ?? new object[0]).OfType<Json>().Take(Own.Parts))
@@ -100,9 +105,9 @@ namespace GameChat
             lock (gate)
             {
                 Directory.CreateDirectory(folder);
-                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide } }; if (p.Kind == null) j["fade"] = p.Fade; if (p.Kind != null)
+                var list = all.Select(p => { var j = new Json { { "game", p.Game }, { "x", p.X }, { "y", p.Y }, { "scale", p.Scale }, { "name", p.Message.Name }, { "text", p.Message.Text }, { "file", p.File }, { "hide", p.Hide }, { "fade", p.Fade } }; if (p.Back != 1) j["back"] = p.Back; if (p.Kind != null)
                     {
-                        j["kind"] = p.Kind; if (p.Paper != null) j["paper"] = p.Paper; if (p.Ink != null) j["ink"] = p.Ink; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+                        j["kind"] = p.Kind; if (p.Kind == "shape") { j["form"] = p.Form; j["hollow"] = p.Hollow; j["thick"] = p.Thick; j["turn"] = p.Turn; j["wide"] = p.Wide; j["tall"] = p.Tall; } if (p.Plain) j["plain"] = true; if (p.Visual != null) j["visual"] = p.Visual; if (p.Paper != null) j["paper"] = p.Paper; if (p.Ink != null) j["ink"] = p.Ink; j["at"] = p.At; j["day"] = p.Day; j["utc"] = p.Utc; j["up"] = p.Up; j["down"] = p.Down; j["count"] = p.Count; j["goal"] = p.Goal; j["length"] = p.Length; j["before"] = p.Before; j["started"] = p.Started == null ? null : p.Started.Value.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
                         j["items"] = p.Items.Select(i => new Json { { "text", i.Text }, { "done", i.Done } }).ToArray();
                         if (p.Kind == "own") j["parts"] = p.Parts.Select(x => new Json { { "id", x.Id }, { "type", x.Type }, { "text", x.Text }, { "of", x.Of }, { "key", x.Key }, { "big", x.Big }, { "count", x.Count }, { "most", x.Most }, { "steps", x.Steps.Select(s => new Json { { "of", s.Of }, { "set", s.Set }, { "by", s.By } }).ToArray() } }).ToArray();
                     }

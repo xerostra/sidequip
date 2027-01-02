@@ -23,13 +23,16 @@ namespace GameChat
     // What the chat looks like. Used both over the game and in the settings preview.
     public class ChatView : Border
     {
-        class Line { public Message Message; public Border Plate, Frame, Face, Strip, Disc, Track, Played; public TextBlock Time, Title; public string Sign; public bool Follows; public Image Image; public TextBlock Text, Wait; public Run Who, Gap; public bool Own, Asked, Failed; public DateTime Until, Fading = DateTime.MaxValue; }
+        class Line { public Message Message; public Border Plate, Frame, Face, Strip, Disc, Track, Played; public TextBlock Time, Title; public string Sign; public bool Follows, Kept; public Image Image; public TextBlock Text, Wait; public Run Who, Gap; public bool Own, Asked, Failed; public DateTime Until, Fading = DateTime.MaxValue; }
 
         const int MaxLines = 100, MaxWhilePlaying = 6, FadeMs = 450;
         public static bool Still;   // the system asks for less motion
 
         public readonly TextBox Input = new TextBox { Name = "ChatInput" };
         public int FadeSeconds = 8;
+        int latest;   // so many of the last messages never leave while playing, as words without anything behind them; 0 = every message comes and goes
+        public int Latest { get { return latest; } set { if (latest == value) return; latest = value; if (open) Keep(); else SetOpen(false); } }
+        bool Plain { get { return latest > 0 && !open; } }
         public Func<Picture, Task<Bitmap>> Loader;   // null = pictures are shown as text
         public event Action Idle;            // nothing left to show
         public event Action<string> Picked;  // an emoji suggestion was clicked
@@ -81,7 +84,7 @@ namespace GameChat
         }
 
         public string Hint { set { hint.Text = value; } }
-        public string Who { get { return Label(who).Text; } set { Label(who).Text = value; ((Path)((StackPanel)who.Child).Children[0]).Data = Style.Shape(value == "Only you" ? "me" : value.StartsWith("To ") ? "us" : "whisper"); } }
+        public string Who { get { return Label(who).Text; } set { Label(who).Text = value; var i = (Path)((StackPanel)who.Child).Children[0]; i.Data = Style.Shape(value == "Only you" ? "me" : value.StartsWith("To ") ? "us" : "whisper", i.Width); } }
 
         public double TextSize
         {
@@ -100,8 +103,8 @@ namespace GameChat
 
         void Fit(Line l)
         {
-            bool soft = Style.Soft(theme); double face = l.Face != null && theme.Faces ? size * 1.8 : 0; l.Text.FontSize = size; l.Plate.Padding = soft ? new Thickness(size * .35, size * .25, size * .6, size * .28) : new Thickness(size * .5, size * .14, size * .5, size * .2);
-            if (l.Face != null) { l.Face.IsVisible = theme.Faces; l.Face.Width = l.Face.Height = size * 1.35; l.Face.CornerRadius = new CornerRadius(size * .675); l.Face.Margin = new Thickness(0, 0, size * .45, 0); ((TextBlock)l.Face.Child).FontSize = size * .76; }
+            bool soft = Style.Soft(theme); bool faces = theme.Faces && !Plain; double face = l.Face != null && faces ? size * 1.8 : 0; l.Text.FontSize = size; l.Plate.Padding = soft ? new Thickness(size * .35, size * .25, size * .6, size * .28) : new Thickness(size * .5, size * .14, size * .5, size * .2);
+            if (l.Face != null) { l.Face.IsVisible = faces; l.Face.Width = l.Face.Height = size * 1.35; l.Face.CornerRadius = new CornerRadius(size * .675); l.Face.Margin = new Thickness(0, 0, size * .45, 0); ((TextBlock)l.Face.Child).FontSize = size * .76; }
             else if (soft) l.Plate.Padding = new Thickness(size * .6, size * .25, size * .6, size * .28);
             // Someone going on talking reads as one block. A picture without words needs no empty line above it.
             if (soft && open && l.Follows) l.Plate.Padding = new Thickness(l.Plate.Padding.Left, size * .02, size * .6, size * .06);
@@ -136,12 +139,17 @@ namespace GameChat
 
         bool Same(Line l) { return open && theme.Faces && l.Follows; }   // the name is already above it
 
+        // Words without a plate are over anything at all, so they get what they stand out from: dark around light letters, light around dark ones.
+        IEffect Outline() { return Around(Color.Parse(theme.Text)); }
+        // Keeps words of this color readable on anything.
+        public static IEffect Around(Color c) { bool light = .299 * c.R + .587 * c.G + .114 * c.B > 140; return new DropShadowEffect { BlurRadius = 5, OffsetX = light ? 1 : 0, OffsetY = light ? 1 : 0, Color = light ? Colors.Black : Colors.White, Opacity = 1 }; }
+
         void Dress(Line l)
         {
             Fit(l);
             l.Text.Foreground = Paint(l.Message.Name == null ? theme.Notice : l.Message.Whisper != null ? theme.Accent : theme.Text);
             l.Text.FontWeight = theme.BoldText ? FontWeight.SemiBold : FontWeight.Normal;
-            l.Text.Effect = theme.Shadow ? new DropShadowEffect { BlurRadius = 4, OffsetX = 1, OffsetY = 1, Color = Colors.Black, Opacity = 1 } : null;
+            l.Text.Effect = Plain ? Outline() : theme.Shadow ? new DropShadowEffect { BlurRadius = 4, OffsetX = 1, OffsetY = 1, Color = Colors.Black, Opacity = 1 } : null;
             if (l.Who != null)
             {
                 l.Who.Foreground = l.Gap.Foreground = Paint(ColorOf(l));
@@ -149,8 +157,8 @@ namespace GameChat
                 l.Face.Background = Paint(ColorOf(l)); ((TextBlock)l.Face.Child).Foreground = Style.On(ColorOf(l)); l.Face.Opacity = same ? 0 : 1; l.Face.Height = same ? 1 : size * 1.35;
             }
             l.Plate.Margin = new Thickness(0, Style.Soft(theme) ? open && !l.Follows ? size * .15 : open ? 0 : 2 : 1, 0, Style.Soft(theme) && open ? 0 : 1);
-            l.Plate.CornerRadius = new CornerRadius(theme.Corner); l.Plate.BorderThickness = new Thickness(theme.Edge == null ? 0 : 1);
-            l.Plate.Background = open ? null : Paint(theme.Plate); l.Plate.BorderBrush = open ? null : Paint(theme.Edge);
+            l.Plate.CornerRadius = new CornerRadius(theme.Corner); l.Plate.BorderThickness = new Thickness(theme.Edge == null || Plain ? 0 : 1);
+            l.Plate.Background = open || Plain ? null : Paint(theme.Plate); l.Plate.BorderBrush = open || Plain ? null : Paint(theme.Edge);
             if (l == chosen) { l.Plate.BorderThickness = new Thickness(1); l.Plate.BorderBrush = Paint(theme.Accent); l.Plate.Background = Paint(theme.Field); }
             if (l.Frame != null) { l.Frame.Background = l.Image.Source == null ? Paint(theme.Field) : null; l.Wait.Foreground = Paint(theme.Notice); }
         }
@@ -259,7 +267,7 @@ namespace GameChat
                 if (old) l.Plate.IsVisible = false;
                 else { Trim(); clock.Start(); if (theme.Motion == "slide" && !Still) SlideIn(l.Plate); }
             }
-            if (own) reading = false; if (!open) Load(l); if (chosen == null) ToEnd();
+            Keep(); if (own) reading = false; if (!open && l.Plate.IsVisible) Load(l); if (chosen == null) ToEnd();
         }
 
         // Takes everything of one account off the screen.
@@ -271,6 +279,17 @@ namespace GameChat
             if (chosen != null && which(chosen)) SetChosen(null); hovered = null; tools.IsVisible = false;
             foreach (var l in lines.Where(which).ToArray()) { lines.Remove(l); stack.Children.Remove(l.Plate); }
             for (int i = 0; i < lines.Count; i++) { bool f = i > 0 && lines[i].Message.Name != null && lines[i - 1].Message.Name == lines[i].Message.Name && lines[i - 1].Message.Whisper == lines[i].Message.Whisper; if (lines[i].Follows != f) { lines[i].Follows = f; Dress(lines[i]); } }
+            Keep();
+        }
+
+        // Which ones are the last few. Those show, and the one they push out goes.
+        void Keep()
+        {
+            int n = 0; for (int i = lines.Count - 1; i >= 0; i--)
+            {
+                var l = lines[i]; bool was = l.Kept; l.Kept = latest > 0 && l.Message.Name != null && n++ < latest; if (!Plain || l.Message.Name == null) continue;
+                if (!l.Kept) { if (was || l.Plate.IsVisible) l.Plate.IsVisible = false; } else if (!l.Plate.IsVisible) { l.Plate.Opacity = 1; l.Plate.IsVisible = true; Load(l); }
+            }
         }
 
         static void SlideIn(Border plate)
@@ -284,16 +303,16 @@ namespace GameChat
         void Scrolled() { UpdateLayout(); reading = scroll.Offset.Y < scroll.Extent.Height - scroll.Viewport.Height - 3; LoadSeen(); }
         void ToEnd() { if (ending || reading) return; ending = true; Dispatcher.UIThread.Post(() => { ending = false; UpdateLayout(); scroll.ScrollToEnd(); LoadSeen(); }, DispatcherPriority.Loaded); }
 
-        void Trim() { int n = 0; foreach (var l in Enumerable.Reverse(lines)) if (l.Plate.IsVisible && ++n > MaxWhilePlaying) l.Plate.IsVisible = false; }
+        void Trim() { int n = 0; foreach (var l in Enumerable.Reverse(lines)) if (!l.Kept && l.Plate.IsVisible && ++n > MaxWhilePlaying) l.Plate.IsVisible = false; }
 
         public void SetOpen(bool value)
         {
             chosen = null; reading = false; open = value; Frame(); box.Opacity = open ? 1 : 0; box.IsHitTestVisible = open; if (!open) Suggest(null);
             var now = DateTime.UtcNow;
-            foreach (var l in lines)
+            Keep(); foreach (var l in lines)
             {
                 l.Plate.Transitions = null; l.Plate.Opacity = 1; l.Fading = DateTime.MaxValue; Dress(l);
-                l.Plate.IsVisible = open || l.Until > now; if (!open) Load(l);
+                l.Plate.IsVisible = open || (latest > 0 && l.Message.Name != null ? l.Kept : l.Until > now); if (!open) Load(l);
             }
             hovered = null; tools.IsVisible = false; if (!open) Attach(null, null);
             if (open) clock.Stop(); else { Trim(); clock.Start(); caret.IsVisible = false; }
@@ -303,10 +322,10 @@ namespace GameChat
         // Each message leaves on its own schedule instead of the whole chat vanishing at once.
         public void Expire(DateTime now)
         {
-            bool any = false;
+            bool any = false, kept = false;
             foreach (var l in lines)
             {
-                if (!l.Plate.IsVisible) continue;
+                if (!l.Plate.IsVisible) continue; if (l.Kept) { kept = true; continue; }
                 if (l.Until <= now && l.Fading == DateTime.MaxValue)
                 {
                     if (theme.Motion == "none" || Still) { l.Plate.IsVisible = false; continue; }
@@ -316,7 +335,7 @@ namespace GameChat
                 else if (l.Fading <= now) { l.Plate.IsVisible = false; continue; }
                 any = true;
             }
-            if (!any) { clock.Stop(); if (Idle != null) Idle(); }
+            if (!any) { clock.Stop(); if (!kept && Idle != null) Idle(); }
         }
 
         public int ShownLines { get { return lines.Count(l => l.Plate.IsVisible); } }

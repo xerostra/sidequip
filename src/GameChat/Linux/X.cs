@@ -99,6 +99,7 @@ namespace GameChat.Linux
         [DllImport(Test)] public static extern int XTestFakeButtonEvent(IntPtr d, uint button, int down, ulong delay);
         [DllImport(Test)] public static extern int XTestFakeRelativeMotionEvent(IntPtr d, int x, int y, ulong delay);
         [DllImport(Fixes)] public static extern int XFixesQueryExtension(IntPtr d, out int ev, out int error);
+        [DllImport(X11)] public static extern int XWarpPointer(IntPtr d, ulong from, ulong to, int x, int y, uint w, uint h, int toX, int toY);
         [DllImport(Fixes)] public static extern void XFixesHideCursor(IntPtr d, ulong w);
         [DllImport(Fixes)] public static extern void XFixesShowCursor(IntPtr d, ulong w);
         [DllImport(Fixes)] public static extern int XFixesQueryVersion(IntPtr d, ref int major, ref int minor);

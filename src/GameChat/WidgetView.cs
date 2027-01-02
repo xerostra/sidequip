@@ -21,7 +21,7 @@ namespace GameChat
 
         readonly Theme theme; readonly bool soft; IBrush ink, letters; readonly TextEdit edit = new TextEdit(); readonly StackPanel all = new StackPanel { MinWidth = 214 };
         readonly Dictionary<string, string> said = new Dictionary<string, string>();
-        readonly Pin pin; Item item; string kind, at, asking, up, down, trouble = ""; Border lit; Act pressed; TextBox engine; bool syncing, selecting;
+        readonly Pin pin; bool plain; Item item; string kind, at, asking, up, down, trouble = ""; Border lit; Act pressed; TextBox engine; bool syncing, selecting;
 
         public event Action Closed, Grown; public event Action<Pin> Changed; public event Action<bool> KeyAsked;
         public Func<string, string> Refuse = k => null;   // why a key can't be had
@@ -29,10 +29,10 @@ namespace GameChat
         // With an item it changes that line of a note, otherwise it adds lines.
         public WidgetView(Theme theme, Pin pin, Item item)
         {
-            this.theme = theme; soft = Style.Soft(theme); kind = pin.Kind; this.pin = pin; this.item = item; Padding = new Thickness(14, 12, 14, 13); BorderThickness = new Thickness(2); BorderBrush = Ink(theme.Accent); CornerRadius = new CornerRadius(theme.Corner);
-            paper = pin.Paper; words = pin.Ink; Recolor();
+            this.theme = theme; soft = Style.Soft(theme); kind = pin.Kind; this.pin = pin; this.item = item; if (Shape) { was = pin.Copy(); picking = "words"; } Padding = new Thickness(14, 12, 14, 13); BorderThickness = new Thickness(2); BorderBrush = Ink(theme.Accent); CornerRadius = new CornerRadius(theme.Corner);
+            paper = pin.Paper; words = pin.Ink; plain = pin.Plain; Recolor();
             TextElement.SetFontFamily(this, Style.Font(theme.Font)); Child = all; up = pin.Up; down = pin.Down;
-            said["name"] = pin.Message.Text; said["now"] = pin.Count.ToString(); said["goal"] = pin.Goal.ToString(); said["time"] = kind == "clock" ? Widget.TimeTyped(pin.At) : kind == "reset" ? Widget.ResetTyped(pin) : kind == "break" ? Widget.Long((int)pin.Length / 60) : Widget.Clock(pin.Length); said["line"] = item == null ? "" : item.Text; if (Own) { was = pin.Copy(); all.MinWidth = Broad; } if (Widget.Bare(kind)) Build(); else Begin(Fields[0]);
+            said["name"] = pin.Message.Text; said["now"] = pin.Count.ToString(); said["goal"] = pin.Goal.ToString(); said["time"] = kind == "clock" ? Widget.TimeTyped(pin.At) : kind == "reset" ? Widget.ResetTyped(pin) : kind == "break" ? Widget.Long((int)pin.Length / 60) : Widget.Clock(pin.Length); said["line"] = item == null ? "" : item.Text; if (Own) { was = pin.Copy(); all.MinWidth = Broad; } if (Shape) Aim(); if (Widget.Bare(kind)) Build(); else Begin(Fields[0]);
         }
 
         // ---- A note's colors: its paper and its words, any color there is
@@ -42,15 +42,31 @@ namespace GameChat
         string Paper { get { return kind != "note" ? null : paper ?? (soft ? Style.ColorOf(theme, pin.Items.Count == 0 ? "note" : pin.Items[0].Text) : null); } }
         static string Hex(Color c) { return "#" + c.R.ToString("X2") + c.G.ToString("X2") + c.B.ToString("X2"); }
         string Picked { get { return Hex(picking == "paper" ? ((ISolidColorBrush)Background).Color : ((ISolidColorBrush)letters).Color); } }
-        void Recolor() { var p = Paper; ink = p == null ? Ink(theme.Text) : Style.On(p); letters = words == null ? ink : Ink(words) /* only the lines, so the buttons can always be read */; var c = Color.Parse(p ?? theme.Panel ?? theme.Plate ?? Style.Ink); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable(); }
+        void Recolor() { var p = Paper; ink = p == null ? Ink(theme.Text) : Style.On(p); letters = words == null ? Shape ? Ink(theme.Accent) : ink : Ink(words) /* only the lines, so the buttons can always be read */; var c = Color.Parse(p ?? theme.Panel ?? theme.Plate ?? Style.Ink); Background = new SolidColorBrush(new Color(255, c.R, c.G, c.B)).ToImmutable(); }
         void Aim() { var h = Color.Parse(Picked).ToHsv(); if (h.S > 0 && h.V > 0) hue = h.H; strong = h.S; bright = h.V; said["hex"] = Picked; if (at == "hex") { edit.Set(said["hex"]); Push(); } }   // gray has no hue, so the last one stays
-        void Paint(string c) { if (picking == "paper") paper = c; else words = c; Recolor(); }
+        void Paint(string c) { if (picking == "paper") paper = c; else words = c; Recolor(); if (Shape) { pin.Ink = words; See(); } }
         void Mix() { Paint(Hex(new HsvColor(1, hue, strong, bright).ToRgb())); said["hex"] = Picked; if (at == "hex") { edit.Set(said["hex"]); Push(); } Build(); }
         void Pick(string which) { if (at == "hex") Begin("line"); picking = picking == which ? null : which; if (picking != null) Aim(); Build(); }
 
+        bool Shape { get { return kind == "shape"; } }
+        void Reform(Action a) { Keep(); a(); See(); Build(); }
+        void DrawShape()
+        {
+            var forms = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 }; all.Children.Add(forms);
+            foreach (var x in Widget.Forms) { var f = x; forms.Children.Add(Chip("", pin.Form == f, () => Reform(() => pin.Form = f), f == "cross" ? "plus" : f)); }
+            if (!Figure.Open(pin.Form)) all.Children.Add(Row(Chip("Filled", !pin.Hollow, () => Reform(() => pin.Hollow = false)), Chip("Outline", pin.Hollow, () => Reform(() => pin.Hollow = true))));
+            if (Figure.Open(pin.Form) || pin.Hollow) Slider("Thickness", Math.Round(pin.Thick) + "", (pin.Thick - 1) / 39, v => pin.Thick = Math.Round(1 + v * 39)); if (pin.Form != "circle") Slider("Turned", Math.Round(pin.Turn) + "\u00B0", pin.Turn / 360, v => pin.Turn = Math.Round(v * 72) * 5);
+            DrawColors();
+        }
+        void Slider(string what, string now, double at, Action<double> set)
+        {
+            var n = Words(now, 13, .8); n.HorizontalAlignment = HorizontalAlignment.Right; var t = Words(what, 13); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(new Panel { Width = Wide, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Children = { t, n } }); at = Math.Max(0, Math.Min(1, at));
+            all.Children.Add(new Border { Width = Wide, Height = 20, Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left, Tag = new Act { Slide = p => Reform(() => set(Part(p.X - 7, Wide - 14))) }, Child = new Panel { IsHitTestVisible = false, Children = { new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Tint(.16) }, new Border { Height = 6, Width = 7 + at * (Wide - 14), CornerRadius = new CornerRadius(3), Background = Ink(theme.Accent), HorizontalAlignment = HorizontalAlignment.Left }, new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), Background = Ink(theme.Accent), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(at * (Wide - 14), 0, 0, 0) } } } });
+        }
+
         void DrawColors()
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) }; all.Children.Add(row);
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) }; if (!Shape) all.Children.Add(row);
             foreach (var w in new[] { "paper", "words" }) { var which = w; var c = Chip(which == "paper" ? "Paper color" : "Text color", picking == which, () => Pick(which)); ((StackPanel)c.Child).Children.Insert(0, new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), BorderBrush = Tint(.5), Background = which == "paper" ? Background : letters, VerticalAlignment = VerticalAlignment.Center }); row.Children.Add(c); }
             if (picking == null) return; Func<double, double, bool, Border> dot = (x, y, light) => new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(2.5), BorderBrush = light ? Brushes.White : Ink(Style.Ink), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(x, y, 0, 0), IsHitTestVisible = false };
             Func<bool, IBrush, IBrush, IBrush> fade = (down, a, b) => new LinearGradientBrush { StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = down ? new RelativePoint(0, 1, RelativeUnit.Relative) : new RelativePoint(1, 0, RelativeUnit.Relative), GradientStops = { new GradientStop(((ISolidColorBrush)a).Color, 0), new GradientStop(((ISolidColorBrush)b).Color, 1) } };
@@ -67,7 +83,7 @@ namespace GameChat
 
         static IBrush Ink(string c) { return ChatView.Paint(c); }
         IBrush Tint(double how) { var c = ((ISolidColorBrush)ink).Color; return new SolidColorBrush(new Color((byte)(255 * how), c.R, c.G, c.B)).ToImmutable(); }
-        string[] Fields { get { return Own ? OwnFields : kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "clock" || kind == "reset" ? new[] { "name", "time" } : kind == "break" ? new[] { "time" } : kind == "note" ? picking == null ? new[] { "line" } : new[] { "line", "hex" } : Widget.Bare(kind) ? new string[0] : new[] { "name" }; } }
+        string[] Fields { get { return Own ? OwnFields : Shape ? new[] { "hex" } : kind == "counter" ? new[] { "name", "now" } : kind == "goal" ? new[] { "name", "now", "goal" } : kind == "countdown" ? new[] { "name", "time" } : kind == "clock" || kind == "reset" ? new[] { "name", "time" } : kind == "break" ? new[] { "time" } : kind == "note" ? picking == null ? new[] { "line" } : new[] { "line", "hex" } : Widget.Bare(kind) ? new string[0] : new[] { "name" }; } }
         bool Timed { get { return kind == "countdown" || kind == "stopwatch"; } }
         public string Kind { get { return kind; } }
         public string Typing { get { return edit.Text; } }
@@ -108,11 +124,13 @@ namespace GameChat
                 foreach (var i in pin.Items) { if (i == item) { all.Children.Add(Box("line", 236, 15, "")); put = true; continue; } var t = Words(i.Text, 15, i.Done ? .55 : 1); t.Foreground = letters; t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(8, 2, 0, 2); if (i.Done) t.TextDecorations = TextDecorations.Strikethrough; var to = i; all.Children.Add(new Border { Child = t, CornerRadius = Style.Round(theme, 8), Background = Brushes.Transparent, Tag = new Act { Click = () => Go(to) } }); }
                 if (!put) all.Children.Add(Box("line", 236, 15, pin.Items.Count == 0 ? "Come back to the locked door" : "Next line")); DrawColors();
             }
+            else if (Shape) DrawShape();
             else if (Widget.Bare(kind)) { var t = Words(kind == "volume" ? "Volume" : kind == "music" ? "Music" : "Microphone", 15); t.FontWeight = FontWeight.SemiBold; t.Margin = new Thickness(1, 0, 0, 2); t.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(t); if (kind == "volume") { KeyRow("up", "plus", "turns it up"); KeyRow("down", "minus", "turns it down"); } else if (kind == "music") { KeyRow("up", "play", "plays and pauses"); KeyRow("down", "next", "goes to the next song"); } else KeyRow("up", "micoff", "mutes and unmutes"); }
             else if (kind == "clock" || kind == "reset" || kind == "break")
             {
                 if (kind != "break") { var name = Box("name", 214, 15, "Name it"); name.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(name); } var ask = Words(kind == "clock" ? "Remind me every day at" : kind == "reset" ? "It starts over at" : "Remind me to rest after", 13); ask.Margin = new Thickness(1, 8, 0, 3); ask.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(ask);
                 var time = Box("time", 214, kind == "reset" ? 22 : 32, kind == "clock" ? Widget.TimeTyped(23 * 60) : kind == "reset" ? "Tue 15:00 UTC" : "1 h"); time.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(time);
+                if (kind == "clock") { var played = Chip("How long you've been playing", !plain, () => { Keep(); plain = !plain; Build(); }, plain ? null : "check"); played.HorizontalAlignment = HorizontalAlignment.Left; played.Margin = new Thickness(0, 8, 0, 0); all.Children.Add(played); }
             }
             else
             {
@@ -122,33 +140,33 @@ namespace GameChat
                 all.Children.Add(row); if (Timed) KeyRow("up", "play", "starts and pauses it"); else { KeyRow("up", "plus", "adds one"); KeyRow("down", "minus", "takes one away"); }
             }
             if (trouble != "") { var t = Words(trouble, 13); t.FontWeight = FontWeight.SemiBold; t.MaxWidth = 236; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
-            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : pin.Items.Count > 0 ? "Click a line to change it" : "Enter goes to the next line"  : kind == "clock" ? "You also hear about it 10 minutes before. Leave the time empty for just a clock." : kind == "reset" ? "Put a day in front for a weekly one. UTC is world time; without it, it's your own." : kind == "break" ? "Counts only while you're at the PC" : "Keys work while the chat is closed", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
+            else { var t = Words(kind == "note" ? item != null ? "Empty removes the line" : pin.Items.Count > 0 ? "Click a line to change it" : "Enter goes to the next line"  : kind == "clock" ? "You also hear about it 10 minutes before. Leave the time empty for just a clock." : kind == "reset" ? "Put a day in front for a weekly one. UTC is world time; without it, it's your own." : kind == "break" ? "Counts only while you're at the PC" : Shape ? "Drag its corners to stretch it. Shift keeps its proportions." : "Keys work while the chat is closed", 12, .75); t.MaxWidth = 214; t.HorizontalAlignment = HorizontalAlignment.Left; t.Margin = new Thickness(1, 7, 0, 0); all.Children.Add(t); }
             var done = Chip("Done", true, Finish); done.HorizontalAlignment = HorizontalAlignment.Left; done.Margin = new Thickness(0, 8, 0, 0); all.Children.Add(done); if (Grown != null) Grown();
         }
 
         // ---- Doing things
 
-        void Close() { if (Own && !kept) { pin.Set(was); See(); } if (Closed != null) Closed(); }
+        void Close() { if (was != null && !kept) { pin.Set(was); See(); } if (Closed != null) Closed(); }
         void Keep() { if (Own) { KeepOwn(); return; } if (at == "hex") { var c = Widget.Color(edit.Text); if (c != null && c != Picked) Paint(c); Aim(); } else if (at != null) said[at] = edit.Text; }
         void Begin(string f) { Keep(); at = f; if (Own) said[f] = Said(f); edit.Max = Own && f != "name" ? Room(f) : f == "hex" ? 7 : f == "line" ? 200 : f == "name" ? 60 : 14; edit.Set(said[f]); edit.SelectAll(); Push(); Build(); }
 
         // Also when clicking somewhere else. It stays open when something needs another look.
         public void Finish()
         {
-            if (Own) { FinishOwn(); return; } Keep(); trouble = "";
+            if (Own) { FinishOwn(); return; } Keep(); trouble = ""; if (Shape) { kept = true; Changed(pin); Close(); return; }
             if (kind == "note")
             {
                 pin.Paper = paper; pin.Ink = words; var t = Emoji.Expand(said["line"].Trim()); if (item != null) { if (t == "") pin.Items.Remove(item); else item.Text = t; } else if (t != "" && Widget.AddLines(pin, t) == 0) { trouble = "A note can have 50 lines. Clear some first."; Build(); return; }
                 Changed(pin); Close(); return;
             }
             trouble = Widget.Fill(pin, Emoji.Expand(said["name"]), said["now"], said["goal"], said["time"]) ?? ""; if (trouble != "") { Build(); return; }
-            pin.Up = up; pin.Down = Timed || kind == "microphone" ? null : down; Changed(pin); Close();
+            pin.Plain = plain; pin.Up = up; pin.Down = Timed || kind == "microphone" ? null : down; Changed(pin); Close();
         }
 
         // Line after line, or a whole pasted list.
         public void Lines(string text)
         {
-            if (at == "hex") { Begin("line"); return; } if (kind != "note" || item != null || text.Trim() == "") { Finish(); return; }
+            if (Shape) { Finish(); return; } if (at == "hex") { Begin("line"); return; } if (kind != "note" || item != null || text.Trim() == "") { Finish(); return; }
             pin.Paper = paper; pin.Ink = words;
             trouble = Widget.AddLines(pin, Emoji.Expand(text)) == 0 ? "A note can have 50 lines. Clear some first." : ""; Changed(pin); if (trouble == "") { said["line"] = ""; at = null; } Begin("line");
         }
@@ -249,18 +267,18 @@ namespace GameChat
     {
         readonly List<PinCard> samples = new List<PinCard>(); readonly List<Border> tiles = new List<Border>(); readonly Border root; readonly Theme theme;
 
+        static Spectrum sample; static Spectrum Sample { get { if (sample != null) return sample; sample = new Spectrum(); for (int i = 0; i < Spectrum.Bars; i++) { double x = i / (double)Spectrum.Bars; sample.Level[i] = Math.Max(.08, (.9 - .6 * x) * (.62 + .38 * Math.Sin(i * 1.9) * Math.Cos(i * .7))); sample.Cap[i] = Math.Min(1, sample.Level[i] + .09); } return sample; } }
+
         public Tray(Theme t, double scale, PixelRect screen, int left, int top) : base("Timpa widgets")
         {
             Scale = scale; theme = t; bool soft = Style.Soft(t); var now = DateTime.UtcNow; double most = Math.Min(1240, screen.Width / scale - 32);
             Func<string, double, bool, TextBlock> words = (s, size, strong) => new TextBlock { Text = s, FontSize = size, FontWeight = strong ? FontWeight.SemiBold : FontWeight.Normal, Foreground = ChatView.Paint(strong ? t.Text : t.Notice), TextWrapping = TextWrapping.Wrap };
-            int across = Math.Max(2, Math.Min(7, (int)((most - 28) / 168))); var row = new UniformGrid { Columns = across, HorizontalAlignment = HorizontalAlignment.Left }; var texts = new[] { "Deaths 12", "Titanium 26/40", "Boss 5:00", "Lap", "Find the wall jump\nSell the relics", "Bed 23:00", "Weekly Tue 15:00 UTC", "", "", "", "", "", "Boss run" };
+            int across = Math.Max(2, Math.Min(5, (int)((most - 28) / 168))); var row = new UniformGrid { Columns = across, HorizontalAlignment = HorizontalAlignment.Left }; var texts = new[] { "Deaths 12", "Titanium 26/40", "Boss 5:00", "Lap", "Find the wall jump\nSell the relics", "Bed 23:00", "Weekly Tue 15:00 UTC", "", "", "", "", "", "", "Boss run" };
             for (int i = 0; i < Widget.Kinds.Length; i++)
             {
-                var kind = Widget.Kinds[i]; var p = Widget.Make(kind, texts[i]); p.Scale = kind == "performance" || kind == "own" ? .72 : .85; if (kind == "own") { p.Parts[0].Text = "Deaths"; p.Parts[0].Count = 7; Own.Add(p, "number"); p.Parts[1].Text = "Phase"; p.Parts[1].Count = 2; p.Parts[1].Most = 4; Own.Add(p, "bar"); } if (Widget.Timed(p)) p.Started = now.AddSeconds(-83); if (kind == "note") p.Items[0].Done = true;
-                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); if (kind == "break") { p.Started = now.AddMinutes(-37); c.Draw(); } if (kind == "microphone") c.Mic = "on"; if (kind == "music") { c.Song0 = new Song { Title = "Night Drive", Artist = "Rin and the Hosts", Playing = true, Length = 214, Was = 83 }; } if (kind == "performance") c.Load0 = new Load { Frames = 143, Graphics = .88, Processor = .34, Memory = 11.2, MemoryAll = 32 }; if (kind == "volume") c.Sounds = new[] { new Sound { Id = "a", Name = "This game", Level = .7, Game = true }, new Sound { Id = "b", Name = "Voice chat", Level = .9, Game = true } }; var look = (Control)c.Content; c.Content = null; var plate = (Border)((LayoutTransformControl)look).Child; if (soft && kind != "note") plate.Background = null;   // the tile is enough of a card
-                var fit = new Viewbox { Child = look, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-                var name = words(kind == "own" ? "Make your own" : char.ToUpperInvariant(kind[0]) + kind.Substring(1), 13, true); name.TextAlignment = TextAlignment.Center; name.Margin = new Thickness(0, 8, 0, 0); DockPanel.SetDock(name, Dock.Bottom);
-                var tile = new Border { Child = new DockPanel { Children = { name, fit } }, Height = 138, Width = 160, Padding = new Thickness(10, 10), Margin = new Thickness(0, 0, 8, 8), CornerRadius = Style.Round(t, 14), Tag = kind }; tiles.Add(tile); row.Children.Add(tile);
+                var kind = Widget.Kinds[i]; if (kind == "own") Tile("picture", Style.Icon("gallery", ChatView.Paint(t.Text), 52), words, row); var p = Widget.Make(kind, texts[i]); p.Scale = kind == "performance" || kind == "own" ? .72 : .85; if (kind == "own") { p.Parts[0].Text = "Deaths"; p.Parts[0].Count = 7; Own.Add(p, "number"); p.Parts[1].Text = "Phase"; p.Parts[1].Count = 2; p.Parts[1].Most = 4; Own.Add(p, "bar"); } if (Widget.Timed(p)) p.Started = now.AddSeconds(-83); if (kind == "note") p.Items[0].Done = true;
+                var c = new PinCard(p, t, screen, scale, null); samples.Add(c); if (kind == "break") { p.Started = now.AddMinutes(-37); c.Draw(); } if (kind == "microphone") c.Mic = "on"; if (kind == "music") { c.Hears = true; c.Heard = Sample; c.Song0 = new Song { Title = "Night Drive", Artist = "Rin and the Hosts", Playing = true, Length = 214, Was = 83 }; } if (kind == "performance") c.Load0 = new Load { Frames = 143, Graphics = .88, Processor = .34, Memory = 11.2, MemoryAll = 32 }; if (kind == "volume") c.Sounds = new[] { new Sound { Id = "a", Name = "This game", Level = .7, Game = true }, new Sound { Id = "b", Name = "Voice chat", Level = .9, Game = true } }; var look = (Control)c.Content; c.Content = null; var plate = (Border)((LayoutTransformControl)look).Child; if (soft && kind != "note") plate.Background = null;   // the tile is enough of a card
+                Tile(kind, look, words, row);
             }
             var title = words("Drag one onto your screen", 21, true); title.FontFamily = Style.Title(t); var only = words("Or click it. Only you see your widgets.", 13, false); only.Margin = new Thickness(0, 2, 0, 12); var pc = Color.Parse(t.Panel ?? t.Plate ?? Style.Ink);
             root = new Border { Child = new StackPanel { Children = { title, only, row } }, MaxWidth = most, Padding = new Thickness(20, 17, 12, 12), CornerRadius = new CornerRadius(t.Corner == 0 ? 0 : t.Corner + (soft ? 6 : 3)), Background = new SolidColorBrush(new Color(250, pc.R, pc.G, pc.B)).ToImmutable(), BorderThickness = new Thickness(soft ? 0 : 1), BorderBrush = ChatView.Paint(t.PanelEdge ?? t.Accent) };
@@ -268,6 +286,12 @@ namespace GameChat
             Position = new PixelPoint(Math.Max(screen.X + e, Math.Min(left - a.Width / 2, screen.Right - e - a.Width)), Math.Max(screen.Y + e, Math.Min(top, screen.Bottom - e - a.Height)));
         }
 
+        void Tile(string kind, Control look, Func<string, double, bool, TextBlock> words, UniformGrid row)
+        {
+            var fit = new Viewbox { Child = look, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+            var name = words(kind == "own" ? "Make your own" : char.ToUpperInvariant(kind[0]) + kind.Substring(1), 13, true); name.TextAlignment = TextAlignment.Center; name.Margin = new Thickness(0, 8, 0, 0); DockPanel.SetDock(name, Dock.Bottom);
+            var tile = new Border { Child = new DockPanel { Children = { name, fit } }, Height = 138, Width = 160, Padding = new Thickness(10, 10), Margin = new Thickness(0, 0, 8, 8), CornerRadius = Style.Round(theme, 14), Tag = kind }; tiles.Add(tile); row.Children.Add(tile);
+        }
         void Light(Border on) { foreach (var b in tiles) b.Background = Style.Tint(theme, b == on ? .2 : .07); }
         Border Under(PixelPoint p) { var at = new Point((p.X - Position.X) / Scale, (p.Y - Position.Y) / Scale); return tiles.FirstOrDefault(b => { var o = b.TranslatePoint(default(Point), root); return o != null && new Rect(o.Value, b.Bounds.Size).Contains(at); }); }
         public void Hover(PixelPoint p) { Light(Under(p)); }

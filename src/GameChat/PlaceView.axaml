@@ -11,7 +11,9 @@
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-6"/>
         <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-6"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-6"/></Panel>
     </Border>
-    <Rectangle x:Name="Around" Stroke="#F4F4F2" StrokeThickness="2" RadiusX="15" RadiusY="12" IsVisible="False" IsHitTestVisible="False"/>
+    <Panel x:Name="Around" IsVisible="False" IsHitTestVisible="False"><Rectangle Stroke="#F4F4F2" StrokeThickness="2" RadiusX="12" RadiusY="12"/>
+      <Panel x:Name="Grips"><Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-5"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-5"/>
+        <Rectangle Classes="grip" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-5"/><Rectangle Classes="grip" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-5"/></Panel></Panel>
     <TextBox x:Name="Words" Width="1" Height="1" MinWidth="1" MinHeight="1" Opacity="0" IsVisible="False" IsHitTestVisible="False" ClearSelectionOnLostFocus="False" AutomationProperties.Name="What you type into the widget"/>
     <Border x:Name="Bar" Background="{DynamicResource Ground}" BorderBrush="{DynamicResource Lifted}" BorderThickness="1" CornerRadius="14" Padding="14,12" Width="296" Cursor="Arrow">
       <StackPanel Spacing="9">
@@ -25,7 +27,9 @@
     </Border>
     <Border x:Name="Tools" Background="{DynamicResource Ground}" BorderBrush="{DynamicResource Lifted}" BorderThickness="1" CornerRadius="14" Padding="4" IsVisible="False" Cursor="Arrow">
       <StackPanel Orientation="Horizontal" Spacing="2">
-        <Button x:Name="Pinned" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Edit" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Fade" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Remove" Classes="more" Focusable="False" Padding="11,6" Content="Remove"/>
+        <Button x:Name="Pinned" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Edit" Classes="more" Focusable="False" Padding="11,6"/><Button x:Name="Back" Classes="more" Focusable="False" Padding="9,6"/><Button x:Name="Fade" Classes="more" Focusable="False" Padding="9,6"/>
+        <Button x:Name="Less" Classes="more" Focusable="False" Padding="10,6" Content="−" AutomationProperties.Name="Smaller"/><Button x:Name="Usual" Classes="more" Focusable="False" Padding="2,6" MinWidth="66" HorizontalContentAlignment="Center" AutomationProperties.Name="Back to the usual size"/><Button x:Name="More" Classes="more" Focusable="False" Padding="10,6" Content="+" AutomationProperties.Name="Bigger"/>
+       <Button x:Name="Remove" Classes="more" Focusable="False" Padding="11,6" Content="Remove"/>
       </StackPanel>
     </Border>
   </Canvas>

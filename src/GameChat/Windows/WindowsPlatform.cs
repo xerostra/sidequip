@@ -212,6 +212,12 @@ namespace GameChat.Windows
 
         [StructLayout(LayoutKind.Sequential)] struct CURSORINFO { public int size, flags; public IntPtr cursor; public int x, y; }
         [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CURSORINFO c);
+        [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [DllImport("Magnification.dll")] static extern bool MagInitialize();
+        [DllImport("Magnification.dll")] static extern bool MagShowSystemCursor(bool show);   // Windows shows it again by itself when we are gone
+        bool magnified;
+        public bool HidePointer() { return Ask(() => { try { return (magnified = magnified || MagInitialize()) && MagShowSystemCursor(false); } catch (DllNotFoundException) { return false; } }); }
+        public void ShowPointer(PixelPoint? at) { Ask(() => { if (at != null) SetCursorPos(at.Value.X, at.Value.Y); return MagShowSystemCursor(true); }); }
         public PixelPoint MouseAt(out bool showing) { var c = new CURSORINFO { size = Marshal.SizeOf<CURSORINFO>() }; GetCursorInfo(ref c); showing = c.flags == 1 && c.cursor != IntPtr.Zero; return new PixelPoint(c.x, c.y); }
 
         public string KeyLabel(string key)
@@ -238,6 +244,9 @@ namespace GameChat.Windows
         // Without a known player, the same as the media keys on a keyboard.
         public bool Media(string what, string player) { if (player != null) return Playing.Tell(player, what); byte k = (byte)(what == "next" ? 0xB0 : what == "previous" ? 0xB1 : 0xB3); keybd_event(k, 0, 1, IntPtr.Zero); keybd_event(k, 0, 3, IntPtr.Zero); return true; }
         public Song[] Songs() { return Playing.All(); }
+        public bool Hears { get { return true; } }
+        public Hearing Hear(string player) { return Listener.Player(player); }
+        public bool Switching { get { return KeyCatcher.IsDown(0x12); } }
         public Load Load(IntPtr window) { return Meter.Read(window); }
         public Player Play(string file, bool video) { return new WinPlayer().Start(file, video); }
         public void Chime() { MessageBeep(0x40); }

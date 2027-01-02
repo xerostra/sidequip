@@ -13,7 +13,8 @@ namespace GameChat
     public static class Widget
     {
         public const int Most = 999999999; const double Longest = 359999;   // 99:59:59
-        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "note", "clock", "reset", "break", "volume", "microphone", "music", "performance", "own" };
+        public static readonly string[] Kinds = { "counter", "goal", "countdown", "stopwatch", "note", "clock", "reset", "break", "volume", "microphone", "music", "performance", "shape", "own" };
+        public static readonly string[] Forms = { "box", "circle", "triangle", "star", "line", "arrow", "cross" };
         // Useful in whatever you play, so they aren't tied to one game.
         public static bool Everywhere(string kind) { return kind == "clock" || kind == "plan" || Single(kind); }
         // A second one would show the same.

@@ -69,6 +69,8 @@ namespace GameChat
         event Action<int> MouseWheel;
         bool StartMouse(IntPtr front);
         void StopMouse();
+        bool HidePointer();                                    // the real one, over every program; false when it can't
+        void ShowPointer(PixelPoint? at);                      // shows it again, there
 
         Sound[] Sounds(string game);                           // blocking, a few milliseconds; empty without a sound device
         void SetSound(string id, double level, bool muted);    // blocking
@@ -76,6 +78,8 @@ namespace GameChat
         void SetMic(bool muted);                               // blocking
         bool Media(string what, string player);                // blocking; playpause, next or previous. False when that player doesn't
         Song[] Songs();                                        // blocking; one for each open player
+        bool Hears { get; }                                     // whether it can listen along with a player
+        Hearing Hear(string player);                           // blocking; null when it can't right now
         Load Load(IntPtr window);                              // blocking; frames are those of this window
         Player Play(string file, bool video);                  // starts by itself
         void Chime();
@@ -87,6 +91,7 @@ namespace GameChat
         void Ready(Window overlay);                           // before it shows for the first time
         void Dress(Window overlay, bool interactive);         // click-through unless interactive
         void Raise(Window overlay);
+        bool Switching { get; }                                // in the middle of an Alt+Tab
         void Focus(IntPtr window);
         bool Bring(string game);                              // its window to the front, if it is running
         byte[] Icon(string game);                             // blocking; its icon as a PNG, null when it can't be found

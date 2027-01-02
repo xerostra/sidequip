@@ -67,7 +67,7 @@ namespace GameChat
         void Caught(Action a) { Dispatcher.UIThread.Post(() => { if (open && !fullBlock) a(); }); }
 
         // Settings changed while running.
-        public void Apply() { view.FadeSeconds = cfg.FadeSeconds; view.Loader = cfg.Pictures ? Load : (Func<Picture, Task<Bitmap>>)null; keyFailed = false; if (claimed != null && claimed != cfg.Key) { platform.ReleaseKey(); claimed = null; } Watch(); }
+        public void Apply() { view.FadeSeconds = cfg.FadeSeconds; view.Latest = cfg.AlwaysShow ? cfg.Latest : 0; view.Loader = cfg.Pictures ? Load : (Func<Picture, Task<Bitmap>>)null; keyFailed = false; if (claimed != null && claimed != cfg.Key) { platform.ReleaseKey(); claimed = null; } Watch(); }
 
         // Out of the way while the position is being chosen.
         public void Pause(bool on) { paused = on; if (on) { if (open) Close(false); window.Hide(); shownFor = null; ShowCards(null); } Watch(); }
@@ -91,6 +91,11 @@ namespace GameChat
         Theme ICards.Look { get { return themes.Get(cfg.ThemeFor(game.Name)); } }
         bool ICards.WhilePlaying { get { return cfg.PinsWhilePlaying; } }
         PinCard ICards.Add(string kind) { var had = pins.All; var c = Add(kind); if (c != null && !had.Contains(c.Pin)) fresh.Add(c.Pin); return c; }
+        PinCard ICards.AddPicture(Picture p)
+        {
+            var n = Placed(new Pin { Back = 0, Message = new Message { Text = "", Old = true, Picture = new Picture { Name = p.Name, W = p.W, H = p.H } } }); n.X = .5; n.Y = .4;
+            if (!Safely(() => { pins.Add(n); pins.Keep(n, p.Data); })) return null; fresh.Add(n); ShowCards(game); return cards.FirstOrDefault(c => c.Pin == n);
+        }
         void ICards.Remove(PinCard c) { gone.Add(c.Pin); cards.Remove(c); c.Close(); }
         WidgetView ICards.Edit(PinCard c, Item i) { edited.Add(c.Pin); return Editor(c, i); }
 
@@ -118,6 +123,8 @@ namespace GameChat
                 ShowCards(Over(front) ? front : null); Follow(front, false);
                 Used(front.Name);
                 if ((view.ShownLines == 0 || Stopped || !cfg.Shows(front.Name)) && window.IsVisible) { window.Hide(); shownFor = null; }
+                // The last few messages stay with you from one program to the next, but not over our own windows.
+                else if (view.Latest > 0 && view.ShownLines > 0) { if (!Over(front)) { if (window.IsVisible) { window.Hide(); shownFor = null; } } else if (!window.IsVisible || shownFor != front.Name && front.Name != "") Place(front, false); }
             }
             SetKeys(open ? game : front); Played(open ? game : front); if (cards.Any(c => c.Pin.Kind == "volume" && !c.Sliding) && DateTime.UtcNow - heard > TimeSpan.FromSeconds(1)) Listen(); Measure(); if (Over(open ? game : front) && There(front)) Sitting();
             // Where the chat isn't wanted, its key types normally.
@@ -156,7 +163,8 @@ namespace GameChat
 
         void Close(bool returnToGame)
         {
-            open = closing = selecting = false; EndSnip(); EndGallery(); EndPanel(); EndView(); pointer.Hide(); platform.StopMouse(); Attach(null, ""); foreach (var c in cards.ToArray()) if (!Wanted(c.Pin)) { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = c.Chat = false;
+            if (panel != null) panel.Finish();   // also after Alt+Tab: what you were filling in is kept
+            open = closing = selecting = false; EndSnip(); EndGallery(); EndPanel(); EndView(); pointer.Hide(); platform.StopMouse(); if (hid) { hid = false; platform.ShowPointer(returnToGame || platform.Front().Handle == game.Handle ? At : (PixelPoint?)null); } Attach(null, ""); foreach (var c in cards.ToArray()) if (!Wanted(c.Pin)) { c.LetGo(); cards.Remove(c); c.Close(); } else c.Open = c.Chat = false;
             if (!fullBlock) platform.StopCatching();
             if (fullBlock) view.Input.Text = "";
             view.SetOpen(false); platform.HideShield(); platform.Dress(window, false);
@@ -199,12 +207,14 @@ namespace GameChat
         bool aimed;   // the game showed a pointer, so you know where a click goes
         void Clip() { var s = game.Screen; px = Math.Max(s.X, Math.Min(s.Right - 1, px)); py = Math.Max(s.Y, Math.Min(s.Bottom - 1, py)); }
         void PutPointer() { pointer.Position = At; }
-        void ShowPointer() { PutPointer(); if (!pointer.IsVisible) pointer.Present(platform); }
+        void ShowPointer() { PutPointer(); if (!pointer.IsVisible) pointer.Present(platform); HideReal(); }
+        // There is only ever one: the real one goes while ours shows, and comes back where you left ours.
+        bool hid; void HideReal() { if (aimed && !hid) hid = platform.HidePointer(); }
 
         void Move(double dx, double dy)
         {
             px += dx; py += dy; Clip();
-            if (snip != null) { snip.View.Move(OnShot); return; }
+            if (snip != null) { HideReal(); snip.View.Move(OnShot); return; }
             ShowPointer(); PointAt();
             if (gallery != null) { gallery.Move(In(glass)); return; }
             if (panel != null) { panel.Move(In(sheet) / sheet.Zoom); return; }
@@ -213,7 +223,7 @@ namespace GameChat
             else view.Hover(viewer != null || CardAt() != null ? (Point?)null : In(window));
         }
 
-        PinCard CardAt() { return cards.FirstOrDefault(c => c.Open && c.Area.Contains(At)) ?? cards.LastOrDefault(c => c.Area.Contains(At)); }
+        PinCard CardAt() { return cards.FirstOrDefault(c => c.Open && c.Area.Contains(At)) ?? cards.LastOrDefault(c => !c.Below && c.Area.Contains(At)); }   // there is nothing to do on a shape
 
         // Only the widget under the pointer shows its buttons. The others stay as they are while you play.
         void PointAt()
@@ -380,7 +390,7 @@ namespace GameChat
             PutBefore(words, t); view.Tell("Check the numbers, then press Enter to send.");
         }
 
-        void EndSnip() { if (snip == null) return; snip.Close(); snip = null; Hold(); if (open) { PutPointer(); pointer.Present(platform); } }
+        void EndSnip() { if (snip == null) return; snip.Close(); snip = null; Hold(); if (open) ShowPointer(); }
 
         void Attach(Picture p, string words)
         {
@@ -530,9 +540,10 @@ namespace GameChat
             foreach (var c in cards.Where(c => !want.Contains(c.Pin) || c.On != g.Screen || c.Look != look).ToArray()) { cards.Remove(c); c.Close(); }
             foreach (var p in want.Where(p => cards.All(c => c.Pin != p)))
             {
-                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Stepped += steps => { Own.Take(c.Pin, steps); Changed(c); }; c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } c.Chat = open || arranging; cards.Add(c); c.Present(platform); added = true;
+                var s = window.Screens.ScreenFromPoint(g.Screen.Center); var c = new PinCard(p, look, g.Screen, s == null ? 1 : s.Scaling, LoadPin); c.Did += (what, item) => Use(c, what, item); c.Stepped += steps => { Own.Take(c.Pin, steps); Changed(c); }; c.Turned += Turn; if (p.Kind == "clock") { c.Since = SinceWhen(g.Name); c.Draw(); } if (p.Kind == "microphone") c.Mic = micNow; if (p.Kind == "performance" && loadNow != null) c.Load0 = loadNow; if (p.Kind == "volume") { if (sounds != null && soundsOf == g.Name) c.Sounds = Copy(sounds); Listen(); } if (p.Kind == "music") { c.Hears = platform.Hears; c.Heard = spectrum; } if (p.Kind == "music" && songKnown) { c.Players = songs.Length; c.Song0 = songNow; } c.Chat = open || arranging; cards.Add(c); c.Present(platform); added = true;
             }
             foreach (var c in cards) c.Chat = open || arranging; var q = g == null ? null : QuickPin(g.Name); foreach (var c in cards) c.Quick = c.Pin == q;
+            if (added && cards.Any(c => c.Below)) { var all = cards.OrderBy(c => c.Below ? 0 : 1).ToArray(); cards.Clear(); cards.AddRange(all); foreach (var c in all) if (!c.Below && c.IsVisible) platform.Raise(c); }
             if (added && open && pointer.IsVisible) platform.Raise(pointer);
         }
 
@@ -652,7 +663,7 @@ namespace GameChat
 
         void Use(PinCard c, string what, Item item)
         {
-            if (what == "mute") { Mute(); return; } if (c.Pin.Kind == "music") { Media(what); return; }
+            if (what == "mute") { Mute(); return; } if (what == "visual") { c.Pin.Visual = c.Pin.Visual == null ? "wave" : c.Pin.Visual == "wave" ? "off" : null; Changed(c); Hearken(); return; } if (c.Pin.Kind == "music") { Media(what); return; }
             if (what == "tick") item.Done = !item.Done; else Act(c.Pin, what);
             Changed(c);
         }
@@ -668,7 +679,7 @@ namespace GameChat
 
         void RunClocks()
         {
-            var now = DateTime.UtcNow; foreach (var c in cards) c.Tick(now);
+            var now = DateTime.UtcNow; foreach (var c in cards) c.Tick(now); Hearken();
             var local = DateTime.Now; var from = looked; looked = local;
             foreach (var p in pins.All)
             {
@@ -728,7 +739,23 @@ namespace GameChat
             catch (Exception) { AddLine(new Message { Text = "Couldn't change the microphone. Try again." }); } finally { muting = false; }
         }
 
-        void Playing(Song[] all) { songs = all; songNow = Song.Pick(all, picked); songKnown = true; foreach (var c in cards) if (c.Pin.Kind == "music") { c.Players = all.Length; c.Song0 = songNow; } }
+        void Playing(Song[] all) { songs = all; songNow = Song.Pick(all, picked); songKnown = true; foreach (var c in cards) if (c.Pin.Kind == "music") { c.Players = all.Length; c.Song0 = songNow; } Hearken(); }
+
+        // Listens along with the music, only while something on the screen moves with it.
+        Hearing hearing; string hearingOf; DateTime hearAgain; readonly Spectrum spectrum = new Spectrum(); readonly float[] moment = new float[Spectrum.Size]; DispatcherTimer beat;
+        async void Hearken()
+        {
+            bool on = platform.Hears && songNow != null && songNow.Playing && cards.Any(c => c.Moving && c.IsVisible); var id = on ? songNow.Id : null; if (hearing != null && hearing.Ended) { hearing = null; hearingOf = null; hearAgain = DateTime.UtcNow.AddSeconds(3); }
+            if (id == hearingOf || id != null && DateTime.UtcNow < hearAgain) return; if (hearing != null) hearing.Dispose(); hearing = null; hearingOf = id; if (id == null) return;
+            Hearing h = null; try { h = await Task.Run(() => platform.Hear(id)); } catch (Exception) { }
+            if (hearingOf != id) { if (h != null) h.Dispose(); return; } if (h == null) { hearingOf = null; hearAgain = DateTime.UtcNow.AddSeconds(10); return; } hearing = h;
+            if (beat == null) { beat = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) }; beat.Tick += delegate { Beat(); }; } beat.Start();
+        }
+        void Beat()
+        {
+            bool heard = hearing != null && hearing.Read(moment), still = spectrum.Flat; spectrum.Take(moment, heard); if (hearing == null && still || cards.All(c => !c.Moving)) { beat.Stop(); } if (still && spectrum.Flat) return;
+            foreach (var c in cards) if (c.Moving) c.Heard = spectrum;
+        }
 
         // Goes to the player on the card, so it never pauses another one.
         System.Threading.Tasks.Task pressing = System.Threading.Tasks.Task.CompletedTask;   // one after the other, in the order you pressed them

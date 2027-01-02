@@ -86,8 +86,8 @@ namespace GameChat
             overlay.Pause(true);
             placing = new PlaceWindow(cfg, game, themes.Get(cfg.ThemeFor(game)), area, running, platform, overlay.Arrange(game, area, handle), saved =>
             {
-                placing = null; overlay.Arranged(saved); if (saved) { if (game != "") main.SawGame(game); main.Placed(); }
-                back(); overlay.Pause(false);
+                bool left = placing != null && placing.Left; placing = null; overlay.Arranged(saved); if (saved) { if (game != "") main.SawGame(game); main.Placed(); }
+                if (!left) back(); overlay.Pause(false);   // whoever went to another program stays there
             });
         }
 

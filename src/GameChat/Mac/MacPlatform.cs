@@ -173,6 +173,9 @@ namespace GameChat.Mac
             }
         }
         static M.Point Where() { var e = M.CGEventCreate(IntPtr.Zero); try { return M.CGEventGetLocation(e); } finally { M.CFRelease(e); } }
+        // macOS only lets the program in front hide it.
+        public bool HidePointer() { return false; }
+        public void ShowPointer(PixelPoint? at) { }
         public PixelPoint MouseAt(out bool showing) { showing = M.CGCursorIsVisible() != 0; var p = Where(); return new PixelPoint((int)p.X, (int)p.Y); }
         public event Action<int, int> MouseMoved { add { mouse.Moved += value; } remove { mouse.Moved -= value; } }
         public event Action<int, bool> MouseButton { add { mouse.Button += value; } remove { mouse.Button -= value; } }
@@ -312,6 +315,9 @@ namespace GameChat.Mac
         public void SetMic(bool muted) { Desk.SetMic(muted); }
         public bool Media(string what, string player) { return Desk.Media(what, player); }
         public Song[] Songs() { return Desk.Songs(); }
+        public bool Hears { get { return false; } }
+        public Hearing Hear(string player) { return null; }
+        public bool Switching { get { return false; } }
         public Load Load(IntPtr window) { return Desk.Load(); }
         public Player Play(string file, bool video) { return new MacPlayer().Start(file, video); }
         public void Chime() { ThreadPool.QueueUserWorkItem(_ => Desk.Chime()); }

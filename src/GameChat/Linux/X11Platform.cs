@@ -286,6 +286,10 @@ namespace GameChat.Linux
         public bool StartMouse(IntPtr front) { return Ask(() => { X.Attributes a; X.XGetWindowAttributes(d, root, out a); wide = a.Width; high = a.Height; return mouse.Open(front); }); }
         public void StopMouse() { Post(mouse.Close); }
 
+        // Only on X11: a Wayland desktop draws the pointer itself and doesn't let us move it.
+        public bool HidePointer() { return !wayland && Ask(() => { X.XFixesHideCursor(d, root); X.XSync(d, 0); return true; }); }
+        public void ShowPointer(PixelPoint? at) { Ask(() => { if (at != null) X.XWarpPointer(d, 0, root, 0, 0, 0, 0, at.Value.X, at.Value.Y); X.XFixesShowCursor(d, root); return X.XSync(d, 0); }); }
+
         // A game hides its pointer by making it see-through.
         public PixelPoint MouseAt(out bool showing)
         {
@@ -422,6 +426,9 @@ namespace GameChat.Linux
         public void SetMic(bool muted) { Desk.SetMic(muted); }
         public bool Media(string what, string player) { return Desk.Media(what, player); }
         public Song[] Songs() { return Desk.Songs(); }
+        public bool Hears { get { return false; } }
+        public Hearing Hear(string player) { return null; }
+        public bool Switching { get { return !wayland && (Ask(() => Held) & 8) != 0; } }
         public Load Load(IntPtr window) { return Desk.Load(); }
         public Player Play(string file, bool video) { return new GstPlayer().Start(file, video); }
         public void Chime() { ThreadPool.QueueUserWorkItem(_ => Desk.Chime()); }
