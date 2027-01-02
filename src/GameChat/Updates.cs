@@ -21,17 +21,16 @@ namespace GameChat
         // A Mac would ask for its permissions all over again, so there you fetch it yourself.
         static bool Swaps { get { return !OperatingSystem.IsMacOS(); } }
 
-        readonly Config cfg; readonly Updater updater; bool answered, looking, working;
-        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        readonly Config cfg; readonly Updater updater; bool looking, working;
         public Update Found; public string Words = ""; public string Button = ""; public bool Busy { get { return working; } }
         public event Action Changed;
 
         public Updates(Config cfg)
         {
             this.cfg = cfg; updater = new Updater(Built("UpdateFeed"), Built("UpdateKey"), Now, File, AppContext.BaseDirectory, Program);
-            timer.Tick += delegate { timer.Interval = TimeSpan.FromMinutes(10); if (answered) timer.Stop(); else if (cfg.Updates) _ = Look();   /* again later when there was no connection */ };
         }
-        public void Begin() { timer.Start(); }
+        // Once, at the start. Without a connection it is left for the next start, or for the button.
+        public void Begin() { if (cfg.Updates) _ = Look(); }
 
         // What came of it, in words. Only shown when you asked.
         public async Task<string> Look()
@@ -39,7 +38,7 @@ namespace GameChat
             if (Found != null) return ""; if (looking) return "Already looking."; looking = true;
             try
             {
-                var u = await Task.Run(updater.Look); answered = true; if (u == null) return "You have the newest version.";
+                var u = await Task.Run(updater.Look); if (u == null) return "You have the newest version.";
                 Found = u; Say("Timpa " + u.Version + " is ready", Swaps ? "Update" : "Download"); return "";
             }
             catch (Exception e) { return "Couldn't look for a new version: " + Matrix.Friendly(e) + "."; }

@@ -4,3 +4,4 @@ obj/
 chat.ini.new
 dist/
 game-chat/chat.ini
+.worktrees/
