@@ -8,7 +8,7 @@ Chat with your friends on top of whatever is on your screen: a game, a movie, yo
 - Put counters, timers, notes, volume sliders, the song that's playing, shapes and pictures on your own screen, at any size, with or without a background, on their own or grouped, or put your own widget together from text, numbers, bars and buttons. With the chat open, F2 is where you add and place them. One layout is shared by every program, and a program can have its own when you ask for it.
 - Looks are plain `.theme` files anyone can make. In Timpa, *Look* has a button that starts one for you, or learn from [the template](themes/template/My%20theme.theme).
 
-Get it from [Releases](https://github.com/xerostra/project-timpa/releases).
+Get it from [Releases](https://github.com/xerostra/project-timpa/releases). Until version 0.2.0 is out, it is still called Sidequip there, and that version cannot update itself yet.
 
 Timpa tells you when there is a new version and updates itself when you click *Update*. On a Mac it opens the download page instead. To find out, it asks GitHub each time it starts, which you can switch off under Chat. It only installs files signed with the project's own key.
 
