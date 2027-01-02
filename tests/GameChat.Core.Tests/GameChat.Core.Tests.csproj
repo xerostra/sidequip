@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/GameChat.Core/GameChat.Core.csproj" />
-    <Content Include="../../themes/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../themes/**/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

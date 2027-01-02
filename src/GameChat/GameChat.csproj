@@ -20,6 +20,6 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <InternalsVisibleTo Include="GameChat.App.Tests" />
     <AvaloniaResource Include="Assets/**" />
-    <Content Include="../../themes/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../themes/**/*.theme" LinkBase="themes" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.IO.Pipes;
 using System.Threading;
 using Avalonia;
@@ -53,7 +54,8 @@ namespace GameChat
                 main = new MainWindow(cfg, matrix, ini, themes, platform);
                 // A full disk or a locked file is worth a message, not the end of the chat.
                 Dispatcher.UIThread.UnhandledException += (o, e) => { if (e.Exception is IOException || e.Exception is UnauthorizedAccessException) { e.Handled = true; main.Tell("Something couldn't be saved: " + e.Exception.Message); } };
-                service = matrix == null ? (ITransport)new LocalEcho() : matrix; overlay = new Overlay(cfg, service, themes, platform, new PinStore(Path.Combine(Data, "pins")), gallery);
+                service = matrix == null ? (ITransport)new LocalEcho() : matrix; var pins = new PinStore(Path.Combine(Data, "pins")); Bring(cfg, pins, ini, trouble == null); overlay = new Overlay(cfg, service, themes, platform, pins, gallery);
+                main.OnlyIn = g => pins.For(g).Count(p => p.Kind != "plan" && !pins.For("").Any(o => PinStore.Same(o, p))); main.Lay = (g, how) => { if (placing != null) return; if (how == "own") Layouts.Own(cfg, pins, g); else if (how == "everywhere") Layouts.Everywhere(cfg, pins, g); else Layouts.Shared(cfg, pins, g); };
                 main.Made += overlay.Mine; overlay.Problem += main.Tell; overlay.GameSeen += main.SawGame; overlay.SettingsChanged += main.Edited; main.GalleryAsked += OpenGallery; main.Recent = () => overlay.Recent; main.PauseAsked += Pause;
                 main.Changed += overlay.Apply; main.QuitAsked += () => { overlay.EndPlay(); if (browsing != null) browsing.Close(); if (tray != null) tray.IsVisible = false; life.Shutdown(); };
                 main.PlaceAsked += PlaceFor; overlay.PlaceAsked += g => PlaceOn(g.Name, g.Screen, true, () => platform.Focus(g.Handle), g.Handle);
@@ -65,6 +67,13 @@ namespace GameChat
                 Program.ShowAsked += () => Dispatcher.UIThread.Post(main.Open); Program.EndAsked += () => Dispatcher.UIThread.Post(main.Quit);
             }
             base.OnFrameworkInitializationCompleted();
+        }
+
+        // Settings of an older version are kept next to the new ones.
+        static void Bring(Config cfg, PinStore pins, string ini, bool save)
+        {
+            if (!cfg.Layouts) foreach (var f in new[] { ini, Path.Combine(Data, "pins", "pins.json") }) if (File.Exists(f) && !File.Exists(f + ".before-layouts")) File.Copy(f, f + ".before-layouts");
+            if (Layouts.Bring(cfg, pins) && save) cfg.Save(ini);
         }
 
         // From settings: over the game itself when it is running, otherwise over whatever is on the screen.

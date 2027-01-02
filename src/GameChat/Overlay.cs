@@ -74,14 +74,26 @@ namespace GameChat
 
         // Everything about widgets and pins but using them happens on the F2 screen: adding, changing, moving and taking off. Nothing of it is final until it's kept.
         bool arranging; Dictionary<Pin, Pin> before; readonly List<Pin> fresh = new List<Pin>(), gone = new List<Pin>(), edited = new List<Pin>();
-        public ICards Arrange(string name, PixelRect screen, IntPtr handle = default(IntPtr)) { arranging = true; fresh.Clear(); gone.Clear(); edited.Clear(); before = pins.All.ToDictionary(p => p, p => p.Copy()); game = new GameWindow { Name = name, Screen = screen, Handle = handle }; ShowCards(game); return this; }
+        // Meanwhile you can switch between the shared layout and one only for this program, and see what you get.
+        bool hadOwn, onlyHere; string Here0 { get { return hadOwn ? game.Name : ""; } }
+        void ICards.Only(bool here) { onlyHere = here; ShowCards(game); }
+        Pin[] PinsFor(string name)
+        {
+            if (!arranging) return pins.For(cfg.Layout(name)); var mine = pins.For(Here0); if (!hadOwn || onlyHere) return mine;
+            return pins.For("").Where(p => !mine.Any(o => o != p && PinStore.Same(o, p))).Union(mine).ToArray();   // its own, and what else is in the shared one
+        }
+        public ICards Arrange(string name, PixelRect screen, IntPtr handle = default(IntPtr)) { arranging = true; fresh.Clear(); gone.Clear(); edited.Clear(); hadOwn = onlyHere = cfg.Layout(name) != ""; before = pins.All.ToDictionary(p => p, p => p.Copy()); game = new GameWindow { Name = name, Screen = screen, Handle = handle }; ShowCards(game); return this; }
         public void Arranged(bool keep)
         {
             if (!arranging) return; arranging = false;
             Safely(() =>
             {
-                if (keep) foreach (var p in gone) if (p.Kind == "plan") p.Count = 1; else pins.Remove(p);
-                if (!keep) { foreach (var p in fresh) pins.Remove(p); foreach (var b in before) if (edited.Contains(b.Key)) b.Key.Set(b.Value); else b.Key.Look(b.Value); }
+                // What you did to the shared layout is only for this program when it gets its own.
+                Func<Pin, bool> shared = p => onlyHere && p.Kind != "plan" && p.Game == "" && !fresh.Contains(p); var untouched = before.Keys.Where(p => !keep || shared(p)).ToArray(); var off = gone.Where(p => !shared(p)).ToArray();
+                if (keep && onlyHere && !hadOwn) { pins.Fork(game.Name, p => gone.Contains(p) || fresh.Contains(p)); foreach (var p in fresh) p.Game = game.Name; }
+                if (keep && !onlyHere && hadOwn) pins.Merge(game.Name);
+                if (keep) foreach (var p in off) if (p.Kind == "plan") p.Count = 1; else pins.Remove(p); else foreach (var p in fresh) pins.Remove(p);
+                foreach (var p in untouched) if (edited.Contains(p)) p.Set(before[p]); else p.Look(before[p]);
                 pins.Save();
             });
             gone.Clear(); ShowCards(null);
@@ -100,7 +112,7 @@ namespace GameChat
         WidgetView ICards.Edit(PinCard c, Item i) { edited.Add(c.Pin); return Editor(c, i); }
 
         // Over every program you allow, but our own settings and gallery.
-        static readonly string self = System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath);
+        static readonly string self = OperatingSystem.IsWindows() ? System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath) : System.IO.Path.GetFileName(Environment.ProcessPath);   // only Windows adds an ending
         bool Over(GameWindow g) { return !Stopped && (g.Fullscreen || g.Name != self) && cfg.Shows(g.Name); }
 
         // While you are in one of our own windows, what shows is still that of the program you came from, right behind our window.
@@ -113,9 +125,10 @@ namespace GameChat
         GameWindow Seen(GameWindow g)
         {
             var top = Top(g); if (top != null && last != null && !OperatingSystem.IsLinux()) return last;   // GNOME keeps windows like ours above all others
-            if ((g.Name != self || g.Fullscreen && top == null) && g.Handle != IntPtr.Zero && !(g.Name == "explorer" && g.Title == "") && !start.Contains(g.Name)) last = g; return g;
+            // You are still where you were until you are really somewhere else. Otherwise the chat would jump to another program's place and back.
+            if (g.Passing) return last != null && platform.Showing(last.Handle) ? last : g;
+            if ((g.Name != self || g.Fullscreen && top == null) && g.Handle != IntPtr.Zero) last = g; return g;
         }
-        static readonly string[] start = { "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost" };   // on the way to us, like the taskbar
         void Beneath(GameWindow g)
         {
             var top = Seen(g) != g ? Top(g) : null; if (top == null) { if (under != null) { under = null; if (window.IsVisible) platform.Raise(window); Stack(); } return; }
@@ -139,8 +152,8 @@ namespace GameChat
             if (!open)
             {
                 Wear(at.Name);
-                ShowCards(Over(at) ? at : null); Follow(front, false);
-                Used(front.Name);
+                ShowCards(Over(at) ? at : null); Follow(front.Passing ? at : front, false);
+                if (!front.Passing) Used(front.Name);
                 if ((view.ShownLines == 0 || Stopped || !cfg.Shows(at.Name)) && window.IsVisible) { window.Hide(); shownFor = null; }
                 // The last few messages stay with you from one program to the next.
                 else if (view.Latest > 0 && view.ShownLines > 0) { if (!Over(at)) { if (window.IsVisible) { window.Hide(); shownFor = null; } } else if (!window.IsVisible || shownFor != at.Name && at.Name != "") Place(at, false); }
@@ -197,7 +210,7 @@ namespace GameChat
             var screen = on.Screen; var s = window.Screens.ScreenFromPoint(screen.Center); double scale = s == null ? 1 : s.Scaling;
             var spot = cfg.SpotFor(on.Name); var b = spot.On(screen.Width / scale, screen.Height / scale); view.Fill(spot.TextSize, b);
             if (!window.IsVisible) { platform.Ready(window); window.Show(); }
-            platform.Dress(window, interactive);
+            platform.Dress(window, interactive); window.UpdateLayout();   // its new size first, so it goes to its new place in one go
             window.Position = new PixelPoint(screen.X + (int)Math.Round(b.X * scale), screen.Y + (int)Math.Round(b.Y * scale));
             platform.Raise(window); shownFor = on.Name; raised = true;
         }
@@ -550,7 +563,7 @@ namespace GameChat
         public void EndPlay() { film.Stop(); var p = player; var f = playFile; var m = playing; player = null; playFile = null; playing = null; if (m != null) view.Progress(m, 0, 0, false); if (p != null) Task.Run(() => { p.Dispose(); Forget(f); }); }
         static void Forget(string file) { try { System.IO.File.Delete(file); } catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException) { } }
 
-        // ---- Pins: only on this screen, only for the game they were made in.
+        // ---- Pins: only on this screen, in the layout of the program in front.
 
         void PinIt(Message m)
         {
@@ -559,7 +572,7 @@ namespace GameChat
 
         void ShowCards(GameWindow g)
         {
-            var want = g == null ? new Pin[0] : pins.For(g.Name).Where(Wanted).ToArray(); var look = themes.Get(cfg.ThemeFor(g == null ? "" : g.Name)); bool added = false;
+            var want = g == null ? new Pin[0] : PinsFor(g.Name).Where(Wanted).ToArray(); var look = themes.Get(cfg.ThemeFor(g == null ? "" : g.Name)); bool added = false;
             foreach (var c in cards.Where(c => !want.Contains(c.Pin) || c.On != g.Screen || c.Look != look).ToArray()) { cards.Remove(c); c.Close(); }
             foreach (var p in want.Where(p => cards.All(c => c.Pin != p)))
             {
@@ -606,7 +619,7 @@ namespace GameChat
             Hold(); if (pointer.IsVisible) platform.Raise(pointer);
         }
 
-        Pin Placed(Pin p) { p.Game = game.Name; p.X = 1; p.Y = Math.Min(1, cards.Count * .16); return OnTop(p, cards.Select(c => c.Pin)); }
+        Pin Placed(Pin p) { p.Game = arranging ? Here0 : cfg.Layout(game.Name); p.X = 1; p.Y = Math.Min(1, cards.Count * .16); return OnTop(p, cards.Select(c => c.Pin)); }
         // Something new lies over the rest, or under it when it's meant to.
         static Pin OnTop(Pin p, IEnumerable<Pin> rest) { var at = rest.Select(o => o.Layer).Append(0); p.Layer = p.Below ? at.Min() : at.Max(); return p; }
 
@@ -633,7 +646,7 @@ namespace GameChat
                 var w = Widget.Make("clock", Emoji.Expand(o.Text)); transport.Send(w.Message.Text, null, DateTime.UtcNow + Widget.Left(w, DateTime.Now)); Remember(text.Trim()); return true;
             }
             if (o.Text == "" && o.Up == null && o.Down == null && open) { Clear(); var c = Add(o.Kind); if (!Widget.Bare(o.Kind)) OpenPanel(c, null); return false; }
-            var fresh = Widget.Make(o.Kind, Emoji.Expand(o.Text)); var name = fresh.Message.Text; var p = name == "" && !Widget.Everywhere(o.Kind) || o.Kind == "note" ? null : pins.For(game.Name).FirstOrDefault(x => x.Kind == o.Kind && (Widget.Single(o.Kind) || string.Equals(x.Message.Text, name, StringComparison.OrdinalIgnoreCase))); bool known = p != null;
+            var fresh = Widget.Make(o.Kind, Emoji.Expand(o.Text)); var name = fresh.Message.Text; var p = name == "" && !Widget.Everywhere(o.Kind) || o.Kind == "note" ? null : PinsFor(game.Name).FirstOrDefault(x => x.Kind == o.Kind && (Widget.Single(o.Kind) || string.Equals(x.Message.Text, name, StringComparison.OrdinalIgnoreCase))); bool known = p != null;
             if (known) Widget.Set(p, Emoji.Expand(o.Text)); else p = fresh; if (o.Up != null) p.Up = o.Up; if (o.Down != null) p.Down = o.Down; if (Widget.Timed(p) && !Widget.Running(p)) Widget.Toggle(p, DateTime.UtcNow);
             if (known) Changed(cards.FirstOrDefault(c => c.Pin == p), p); else if (!Safely(() => pins.Add(Placed(p)))) return false;
             pins.Settle(p); Safely(pins.Save); Remember(text.Trim()); if (open) ShowCards(game); return true;
@@ -658,20 +671,20 @@ namespace GameChat
         // Only while playing: with the chat open, those keys type.
         void SetKeys(GameWindow front)
         {
-            var want = paused || open || !Over(front) ? new string[0] : pins.For(front.Name).SelectMany(p => p.Keys).Where(k => Hotkey.Base(k) != cfg.Key).Distinct().ToArray();
+            var want = paused || open || !Over(front) ? new string[0] : PinsFor(front.Name).SelectMany(p => p.Keys).Where(k => Hotkey.Base(k) != cfg.Key).Distinct().ToArray();
             var id = string.Join(" ", want); if (id == keysNow) return; keysNow = id;
             foreach (var k in platform.ClaimKeys(want)) if (warned.Add("key " + k)) AddLine(new Message { Text = Hotkey.Label(k) + " is already used by another program, so it can't work your widget. Pick another key for it." });
         }
 
         void WidgetKey(string key)
         {
-            if (paused || open) return; var name = platform.Front().Name; var p = pins.For(name).FirstOrDefault(x => x.Keys.Contains(key)); if (p == null) return;
+            if (paused || open) return; var name = platform.Front().Name; var p = PinsFor(name).FirstOrDefault(x => x.Keys.Contains(key)); if (p == null) return;
             if (p.Kind == "volume") { Nudge(name, p.Up == key ? .05 : -.05); return; } if (p.Kind == "microphone") { Mute(); return; } if (p.Kind == "music") { Media(p.Up == key ? "playpause" : "next"); return; }
             if (p.Kind == "own") Own.Take(p, Own.Press(p.Parts.First(x => x.Key == key))); else Act(p, Widget.Timed(p) ? "toggle" : p.Up == key ? "plus" : "minus"); Flash(p); Changed(cards.FirstOrDefault(c => c.Pin == p), p);
         }
 
         // The one you used last, so one key is enough while playing.
-        Pin QuickPin(string name) { return pins.For(name).LastOrDefault(p => Widget.Timed(p) || Widget.Counts(p)); }
+        Pin QuickPin(string name) { return PinsFor(name).LastOrDefault(p => Widget.Timed(p) || Widget.Counts(p)); }
 
         void Quick()
         {
@@ -706,26 +719,27 @@ namespace GameChat
         {
             var now = DateTime.UtcNow; foreach (var c in cards) c.Tick(now); Hearken();
             var local = DateTime.Now; var from = looked; looked = local;
+            var said = new HashSet<string>(); Action<string, bool> say = (t, chime) => { if (!said.Add(t)) return; if (chime) platform.Chime(); AddLine(new Message { Text = t }); };   // the same widget can be in several layouts
             foreach (var p in pins.All)
             {
                 var named = p.Message.Text == "" ? "" : ": " + p.Message.Text;
-                if (Widget.Passed(p, from, local)) { platform.Chime(); AddLine(new Message { Text = "It's " + Widget.TimeText(p.At) + named }); }
-                else if (Widget.Passed(p, from.AddMinutes(10), local.AddMinutes(10))) AddLine(new Message { Text = "In 10 minutes it's " + Widget.TimeText(p.At) + named });
+                if (Widget.Passed(p, from, local)) say("It's " + Widget.TimeText(p.At) + named, true);
+                else if (Widget.Passed(p, from.AddMinutes(10), local.AddMinutes(10))) say("In 10 minutes it's " + Widget.TimeText(p.At) + named, false);
                 if (p.Kind == "plan")
                 {
                     var at = p.Started.Value; if (now - at > TimeSpan.FromMinutes(10)) { var gone = p; Safely(() => pins.Remove(gone)); continue; } if (p.Count == 1) continue;
                     bool starts = Widget.Crossed(at, from.ToUniversalTime(), now); if (starts || Widget.Crossed(at.AddMinutes(-10), from.ToUniversalTime(), now)) { platform.Chime(); AddLine(new Message { Text = (starts ? "It's time: " : "In 10 minutes with friends: ") + p.Message.Text }); } continue;
                 }
-                if (p.Kind == "reset") { var at = Widget.NextReset(p, from.ToUniversalTime()); if (Widget.Crossed(at, from.ToUniversalTime(), now) && string.Equals(p.Game, (open ? game : platform.Front()).Name, StringComparison.OrdinalIgnoreCase)) AddLine(new Message { Text = (p.Message.Text == "" ? "A new day" : p.Message.Text) + " has just started over" }); continue; }
+                if (p.Kind == "reset") { var at = Widget.NextReset(p, from.ToUniversalTime()); if (Widget.Crossed(at, from.ToUniversalTime(), now) && PinsFor((open ? game : platform.Front()).Name).Contains(p)) AddLine(new Message { Text = (p.Message.Text == "" ? "A new day" : p.Message.Text) + " has just started over" }); continue; }
                 if (!Widget.RanOut(p, now)) continue;
                 var c = cards.FirstOrDefault(x => x.Pin == p); if (c != null) c.Draw(); Safely(pins.Save);
-                platform.Chime(); AddLine(new Message { Text = "Time's up" + named });
+                say("Time's up" + named, true);
             }
         }
 
         // One that is hidden while playing still shows for a moment when its key is used.
         void Flash(Pin p) { if (open || paused || p == null) return; flashed = p; flash = DateTime.UtcNow.AddSeconds(2); var f = platform.Front(); var at = Seen(f); if (Over(at)) ShowCards(at); Beneath(f); }
-        Pin Of(string kind) { return pins.All.FirstOrDefault(p => p.Kind == kind); }
+        Pin Of(string kind) { return PinsFor(platform.Front().Name).FirstOrDefault(p => p.Kind == kind); }
 
         // A plan only shows while playing shortly before it starts.
         bool Wanted(Pin p)
@@ -801,10 +815,10 @@ namespace GameChat
         void Sitting()
         {
             var now = DateTime.UtcNow; bool away = now - lastPlay > TimeSpan.FromMinutes(5); lastPlay = now;
-            foreach (var p in pins.All) if (p.Kind == "break")
+            bool told = false; foreach (var p in pins.All) if (p.Kind == "break")
             {
                 if (away || p.Started == null || p.Started > now) { p.Started = now; p.Before = 0; continue; } if ((now - p.Started.Value).TotalSeconds < p.Length) continue;
-                p.Started = now; platform.Chime(); AddLine(new Message { Text = "You've been at it for " + Widget.Long((int)p.Length / 60) + ". Time for a short break." });
+                p.Started = now; if (told) continue; told = true; platform.Chime(); AddLine(new Message { Text = "You've been at it for " + Widget.Long((int)p.Length / 60) + ". Time for a short break." });
             }
         }
 
@@ -917,7 +931,7 @@ namespace GameChat
         // Page Up/Down scroll the history, Up/Down bring back what you sent, Tab picks the suggested emoji.
         // Pressing Tab again goes on to the next one, with Shift to the one before.
         string tabFrom, tabTo; int tabAt;
-        string[] Fills(string t) { if (Command.Find(t).Any(c => c.Kind == "whisper" || c.Kind == "room" || c.Person) && t.Contains(' ')) return Command.Fill(t, kind => kind == "room" ? transport.Rooms.Where(r => r.Usable).Select(r => r.Name ?? "") : kind == "unignore" ? transport.Ignored : transport.People); return Command.Fill(t, kind => pins.For(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
+        string[] Fills(string t) { if (Command.Find(t).Any(c => c.Kind == "whisper" || c.Kind == "room" || c.Person) && t.Contains(' ')) return Command.Fill(t, kind => kind == "room" ? transport.Rooms.Where(r => r.Usable).Select(r => r.Name ?? "") : kind == "unignore" ? transport.Ignored : transport.People); return Command.Fill(t, kind => PinsFor(game.Name).Where(p => p.Kind == kind).Reverse().Select(p => p.Message.Text)); }
         void Fill(int by)
         {
             var o = Input == tabTo ? Fills(tabFrom) : new string[0]; if (o.Length > 1) tabAt = (tabAt + by + o.Length) % o.Length;

@@ -21,6 +21,8 @@ namespace GameChat
         public bool AlwaysShow; public int Latest = 4;   // the last few messages stay on screen, as words only
         public Spot Everywhere = new Spot();
         public readonly Dictionary<string, Spot> GameSpot = new Dictionary<string, Spot>(StringComparer.OrdinalIgnoreCase);
+        public bool Layouts;   // false: saved by a version where every program had its own
+        public string Layout(string game) { return GameSpot.ContainsKey(game ?? "") ? game : ""; }   // "" = the one shared by every program
         public Spot SpotFor(string game) { Spot s; return GameSpot.TryGetValue(game, out s) ? s : Everywhere; }
         public readonly Dictionary<string, Box> GameCoords = new Dictionary<string, Box>(StringComparer.OrdinalIgnoreCase);   // where the game shows its coordinates, as parts of the screen
         public string Theme = GameChat.Theme.Start;
@@ -74,6 +76,7 @@ namespace GameChat
                 else if (k == "key") { c.Key = v == "`" ? "Oem3" : v; }
                 else if (k == "service") c.Local = v.ToLowerInvariant() == "local";
                 else if (k == "showeverywhere" && bool.TryParse(v, out b)) c.ShowEverywhere = b;
+                else if (k == "layouts" && bool.TryParse(v, out b)) c.Layouts = b;
                 else if (k == "snipoverlays" && bool.TryParse(v, out b)) c.SnipOverlays = b;
                 else if (k == "pictures" && bool.TryParse(v, out b)) c.Pictures = b;
                 else if (k == "pinswhileplaying" && bool.TryParse(v, out b)) c.PinsWhilePlaying = b;
@@ -91,7 +94,7 @@ namespace GameChat
             Func<double, string> num = d => d.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
             Func<Spot, string[]> spot = s => new[] { "x=" + num(s.X), "y=" + num(s.Y), "# 0 = follows the text size", "width=" + num(s.Width), "height=" + num(s.Height), "textSize=" + s.TextSize };
             var o = new List<string> { "# Written by Timpa. Change these in the app, or here while it is closed.",
-                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "alwaysShow=" + (AlwaysShow ? "true" : "false"), "latest=" + Latest, "showEverywhere=" + (ShowEverywhere ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
+                "key=" + Key, "theme=" + Theme, "fadeSeconds=" + FadeSeconds, "layouts=" + (Layouts ? "true" : "false"), "alwaysShow=" + (AlwaysShow ? "true" : "false"), "latest=" + Latest, "showEverywhere=" + (ShowEverywhere ? "true" : "false"), "snipOverlays=" + (SnipOverlays ? "true" : "false"), "pictures=" + (Pictures ? "true" : "false"), "pinsWhilePlaying=" + (PinsWhilePlaying ? "true" : "false"),
                 "# active = keep the game active, block = block everything", "mode=" + (Block ? "block" : "active") };
             o.AddRange(spot(Everywhere));
             if (Local) o.Add("service=local");

@@ -17,7 +17,7 @@ namespace GameChat
     public interface ICards
     {
         IEnumerable<PinCard> All { get; } Theme Look { get; } bool WhilePlaying { get; }
-        PinCard Add(string kind); PinCard AddPicture(Picture p); void Remove(PinCard c); WidgetView Edit(PinCard c, Item line);
+        PinCard Add(string kind); PinCard AddPicture(Picture p); void Remove(PinCard c); WidgetView Edit(PinCard c, Item line); void Only(bool here);   // for this program, or for every one
     }
 
     // Placing the chat on the real screen, at its real size. All positions are in screen units, the same ones the overlay uses.
@@ -43,9 +43,10 @@ namespace GameChat
             chat.Add(new Message { Name = "Rin", Text = "no rush", Old = false }, false); chat.Add(new Message { Name = "Mika", Text = "bring the good car this time 😄", Old = false }, false); chat.Add(new Message { Name = "You", Text = "on my way", Old = false }, true);
             chat.SetOpen(true); Get<Canvas>("Area").Children.Insert(0, chat);
 
-            Get<TextBlock>("Heading").Text = game == "" ? "Place your chat" : "Place your chat in " + game;
+            Title();
             Get<TextBlock>("Help").Text = (game != "" && !running ? game + " isn't running, so this is your desktop. " : "") + "Drag the chat to move it, or an edge or corner to resize it. Arrow keys move it a little, and with Shift they resize it.";
-            Get<Grid>("Scope").IsVisible = game != ""; Get<RadioButton>(game != "" ? "ThisGame" : "AllGames").IsChecked = true;
+            Get<Grid>("Scope").IsVisible = game != ""; bool own = cfg.Layout(game) != ""; Get<RadioButton>(own ? "ThisGame" : "AllGames").IsChecked = true;
+            Get<RadioButton>("ThisGame").IsCheckedChanged += delegate { Reach(own); };
             Get<Button>("Smaller").Click += delegate { Text(-1); }; Get<Button>("Bigger").Click += delegate { Text(1); };
             Get<RadioButton>("WhileTyping").IsCheckedChanged += delegate { chat.SetOpen(Get<RadioButton>("WhileTyping").IsChecked == true); };
             Get<Button>("Cancel").Click += delegate { Finish(false); }; Get<Button>("Save").Click += delegate { Finish(true); };
@@ -64,7 +65,7 @@ namespace GameChat
         public void With(ICards all, PixelPoint origin, double scale, IPlatform on)
         {
             desk = all; platform = on; this.origin = origin; this.scale = scale; area = new PixelRect(origin, new PixelSize((int)Math.Round(w * scale), (int)Math.Round(h * scale)));
-            Get<TextBlock>("Heading").Text = game == "" ? "Your chat and widgets" : "Your chat and widgets in " + game; usual = Get<TextBlock>("Help").Text = Get<TextBlock>("Help").Text.Split(new[] { "Drag the chat" }, StringSplitOptions.None)[0] + "Drag to move, drag a corner to resize. Hold Ctrl and nothing lines up by itself. Draw a box around widgets to pick several, then group or lock them."; Get<Button>("Save").Content = "Save";
+            Title(); usual = Get<TextBlock>("Help").Text = Get<TextBlock>("Help").Text.Split(new[] { "Drag the chat" }, StringSplitOptions.None)[0] + "Drag to move, drag a corner to resize. Hold Ctrl and nothing lines up by itself. Draw a box around widgets to pick several, then group or lock them."; Get<Button>("Save").Content = "Save";
             var add = Get<Button>("Add"); add.IsVisible = true; add.Content = Labelled("plus", "Add widget", Style.Paper); add.Click += delegate { OpenTray(); };
             Get<Button>("Pinned").Click += delegate { if (near == null) return; var all = Together(near); near.NextShow(); foreach (var c in all) { if (c.Pin.Hide != near.Pin.Hide) c.NextShow(); if (c.Pin.Hide && !typing) c.Hide(); } Say(near.Pin.Hide ? "It only shows while the chat is open." : desk.WhilePlaying ? null : "Pins while playing are turned off in the Timpa window."); if (!near.IsVisible) Pick(null); Draw(); };
             Get<Button>("Group").Click += delegate { Bind(); }; Get<Button>("Order").Click += delegate { Reorder(Covered(Together(near))); }; Get<Button>("Lock").Click += delegate { var all = Together(near); bool on = !Fixed(near); foreach (var c in all) c.Pin.Locked = on; Draw(); };
@@ -86,6 +87,14 @@ namespace GameChat
         }
         bool typing = true, changed, warned; string usual; Key usedKey;
         static Control Labelled(string icon, string words, string ink) { var c = ChatView.Paint(ink); return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 7, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Children = { Style.Icon(icon, c, 15), new TextBlock { Text = words, Foreground = c, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } } }; }
+        bool Here { get { return Get<RadioButton>("ThisGame").IsChecked == true; } }
+        void Title() { Get<TextBlock>("Heading").Text = Here ? "Layout only for " + game : "Layout for every program"; }
+        // Whether this is for every program or only for the one below it.
+        void Reach(bool own)
+        {
+            Title(); Pick(null); if (desk != null) { desk.Only(Here); foreach (var c in Cards) if (!typing && c.Pin.Hide) c.Hide(); }
+            Say(Here == own ? null : Here ? game + " gets a layout of its own. The one for every other program stays as it is." : "This becomes the layout for every program, except those that have their own."); Draw();
+        }
         void Say(string s) { Get<TextBlock>("Help").Text = s ?? usual; }
         void Up(Glass g) { if (platform == null) { g.Show(); return; } g.Present(platform); var c = g as PinCard; if (c != null) Stack(Cards.SkipWhile(o => o != c).Skip(1)); }
         void Stack(IEnumerable<PinCard> all) { if (platform != null) foreach (var c in all) if (c.IsVisible) platform.Raise(c); }
@@ -434,7 +443,7 @@ namespace GameChat
             if (save)
             {
                 foreach (var g in Cards.Where(c => c.Pin.Group != null).GroupBy(c => c.Pin.Group).ToArray()) { var box = Box(g); foreach (var c in g) c.Tie(box); }
-                if (Get<RadioButton>("ThisGame").IsChecked == true) cfg.GameSpot[game] = spot; else { cfg.Everywhere = spot; if (game != "") cfg.GameSpot.Remove(game); }
+                if (Here) cfg.GameSpot[game] = spot; else { cfg.Everywhere = spot; if (game != "") cfg.GameSpot.Remove(game); }
             }
             if (Finished != null) Finished(save);
         }

@@ -131,9 +131,12 @@ namespace GameChat.Windows
         public bool ReducedMotion { get { int on; return SystemParametersInfo(0x1042, 0, out on, 0) && on == 0; } }
         public ISecretStore Secrets(string folder) { return new ProtectedFile(Path.Combine(folder, "login.dat")); }
 
+        static readonly string[] passing = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland", "XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "TaskSwitcherWnd", "ForegroundStaging" }, start = { "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost" };
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        public bool Showing(IntPtr h) { return IsWindowVisible(h) && !IsIconic(h); }
         public GameWindow Front()
         {
-            var h = GetForegroundWindow(); var g = new GameWindow { Handle = h, Name = "" };
+            var h = GetForegroundWindow(); var g = new GameWindow { Handle = h, Name = "", Passing = h == IntPtr.Zero };
             var info = new MONITORINFO { size = Marshal.SizeOf<MONITORINFO>() }; GetMonitorInfo(MonitorFromWindow(h, 1), ref info);
             var m = info.monitor; g.Screen = new PixelRect(m.L, m.T, m.R - m.L, m.B - m.T);
             if (h == IntPtr.Zero || h == GetShellWindow()) return g;
@@ -143,7 +146,7 @@ namespace GameChat.Windows
                 try { using (var p = System.Diagnostics.Process.GetProcessById((int)pid)) lastName = p.ProcessName; } catch (ArgumentException) { } catch (InvalidOperationException) { }
             }
             g.Name = lastName; var title = new StringBuilder(200); GetWindowText(h, title, 200); g.Title = title.ToString();
-            var c = new StringBuilder(64); GetClassName(h, c, 64); RECT r;
+            var c = new StringBuilder(64); GetClassName(h, c, 64); RECT r; g.Passing = passing.Contains(c.ToString()) || start.Contains(lastName);
             if (c.ToString() == "WorkerW" || c.ToString() == "Progman" || !GetWindowRect(h, out r)) return g;
             g.Fullscreen = r.L <= m.L && r.T <= m.T && r.R >= m.R && r.B >= m.B;
             int state; g.Exclusive = g.Fullscreen && SHQueryUserNotificationState(out state) == 0 && state == 3;
