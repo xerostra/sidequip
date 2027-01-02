@@ -109,11 +109,11 @@ namespace GameChat
         {
             ours.Add(w); w.Closed += delegate { ours.Remove(w); }; EventHandler look = delegate { Dispatcher.UIThread.Post(() => { if (platform.Front().Handle != IntPtr.Zero) Watch(); else DispatcherTimer.RunOnce(Watch, TimeSpan.FromMilliseconds(50)); }); }; w.Activated += look; w.Deactivated += look;
         }
-        Window Top(GameWindow g) { return g.Name != self ? null : ours.FirstOrDefault(w => { var h = w.TryGetPlatformHandle(); return w.IsActive || h != null && h.Handle == g.Handle && g.Handle != IntPtr.Zero; }) ?? under; }
+        Window Top(GameWindow g) { return g.Name != self ? null : ours.FirstOrDefault(w => { var h = w.TryGetPlatformHandle(); return w.IsActive || h != null && h.Handle == g.Handle && g.Handle != IntPtr.Zero; }) ?? (g.Fullscreen ? null : under); }
         GameWindow Seen(GameWindow g)
         {
-            if (Top(g) != null && last != null && !OperatingSystem.IsLinux()) return last;   // GNOME keeps windows like ours above all others
-            if (g.Name != self && g.Handle != IntPtr.Zero && !(g.Name == "explorer" && g.Title == "") && !start.Contains(g.Name)) last = g; return g;
+            var top = Top(g); if (top != null && last != null && !OperatingSystem.IsLinux()) return last;   // GNOME keeps windows like ours above all others
+            if ((g.Name != self || g.Fullscreen && top == null) && g.Handle != IntPtr.Zero && !(g.Name == "explorer" && g.Title == "") && !start.Contains(g.Name)) last = g; return g;
         }
         static readonly string[] start = { "StartMenuExperienceHost", "SearchHost", "ShellExperienceHost" };   // on the way to us, like the taskbar
         void Beneath(GameWindow g)

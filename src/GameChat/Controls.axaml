@@ -29,11 +29,13 @@
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
     <Style Selector="Button.main"><Setter Property="Background" Value="{DynamicResource Paper}"/><Setter Property="Foreground" Value="{DynamicResource Ground}"/></Style>
-    <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Faint}"/><Setter Property="Padding" Value="9,5"/></Style>
-    <Style Selector="Button.more"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="9,6"/></Style>
-    <Style Selector="Button.rail"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Faint}"/><Setter Property="Padding" Value="9,5"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/></Style>
+    <!-- Nothing, but of the color they get when pointed at: fading in from plain Transparent, which is white, would flash -->
+    <Style Selector="Button.quiet"><Setter Property="Background" Value="#002A2C31"/><Setter Property="Foreground" Value="{DynamicResource Faint}"/><Setter Property="Padding" Value="9,5"/></Style>
+    <Style Selector="Button.more"><Setter Property="Background" Value="#00383B42"/><Setter Property="Padding" Value="9,6"/></Style>
+    <Style Selector="Button.rail"><Setter Property="Background" Value="#002A2C31"/><Setter Property="Foreground" Value="{DynamicResource Faint}"/><Setter Property="Padding" Value="9,5"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Left"/></Style>
     <Style Selector="Button:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Lifted}"/></Style>
     <Style Selector="Button.rail:pointerover /template/ Border#B, Button.quiet:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
+    <Style Selector="Button.rail:pointerover, Button.quiet:pointerover"><Setter Property="Foreground" Value="{DynamicResource Paper}"/></Style>
     <Style Selector="Button.main:pointerover /template/ Border#B"><Setter Property="Background" Value="#FFFFFF"/></Style>
     <Style Selector="Button:pressed /template/ Border#B"><Setter Property="Opacity" Value=".8"/></Style>
     <Style Selector="Button:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource Warm}"/><Setter Property="BorderThickness" Value="2"/></Style>
