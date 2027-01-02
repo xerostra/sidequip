@@ -37,6 +37,8 @@
     <Style Selector="Button.rail:pointerover /template/ Border#B, Button.quiet:pointerover /template/ Border#B"><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
     <Style Selector="Button.rail:pointerover, Button.quiet:pointerover"><Setter Property="Foreground" Value="{DynamicResource Paper}"/></Style>
     <Style Selector="Button.main:pointerover /template/ Border#B"><Setter Property="Background" Value="#FFFFFF"/></Style>
+    <!-- The theme below ours colors a box right behind the words of a button that is held down -->
+    <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent"/></Style>
     <Style Selector="Button:pressed /template/ Border#B"><Setter Property="Opacity" Value=".8"/></Style>
     <Style Selector="Button:focus-visible /template/ Border#B"><Setter Property="BorderBrush" Value="{DynamicResource Warm}"/><Setter Property="BorderThickness" Value="2"/></Style>
     <Style Selector="Button:disabled"><Setter Property="Opacity" Value=".45"/></Style>
